@@ -21,6 +21,21 @@ public enum IceFacetKind: String, CaseIterable, Identifiable, Codable {
         case .macroOdds: return 0.10
         }
     }
+
+    public var apiKey: String {
+        switch self {
+        case .options: return "options"
+        case .aiChain: return "ai_chain"
+        case .premarket: return "premarket"
+        case .ratings: return "ratings"
+        case .crossAsset: return "cross_asset"
+        case .macroOdds: return "macro_odds"
+        }
+    }
+
+    public static func from(apiKey: String) -> IceFacetKind? {
+        allCases.first { $0.apiKey == apiKey }
+    }
 }
 
 public struct IceFacetReading: Identifiable, Equatable, Codable {
@@ -142,6 +157,83 @@ public enum IceIndexCalculator {
             },
             percentile90d: 50
         )
+    }
+
+    public static func from(dto: IceIndexDTO) -> IceIndexSnapshot {
+        let mappedFacets: [IceFacetReading] = dto.facets.compactMap { item in
+            guard let kind = IceFacetKind.from(apiKey: item.key) else { return nil }
+            return IceFacetReading(
+                kind: kind,
+                temperature: item.temperature,
+                baseline30d: item.baseline30d,
+                summary: item.summary
+            )
+        }
+        let facets = mappedFacets.isEmpty ? baselineNeutral.facets : mappedFacets
+        let mappedCracks: [IceCrackAlert] = dto.cracks.compactMap { crack in
+            guard let hot = IceFacetKind.from(apiKey: crack.hotFacet),
+                  let cold = IceFacetKind.from(apiKey: crack.coldFacet) else {
+                return nil
+            }
+            return IceCrackAlert(
+                hotFacet: hot,
+                coldFacet: cold,
+                deltaTemperature: crack.deltaTemperature,
+                description: crack.description
+            )
+        }
+        return IceIndexSnapshot(
+            compositeTemperature: clampTemperature(dto.compositeTemperature),
+            band: IceThermalBand.from(temperature: dto.compositeTemperature),
+            percentile90d: min(max(dto.percentile90d, 0), 100),
+            facets: facets,
+            cracks: mappedCracks
+        )
+    }
+}
+
+/// 纯逻辑六面冰块雷达坐标几何计算（方便单测覆盖）
+public enum IceRadarGeometry {
+    public struct Point2D: Equatable, Sendable {
+        public let x: Double
+        public let y: Double
+
+        public init(x: Double, y: Double) {
+            self.x = x
+            self.y = y
+        }
+    }
+
+    public static func normalizedRadius(for temperature: Double) -> Double {
+        let clamped = IceIndexCalculator.clampTemperature(temperature)
+        return clamped / IceIndexCalculator.maxTemperature
+    }
+
+    /// 按顺时针从正上方（-90°）起生成 N 边形顶点
+    public static func vertex(
+        index: Int,
+        count: Int,
+        radius: Double,
+        center: Point2D
+    ) -> Point2D {
+        guard count > 0 else { return center }
+        let angle = -Double.pi / 2.0 + (2.0 * Double.pi * Double(index) / Double(count))
+        return Point2D(
+            x: center.x + radius * cos(angle),
+            y: center.y + radius * sin(angle)
+        )
+    }
+
+    public static func polygonVertices(
+        temperatures: [Double],
+        maxRadius: Double,
+        center: Point2D
+    ) -> [Point2D] {
+        let count = temperatures.count
+        return temperatures.enumerated().map { idx, temp in
+            let r = max(0.08, normalizedRadius(for: temp)) * maxRadius
+            return vertex(index: idx, count: count, radius: r, center: center)
+        }
     }
 }
 

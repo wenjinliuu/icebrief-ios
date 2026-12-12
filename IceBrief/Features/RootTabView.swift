@@ -9,15 +9,13 @@ public enum AppTab: Hashable {
 }
 
 struct RootTabView: View {
-    @State private var selectedTab: AppTab = .today
+    @State private var store = AppStore()
     @State private var searchText = ""
-    @State private var showIceLab = false
-    @State private var snapshot = IceIndexCalculator.baselineNeutral
 
     var body: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: $store.selectedTab) {
             Tab("今日", systemImage: "cube", value: AppTab.today) {
-                TodayRadarView(snapshot: snapshot, onOpenIceLab: { showIceLab = true })
+                TodayRadarView(store: store)
             }
 
             Tab("探索", systemImage: "safari", value: AppTab.explore) {
@@ -47,116 +45,55 @@ struct RootTabView: View {
             }
         }
         .tint(IcePalette.sky)
-        .sheet(isPresented: $showIceLab) {
-            IceLabSheetView(snapshot: snapshot)
+        .sheet(isPresented: $store.showIceLab) {
+            IceLabView(store: store)
         }
-    }
-}
-
-private struct TodayRadarView: View {
-    let snapshot: IceIndexSnapshot
-    let onOpenIceLab: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Button(action: onOpenIceLab) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Label("今日冰度 · 6 维合成", systemImage: "cube.transparent")
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(IcePalette.sky)
-                                Spacer()
-                                Text("展开全景")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(IcePalette.sky)
-                                Image(systemName: "chevron.right")
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(IcePalette.sky)
-                            }
-
-                            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                Text("\(Int(snapshot.compositeTemperature.rounded()))°C")
-                                    .font(.system(size: 34, weight: .heavy, design: .rounded))
-                                    .monospacedDigit()
-                                    .foregroundStyle(.primary)
-                                Text(snapshot.band.rawValue)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(IcePalette.aqua)
-                            }
-
-                            Text("客观市场活跃度温标 · 非交易建议")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .iceGlassCard()
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("ice_index_card")
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("我的自选雷达", systemImage: "dot.radiowaves.left.and.right")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(IcePalette.sky)
-                        Text("添加自选股后，盘前焦点、期权放量、公开目标价调整与关联冰析将在此聚合展示。")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .iceGlassCard()
-
-                    Text(AppConfig.complianceDisclaimer)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-            }
-            .background(
-                LinearGradient(colors: [IcePalette.frostTop, IcePalette.frostBottom], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
+        .sheet(
+            isPresented: Binding(
+                get: { store.activeStockSymbol != nil },
+                set: { if !$0 { store.activeStockSymbol = nil } }
             )
-            .navigationTitle("冰块简报")
+        ) {
+            if let sym = store.activeStockSymbol {
+                StockQuickPreviewSheet(symbol: sym, store: store)
+            }
         }
     }
 }
 
-private struct IceLabSheetView: View {
-    let snapshot: IceIndexSnapshot
+/// 临时个股预览弹窗（将在 M2-C 升级为完整 StockHubView + BYOK Swift Charts K 线）
+private struct StockQuickPreviewSheet: View {
+    let symbol: String
+    @Bindable var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
-                Section("六面冰块切面") {
-                    ForEach(snapshot.facets) { facet in
-                        HStack {
-                            Text(facet.kind.rawValue)
-                                .font(.body.weight(.semibold))
-                            Spacer()
-                            Text(String(format: "%.1f°C", facet.temperature))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.sky)
+                Section("标的快捷入口") {
+                    LabeledContent("代码", value: symbol)
+                    if let url = AppConfig.appleStocksURL(for: symbol) {
+                        Link(destination: url) {
+                            Label("在 Apple 股市中查看", systemImage: "arrow.up.right.square")
                         }
                     }
-                }
-                Section("说明") {
-                    Text(AppConfig.complianceDisclaimer)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Button {
+                        store.toggleWatchlist(symbol)
+                    } label: {
+                        Label(
+                            store.isWatched(symbol) ? "移出自选" : "加入自选",
+                            systemImage: store.isWatched(symbol) ? "star.slash" : "star"
+                        )
+                    }
                 }
             }
-            .navigationTitle("冰度全景")
+            .navigationTitle(symbol)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
             }
-            .accessibilityIdentifier("ice_lab_sheet")
         }
     }
 }

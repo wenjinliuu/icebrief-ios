@@ -1,0 +1,188 @@
+import XCTest
+@testable import IceBrief
+
+private final class StubURLProtocol: URLProtocol {
+    static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.unknown))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}
+
+final class APIClientTests: XCTestCase {
+    private var tempCacheDir: URL!
+    private var session: URLSession!
+    private var client: APIClient!
+
+    override func setUpWithError() throws {
+        tempCacheDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("IceBriefTests-\(UUID().uuidString)", isDirectory: true)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        session = URLSession(configuration: config)
+        client = APIClient(
+            baseURL: URL(string: "https://test.icebrief.local/app/v1")!,
+            session: session,
+            cacheDirectory: tempCacheDir
+        )
+    }
+
+    override func tearDownWithError() throws {
+        StubURLProtocol.handler = nil
+        try? FileManager.default.removeItem(at: tempCacheDir)
+    }
+
+    private var sampleTodayJSON: Data {
+        """
+        {
+          "as_of": "2026-12-12T13:00:00Z",
+          "date": "2026-12-12",
+          "session_label": "12月12日 · 美股盘前雷达",
+          "entitlement": { "is_pro": false, "status": "free", "product_id": null, "expires_at": null, "source": "none" },
+          "cross_assets": [
+            { "key": "GOLD", "name": "现货黄金", "price": 2684.5, "change": 24.5, "change_pct": 0.92, "display_value": "$2,685", "delta_text": "+0.92%", "tone": "up", "source": "COMEX", "as_of": "2026-12-12T12:00:00Z", "is_delayed_reference": true }
+          ],
+          "ice_index": {
+            "day": "2026-12-12",
+            "composite_temperature": 15.7,
+            "band": "微融 · 清明",
+            "percentile_90d": 68,
+            "dispersion_std": 3.4,
+            "dispersion_label": "温和分化",
+            "facets": [
+              { "key": "options", "label": "期权", "temperature": 18.0, "weight": 0.25, "baseline_30d": 12.0, "summary": "大盘 CP 1.48" },
+              { "key": "ai_chain", "label": "AI 链", "temperature": 20.0, "weight": 0.20, "baseline_30d": 13.0, "summary": "芯片活跃" },
+              { "key": "premarket", "label": "盘前", "temperature": 14.0, "weight": 0.15, "baseline_30d": 11.0, "summary": "核心池均幅 1.2%" },
+              { "key": "ratings", "label": "评级", "temperature": 15.0, "weight": 0.15, "baseline_30d": 12.0, "summary": "上调 3 · 下调 1" },
+              { "key": "cross_asset", "label": "跨资产", "temperature": 10.0, "weight": 0.15, "baseline_30d": 11.0, "summary": "VIX 14.8" },
+              { "key": "macro_odds", "label": "宏观", "temperature": 13.0, "weight": 0.10, "baseline_30d": 12.0, "summary": "24h +3.4pp" }
+            ],
+            "cracks": [
+              { "id": "facet:ai_chain-cross_asset", "kind": "facet_spread", "title": "AI 链升温 vs 跨资产偏冷", "hot_label": "AI 链", "cold_label": "跨资产", "hot_facet": "ai_chain", "cold_facet": "cross_asset", "delta_temperature": 10.0, "description": "跨维度分化显著" }
+            ]
+          },
+          "watchlist_count": 2,
+          "watchlist_radar": [
+            { "symbol": "NVDA", "name": "英伟达", "segment": "GPU/加速器", "headline": "NVDA · 异动 4.2x", "detail": "期权 Call 偏向 74%", "category": "option", "badge": "Call 偏向", "delta_text": "4.2x", "tone": "bull", "timestamp_label": "2026-12-12" }
+          ],
+          "premarket_focus": {
+            "date": "2026-12-12",
+            "headline": "算力链走强",
+            "mood": "偏分化",
+            "summary": "芯片与存储延续活跃",
+            "move_count": 1,
+            "highlights": [
+              { "symbol": "NVDA", "name": "英伟达", "segment": "GPU/加速器", "price": 188.63, "change_pct": 1.91, "reason": "机柜租赁讨论", "source": "CNBC", "url": "https://www.cnbc.com/nvda" }
+            ],
+            "news": []
+          },
+          "option_radar": {
+            "date": "2026-12-11",
+            "market_cp": 1.48,
+            "market_cp_base": 1.20,
+            "market_vol_x": 1.35,
+            "strong_count": 4,
+            "ai_strong_count": 3,
+            "top": []
+          },
+          "ratings_brief": { "day": "2026-12-12", "items": [] },
+          "macro_pulse_preview": [],
+          "featured_digests": [],
+          "disclaimer": "仅提供公开市场统计、产业链结构与公开摘要，不构成任何个性化投资建议。"
+        }
+        """.data(using: .utf8)!
+    }
+
+    func testETag304UsesCachedResponseAndOfflineDegradesToStaleCache() async throws {
+        var callCount = 0
+        let payload = sampleTodayJSON
+        StubURLProtocol.handler = { req in
+            callCount += 1
+            if callCount == 1 {
+                XCTAssertEqual(req.url?.query, "watch=NVDA,TSM")
+                XCTAssertNil(req.value(forHTTPHeaderField: "If-None-Match"))
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 200,
+                    httpVersion: nil,
+                    headerFields: ["ETag": "W/\"etag-v1\"", "Content-Type": "application/json"]
+                )!
+                return (resp, payload)
+            } else if callCount == 2 {
+                XCTAssertEqual(req.value(forHTTPHeaderField: "If-None-Match"), "W/\"etag-v1\"")
+                let resp = HTTPURLResponse(
+                    url: req.url!,
+                    statusCode: 304,
+                    httpVersion: nil,
+                    headerFields: ["ETag": "W/\"etag-v1\""]
+                )!
+                return (resp, Data())
+            } else {
+                throw URLError(.notConnectedToInternet)
+            }
+        }
+
+        // 1. 首次 200 拉取并写入磁盘缓存
+        let first = try await client.fetchToday(watch: ["nvda", "tsm"])
+        XCTAssertFalse(first.isStale)
+        XCTAssertEqual(first.etag, "W/\"etag-v1\"")
+        XCTAssertEqual(first.value.iceIndex.compositeTemperature, 15.7, accuracy: 0.05)
+        XCTAssertEqual(first.value.watchlistRadar.first?.symbol, "NVDA")
+
+        // 2. 二次请求携带 If-None-Match，命中 304 返回非陈旧缓存
+        let second = try await client.fetchToday(watch: ["NVDA", "TSM"])
+        XCTAssertFalse(second.isStale)
+        XCTAssertEqual(second.value.date, "2026-12-12")
+
+        // 3. 第三次断网，自动降级到磁盘缓存并标记 isStale = true
+        let offline = try await client.fetchToday(watch: ["NVDA", "TSM"])
+        XCTAssertTrue(offline.isStale)
+        XCTAssertEqual(offline.value.crossAssets.first?.key, "GOLD")
+    }
+
+    func testOfflineWithoutCacheThrowsOfflineError() async {
+        StubURLProtocol.handler = { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        do {
+            _ = try await client.fetchIceLab()
+            XCTFail("无缓存断网应当抛出 APIError.offline")
+        } catch let err as APIError {
+            XCTAssertEqual(err, .offline)
+        } catch {
+            XCTFail("异常类型不符合预期: \(error)")
+        }
+    }
+
+    func testBearerAndStoreKitHeadersAreAttached() async throws {
+        await client.configureAuth(
+            bearerToken: { "test-jwt-token" },
+            transactionJWS: { "apple-jws-sample" }
+        )
+        let payload = sampleTodayJSON
+        StubURLProtocol.handler = { req in
+            XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer test-jwt-token")
+            XCTAssertEqual(req.value(forHTTPHeaderField: "X-Apple-Transaction-JWS"), "apple-jws-sample")
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, payload)
+        }
+        let res = try await client.fetchToday()
+        XCTAssertEqual(res.value.watchlistCount, 2)
+    }
+}

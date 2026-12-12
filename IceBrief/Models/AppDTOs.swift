@@ -1,0 +1,696 @@
+import Foundation
+
+// MARK: - Shared Formatting Helpers
+
+public enum IceFormat {
+    public static func signedPercent(_ value: Double?, digits: Int = 1) -> String {
+        guard let value else { return "—" }
+        let sign = value >= 0 ? "+" : ""
+        return "\(sign)\(String(format: "%.\(digits)f", value))%"
+    }
+
+    public static func temperature(_ value: Double, decimals: Int = 0) -> String {
+        if decimals == 0 {
+            return "\(Int(value.rounded()))°C"
+        }
+        return String(format: "%.\(decimals)f°C", value)
+    }
+
+    public static func currencyAmount(_ value: Double?, currency: String? = "美元") -> String {
+        guard let value else { return "—" }
+        let cur = currency ?? "美元"
+        let formatted = value >= 100 ? String(format: "%.0f", value) : String(format: "%.2f", value)
+        if cur == "美元" || cur.uppercased() == "USD" || cur == "$" {
+            return "$\(formatted)"
+        }
+        return "\(formatted) \(cur)"
+    }
+}
+
+// MARK: - /app/v1/today
+
+public struct EntitlementDTO: Codable, Equatable, Sendable {
+    public let isPro: Bool
+    public let status: String
+    public let productId: String?
+    public let expiresAt: String?
+    public let source: String?
+}
+
+public struct CrossAssetDTO: Codable, Equatable, Identifiable, Sendable {
+    public let key: String
+    public let name: String
+    public let price: Double?
+    public let change: Double?
+    public let changePct: Double?
+    public let displayValue: String
+    public let deltaText: String
+    public let tone: String
+    public let source: String
+    public let asOf: String?
+    public let isDelayedReference: Bool
+
+    public var id: String { key }
+}
+
+public struct IceFacetDTO: Codable, Equatable, Identifiable, Sendable {
+    public let key: String
+    public let label: String
+    public let temperature: Double
+    public let weight: Double
+    public let baseline30d: Double
+    public let summary: String
+
+    public var id: String { key }
+}
+
+public struct IceCrackDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let kind: String?
+    public let title: String
+    public let hotLabel: String
+    public let coldLabel: String
+    public let hotFacet: String
+    public let coldFacet: String
+    public let deltaTemperature: Double
+    public let description: String
+}
+
+public struct IceFacetCalloutDTO: Codable, Equatable, Sendable {
+    public let key: String
+    public let label: String
+    public let temperature: Double
+    public let summary: String
+}
+
+public struct IceMatrixTileDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let label: String
+    public let temperature: Double
+    public let band: String
+    public let drillType: String
+    public let drillTarget: String
+}
+
+public struct IceIndexDTO: Codable, Equatable, Sendable {
+    public let day: String
+    public let compositeTemperature: Double
+    public let band: String
+    public let percentile90d: Int
+    public let dispersionStd: Double?
+    public let dispersionLabel: String?
+    public let hottestFacet: IceFacetCalloutDTO?
+    public let coldestFacet: IceFacetCalloutDTO?
+    public let facets: [IceFacetDTO]
+    public let cracks: [IceCrackDTO]
+    public let matrix: [IceMatrixTileDTO]?
+    public let anchorLabel: String?
+}
+
+public struct WatchlistRadarItemDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let name: String
+    public let segment: String
+    public let headline: String
+    public let detail: String
+    public let category: String
+    public let badge: String
+    public let deltaText: String
+    public let tone: String
+    public let timestampLabel: String
+
+    public var id: String { "\(symbol)-\(category)-\(headline)" }
+}
+
+public struct PremarketHighlightDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let name: String
+    public let segment: String
+    public let price: Double?
+    public let changePct: Double?
+    public let reason: String
+    public let source: String
+    public let url: String?
+
+    public var id: String { symbol }
+}
+
+public struct PremarketNewsDTO: Codable, Equatable, Identifiable, Sendable {
+    public let tier: String
+    public let text: String
+    public let source: String
+    public let symbols: [String]
+    public let url: String?
+
+    public var id: String { "\(source)-\(text.prefix(24))" }
+}
+
+public struct PremarketFocusDTO: Codable, Equatable, Sendable {
+    public let date: String?
+    public let headline: String
+    public let mood: String
+    public let summary: String
+    public let moveCount: Int
+    public let highlights: [PremarketHighlightDTO]
+    public let news: [PremarketNewsDTO]
+}
+
+public struct OptionRadarItemDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let name: String
+    public let segment: String
+    public let activity: String
+    public let volumeX: Double?
+    public let premiumX: Double?
+    public let cp: Double?
+    public let cpBase: Double?
+    public let callSharePct: Int?
+    public let leanLabel: String
+    public let biasDetail: String
+    public let leapLabel: String?
+    public let hotSummary: String?
+    public let why: String
+
+    public var id: String { symbol }
+}
+
+public struct OptionRadarDTO: Codable, Equatable, Sendable {
+    public let date: String?
+    public let marketCp: Double?
+    public let marketCpBase: Double?
+    public let marketVolX: Double?
+    public let strongCount: Int
+    public let aiStrongCount: Int
+    public let top: [OptionRadarItemDTO]
+}
+
+public struct RatingBriefItemDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let origCode: String
+    public let name: String
+    public let segment: String
+    public let org: String
+    public let rating: String
+    public let ratingText: String
+    public let tpOld: Double?
+    public let tpNew: Double?
+    public let currency: String
+    public let view: String
+    public let date: String
+
+    public var id: String { "\(symbol)-\(org)-\(date)" }
+}
+
+public struct RatingsBriefDTO: Codable, Equatable, Sendable {
+    public let day: String?
+    public let items: [RatingBriefItemDTO]
+}
+
+public struct MacroOddsPreviewDTO: Codable, Equatable, Identifiable, Sendable {
+    public let slug: String
+    public let tag: String
+    public let title: String
+    public let leadLabel: String
+    public let leadProb: Double?
+    public let chg24h: Double?
+    public let summary: String
+    public let url: String?
+
+    public var id: String { slug }
+}
+
+public struct DigestSourceDTO: Codable, Equatable, Identifiable, Sendable {
+    public let label: String
+    public let url: String?
+
+    public var id: String { "\(label)-\(url ?? "")" }
+}
+
+public struct DigestSummaryDTO: Codable, Equatable, Identifiable, Sendable {
+    public let slug: String
+    public let title: String
+    public let subtitle: String
+    public let date: String
+    public let time: String
+    public let contentKind: String
+    public let categoryLabel: String
+    public let tags: [String]
+    public let hero: String
+    public let heroLabel: String
+    public let heroTone: String
+    public let market: String
+    public let author: String
+    public let tickers: [String]
+    public let sources: [DigestSourceDTO]
+    public let thumbUrl: String?
+    public let posterUrl: String
+    public let posterDownloadUrl: String
+    public let updatedAt: String?
+
+    public var id: String { slug }
+}
+
+public struct TodayResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let date: String
+    public let sessionLabel: String
+    public let entitlement: EntitlementDTO
+    public let crossAssets: [CrossAssetDTO]
+    public let iceIndex: IceIndexDTO
+    public let watchlistCount: Int
+    public let watchlistRadar: [WatchlistRadarItemDTO]
+    public let premarketFocus: PremarketFocusDTO
+    public let optionRadar: OptionRadarDTO
+    public let ratingsBrief: RatingsBriefDTO
+    public let macroPulsePreview: [MacroOddsPreviewDTO]
+    public let featuredDigests: [DigestSummaryDTO]
+    public let disclaimer: String
+}
+
+// MARK: - /app/v1/ice-lab
+
+public struct IceHistoryPointDTO: Codable, Equatable, Identifiable, Sendable {
+    public let day: String
+    public let composite: Double
+    public let band: String
+    public let anchorLabel: String?
+
+    public var id: String { day }
+}
+
+public struct IceLabResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let iceIndex: IceIndexDTO
+    public let cracks: [IceCrackDTO]
+    public let history30d: [IceHistoryPointDTO]
+    public let matrix: [IceMatrixTileDTO]
+    public let disclaimer: String
+}
+
+// MARK: - /app/v1/explore
+
+public struct SegmentTickerDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let globalCode: String?
+    public let name: String
+    public let tier: String
+    public let price: Double?
+    public let changePct: Double?
+    public let optionVolX: Double?
+    public let optionLeanLabel: String?
+    public let optionActivity: String?
+
+    public var id: String { "\(symbol)-\(tier)" }
+}
+
+public struct ExploreSegmentDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let layer: String
+    public let segment: String
+    public let temperature: Double
+    public let band: String
+    public let optionHeatX: Double?
+    public let optionCp: Double?
+    public let optionCpDev: Double?
+    public let optionLeanLabel: String?
+    public let premarketMedPct: Double?
+    public let researchStance: String?
+    public let researchView: String?
+    public let coreCount: Int
+    public let edgeCount: Int
+    public let crossCount: Int
+    public let members: [SegmentTickerDTO]
+}
+
+public struct ExploreLayerDTO: Codable, Equatable, Identifiable, Sendable {
+    public let layer: String
+    public let temperature: Double
+    public let band: String
+    public let segmentCount: Int
+    public let tickerCount: Int
+    public let segments: [ExploreSegmentDTO]
+
+    public var id: String { layer }
+}
+
+public struct PolymarketEventDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let slug: String
+    public let tag: String
+    public let symbol: String?
+    public let title: String
+    public let summary: String
+    public let leadLabel: String
+    public let leadProb: Double?
+    public let chg24h: Double?
+    public let vol24h: Double
+    public let alert: Bool
+    public let url: String?
+}
+
+public struct MacroAlertDTO: Codable, Equatable, Identifiable, Sendable {
+    public let key: String
+    public let name: String
+    public let metric: String
+    public let reason: String
+
+    public var id: String { "\(key)-\(metric)" }
+}
+
+public struct AsiaIndexDTO: Codable, Equatable, Identifiable, Sendable {
+    public let key: String
+    public let name: String
+    public let price: Double?
+    public let changePct: Double?
+    public let stale: Bool
+
+    public var id: String { key }
+}
+
+public struct MacroRatesDTO: Codable, Equatable, Sendable {
+    public struct YieldQuote: Codable, Equatable, Sendable {
+        public let price: Double?
+        public let chg: Double?
+    }
+    public struct RatePoint: Codable, Equatable, Sendable {
+        public let value: Double?
+        public let delta: Double?
+    }
+    public let us10y: YieldQuote?
+    public let us30y: YieldQuote?
+    public let us2y: RatePoint?
+    public let spread2s10s: Double?
+    public let hyOas: RatePoint?
+    public let t10yie: RatePoint?
+}
+
+public struct MacroPulseDTO: Codable, Equatable, Sendable {
+    public let crossAssets: [CrossAssetDTO]
+    public let rates: MacroRatesDTO?
+    public let polymarketMacro: [PolymarketEventDTO]
+    public let polymarketTopics: [PolymarketEventDTO]
+    public let macroAlerts: [MacroAlertDTO]
+    public let asiaSummary: String
+    public let asiaIndices: [AsiaIndexDTO]
+}
+
+public struct SectorTopicDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let subtitle: String
+    public let temperature: Double
+    public let band: String
+    public let layerKeys: [String]
+    public let tickers: [String]
+    public let digestCount: Int
+    public let digests: [DigestSummaryDTO]
+}
+
+public struct ExploreResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let totalLayers: Int
+    public let totalSegments: Int
+    public let totalTickers: Int
+    public let layers: [ExploreLayerDTO]
+    public let macroPulse: MacroPulseDTO
+    public let sectors: [SectorTopicDTO]
+    public let disclaimer: String
+}
+
+// MARK: - /app/v1/stock/:symbol & /app/v1/search
+
+public struct StockExposureDTO: Codable, Equatable, Identifiable, Sendable {
+    public let layer: String
+    public let segment: String
+    public let tier: String
+
+    public var id: String { "\(layer)-\(segment)-\(tier)" }
+}
+
+public struct StockQuoteSnapshotDTO: Codable, Equatable, Sendable {
+    public let session: String
+    public let price: Double?
+    public let refClose: Double?
+    public let changePct: Double?
+    public let asOf: String?
+    public let isDelayedReference: Bool
+}
+
+public struct StockTargetPriceDTO: Codable, Equatable, Identifiable, Sendable {
+    public let org: String
+    public let tp: Double
+    public let tpOld: Double?
+    public let currency: String
+    public let rating: String
+    public let ratingText: String
+    public let date: String
+
+    public var id: String { "\(org)-\(date)-\(tp)" }
+}
+
+public struct StockResearchViewDTO: Codable, Equatable, Identifiable, Sendable {
+    public let org: String
+    public let date: String
+    public let stance: String
+    public let rating: String
+    public let ratingText: String
+    public let tp: Double?
+    public let tpOld: Double?
+    public let currency: String
+    public let view: String
+    public let points: [String]
+
+    public var id: String { "\(org)-\(date)-\(view.prefix(16))" }
+}
+
+public struct StockRatingsDTO: Codable, Equatable, Sendable {
+    public let count: Int
+    public let currency: String
+    public let low: Double?
+    public let median: Double?
+    public let high: Double?
+    public let latestDate: String?
+    public let targets: [StockTargetPriceDTO]
+    public let recentViews: [StockResearchViewDTO]
+}
+
+public struct StockOptionDayDTO: Codable, Equatable, Identifiable, Sendable {
+    public let date: String
+    public let present: Bool
+    public let vol: Int
+    public let volX: Double
+    public let callShare: Double?
+    public let cp: Double?
+    public let leapVol: Int
+    public let hotSummary: String?
+
+    public var id: String { date }
+}
+
+public struct StockOptionsDTO: Codable, Equatable, Sendable {
+    public let latestDate: String?
+    public let activity: String
+    public let leanLabel: String
+    public let volumeX: Double?
+    public let premiumX: Double?
+    public let cp: Double?
+    public let cpBase: Double?
+    public let callSharePct: Int?
+    public let leapTrendPct: Int?
+    public let hotSummary: String?
+    public let series30d: [StockOptionDayDTO]
+}
+
+public struct StockPeerDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let name: String
+    public let tier: String
+    public let price: Double?
+    public let changePct: Double?
+
+    public var id: String { symbol }
+}
+
+public struct StockHubResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let symbol: String
+    public let resolvedFrom: String
+    public let globalCode: String?
+    public let name: String
+    public let aliases: [String]
+    public let appleStocksUrl: String
+    public let logoUrl: String?
+    public let primaryLayer: String?
+    public let primarySegment: String?
+    public let primaryTier: String?
+    public let exposures: [StockExposureDTO]
+    public let quoteSnapshot: StockQuoteSnapshotDTO?
+    public let ratings: StockRatingsDTO
+    public let options: StockOptionsDTO
+    public let relatedDigests: [DigestSummaryDTO]
+    public let peers: [StockPeerDTO]
+    public let disclaimer: String
+}
+
+public struct SearchStockHitDTO: Codable, Equatable, Identifiable, Sendable {
+    public let symbol: String
+    public let globalCode: String?
+    public let name: String
+    public let primaryLayer: String?
+    public let primarySegment: String?
+    public let primaryTier: String?
+
+    public var id: String { symbol }
+}
+
+public struct SearchSegmentHitDTO: Codable, Equatable, Identifiable, Sendable {
+    public let layer: String
+    public let segment: String
+    public let core: [String]
+    public let total: Int
+
+    public var id: String { "\(layer)-\(segment)" }
+}
+
+public struct SearchResponseDTO: Codable, Equatable, Sendable {
+    public let query: String
+    public let stocks: [SearchStockHitDTO]
+    public let segments: [SearchSegmentHitDTO]
+    public let digests: [DigestSummaryDTO]
+}
+
+// MARK: - /app/v1/digests
+
+public struct DigestCategoryDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let label: String
+}
+
+public struct DigestListResponseDTO: Codable, Equatable, Sendable {
+    public let category: String
+    public let total: Int
+    public let categories: [DigestCategoryDTO]
+    public let items: [DigestSummaryDTO]
+    public let disclaimer: String
+}
+
+public struct DigestSectionDTO: Codable, Equatable, Identifiable, Sendable {
+    public let title: String
+    public let body: String
+
+    public var id: String { title }
+}
+
+public struct DigestDiagramNodeDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let subtitle: String?
+    public let ticker: String?
+    public let tone: String?
+    public let role: String? // "core" | "peripheral"
+}
+
+public struct DigestDiagramEdgeDTO: Codable, Equatable, Identifiable, Sendable {
+    public let from: String
+    public let to: String
+    public let label: String?
+    public let tone: String?
+
+    public var id: String { "\(from)->\(to)-\(label ?? "")" }
+}
+
+public struct DigestDiagramDTO: Codable, Equatable, Sendable {
+    public let title: String
+    public let subtitle: String?
+    public let nodes: [DigestDiagramNodeDTO]
+    public let edges: [DigestDiagramEdgeDTO]?
+    public let footnote: String?
+}
+
+public struct DigestDetailResponseDTO: Codable, Equatable, Sendable {
+    public let slug: String
+    public let title: String
+    public let subtitle: String
+    public let date: String
+    public let time: String
+    public let contentKind: String
+    public let categoryLabel: String
+    public let tags: [String]
+    public let hero: String
+    public let heroLabel: String
+    public let heroTone: String
+    public let market: String
+    public let author: String
+    public let tickers: [String]
+    public let sources: [DigestSourceDTO]
+    public let thumbUrl: String?
+    public let posterUrl: String
+    public let posterDownloadUrl: String
+    public let summary: String
+    public let points: [String]
+    public let sections: [DigestSectionDTO]
+    public let diagram: DigestDiagramDTO?
+    public let disclaimer: String
+}
+
+// MARK: - Auth & User State
+
+public struct PushRulesDTO: Codable, Equatable, Sendable {
+    public var enabled: Bool
+    public var premarketDigest: Bool
+    public var optionSurge: Bool
+    public var ratingChange: Bool
+    public var quietHoursStart: String
+    public var quietHoursEnd: String
+
+    public init(
+        enabled: Bool = false,
+        premarketDigest: Bool = true,
+        optionSurge: Bool = true,
+        ratingChange: Bool = true,
+        quietHoursStart: String = "23:00",
+        quietHoursEnd: String = "07:00"
+    ) {
+        self.enabled = enabled
+        self.premarketDigest = premarketDigest
+        self.optionSurge = optionSurge
+        self.ratingChange = ratingChange
+        self.quietHoursStart = quietHoursStart
+        self.quietHoursEnd = quietHoursEnd
+    }
+}
+
+public struct UserStateDTO: Codable, Equatable, Sendable {
+    public let watchlist: [String]
+    public let bookmarks: [String]
+    public let pushRules: PushRulesDTO
+    public let updatedAt: String?
+}
+
+public struct AuthUserDTO: Codable, Equatable, Sendable {
+    public let userId: String
+    public let provider: String
+    public let email: String?
+    public let nickname: String?
+}
+
+public struct AuthSessionResponseDTO: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let accessToken: String
+    public let refreshToken: String
+    public let tokenType: String
+    public let expiresIn: Int
+    public let user: AuthUserDTO
+    public let state: UserStateDTO
+}
+
+public struct UserStateResponseDTO: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let userId: String
+    public let state: UserStateDTO
+}
+
+public struct DeleteAccountResponseDTO: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let deleted: Bool
+}
