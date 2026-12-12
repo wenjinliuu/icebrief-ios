@@ -185,4 +185,16 @@ final class APIClientTests: XCTestCase {
         let res = try await client.fetchToday()
         XCTAssertEqual(res.value.watchlistCount, 2)
     }
+
+    func testSnakeCaseKeyConversionPreservesNumericSuffixes() {
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "baseline_30d"), "baseline30d")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "percentile_90d"), "percentile90d")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "history_30d"), "history30d")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "series_30d"), "series30d")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "chg_24h"), "chg24h")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "vol_24h"), "vol24h")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "spread_2s10s"), "spread2s10s")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "is_delayed_reference"), "isDelayedReference")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "us10y"), "us10y")
+    }
 }

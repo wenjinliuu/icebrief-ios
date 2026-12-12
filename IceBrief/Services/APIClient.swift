@@ -48,8 +48,37 @@ private struct APIErrorBody: Codable {
     let error: String?
 }
 
+private struct AnyCodingKey: CodingKey {
+    var stringValue: String
+    var intValue: Int?
+
+    init(stringValue: String) {
+        self.stringValue = stringValue
+        self.intValue = nil
+    }
+
+    init?(intValue: Int) {
+        self.stringValue = "\(intValue)"
+        self.intValue = intValue
+    }
+}
+
 public actor APIClient {
     public static let shared = APIClient()
+
+    /// 安全的 snake_case → camelCase 转换（规避 Foundation `.convertFromSnakeCase` 把 `30d`/`90d`/`24h`/`2s10s` 错误大写为 `30D`/`90D`/`24H`/`2S10S`）
+    public static func camelCaseKey(fromSnakeCase raw: String) -> String {
+        guard raw.contains("_") else { return raw }
+        let parts = raw.split(separator: "_", omittingEmptySubsequences: false)
+        guard let first = parts.first else { return raw }
+        var result = String(first)
+        for part in parts.dropFirst() {
+            guard let head = part.first else { continue }
+            result.append(head.uppercased())
+            result.append(contentsOf: part.dropFirst())
+        }
+        return result
+    }
 
     private let baseURL: URL
     private let session: URLSession
@@ -75,7 +104,10 @@ public actor APIClient {
             self.cacheDirectory = base.appendingPathComponent("IceBriefAPICache", isDirectory: true)
         }
         let dec = JSONDecoder()
-        dec.keyDecodingStrategy = .convertFromSnakeCase
+        dec.keyDecodingStrategy = .custom { codingPath in
+            let raw = codingPath.last?.stringValue ?? ""
+            return AnyCodingKey(stringValue: APIClient.camelCaseKey(fromSnakeCase: raw))
+        }
         self.decoder = dec
 
         let enc = JSONEncoder()
