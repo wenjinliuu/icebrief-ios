@@ -59,6 +59,7 @@ struct IceLabView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
+                        .accessibilityIdentifier("ice_lab_done_button")
                 }
             }
             .task {

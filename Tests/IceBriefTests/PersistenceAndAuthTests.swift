@@ -115,4 +115,13 @@ final class PersistenceAndAuthTests: XCTestCase {
         XCTAssertEqual(AppConfig.proYearlyProductID, "com.wenjinliu.icebrief.pro.yearly")
         XCTAssertEqual(AppConfig.allSubscriptionProductIDs.count, 2)
     }
+
+    @MainActor
+    func testDefaultContainerSafelyDisablesCloudKitInTestsAndSimulator() {
+        XCTAssertTrue(IceBriefPersistence.isRunningUnitTests)
+        XCTAssertFalse(IceBriefPersistence.canEnableCloudKit)
+        let container = IceBriefPersistence.makeContainer(inMemory: false)
+        IceBriefPersistence.saveWatchlist(["NVDA"], in: container.mainContext)
+        XCTAssertEqual(IceBriefPersistence.fetchWatchlist(from: container.mainContext), ["NVDA"])
+    }
 }

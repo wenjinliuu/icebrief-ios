@@ -30,21 +30,38 @@ public enum IceBriefPersistence {
         Schema([WatchlistRecord.self, DigestBookmarkRecord.self])
     }
 
-    /// 优先启用私有 iCloud CloudKit 容器，在无 iCloud 登录或 CI 模拟器环境自动降级为本地持久化
+    public static var isRunningUnitTests: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    }
+
+    /// 模拟器（含无签名 CI 构建）未携带 `com.apple.developer.icloud-services` 签名权限，
+    /// 直接初始化 `cloudKitDatabase: .private(...)` 会触发 `CKContainer.m:760` 异步 `SIGTRAP`；
+    /// 仅在已签名真机上启用私有 iCloud CloudKit 同步，模拟器与单测自动使用本地/内存持久化。
+    public static var canEnableCloudKit: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return !isRunningUnitTests
+        #endif
+    }
+
+    /// 真机优先启用私有 iCloud CloudKit 容器，在模拟器、单测或受限环境自动降级为本地/内存持久化
     public static func makeContainer(inMemory: Bool = false) -> ModelContainer {
-        if inMemory {
+        if inMemory || isRunningUnitTests {
             let memConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
             if let c = try? ModelContainer(for: schema, configurations: [memConfig]) {
                 return c
             }
         } else {
-            let cloudConfig = ModelConfiguration(
-                schema: schema,
-                isStoredInMemoryOnly: false,
-                cloudKitDatabase: .private(AppConfig.iCloudContainerIdentifier)
-            )
-            if let c = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
-                return c
+            if canEnableCloudKit {
+                let cloudConfig = ModelConfiguration(
+                    schema: schema,
+                    isStoredInMemoryOnly: false,
+                    cloudKitDatabase: .private(AppConfig.iCloudContainerIdentifier)
+                )
+                if let c = try? ModelContainer(for: schema, configurations: [cloudConfig]) {
+                    return c
+                }
             }
             let localConfig = ModelConfiguration(
                 schema: schema,

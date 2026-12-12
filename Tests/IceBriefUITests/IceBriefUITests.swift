@@ -11,21 +11,21 @@ final class IceBriefUITests: XCTestCase {
 
         // 1. 验证首页聚合雷达（跨资产条 + 今日冰度卡）
         let iceCard = app.buttons["ice_index_card"]
-        XCTAssertTrue(iceCard.waitForExistence(timeout: 8), "首页今日冰度卡片未出现")
+        XCTAssertTrue(iceCard.waitForExistence(timeout: 10), "首页今日冰度卡片未出现")
 
-        let crossStrip = app.otherElements["cross_asset_strip"]
+        let crossStrip = app.descendants(matching: .any)["cross_asset_strip"]
         XCTAssertTrue(crossStrip.waitForExistence(timeout: 5), "跨资产参考条未出现")
 
         // 2. 打开冰度全景页（Ice Lab）并验证六面雷达与完成按钮
         iceCard.tap()
-        let doneButton = app.buttons["完成"]
-        XCTAssertTrue(doneButton.waitForExistence(timeout: 5), "冰度全景页未弹出")
-        let radarCanvas = app.otherElements["ice_radar_canvas"]
+        let doneButton = app.buttons["ice_lab_done_button"]
+        XCTAssertTrue(doneButton.waitForExistence(timeout: 6), "冰度全景页未弹出")
+        let radarCanvas = app.descendants(matching: .any)["ice_radar_canvas"]
         XCTAssertTrue(radarCanvas.waitForExistence(timeout: 5), "六面冰块雷达图未出现")
         doneButton.tap()
 
         // 3. 切换「探索」Tab 并验证三段视角切换器
-        let exploreTab = app.tabBars.buttons["探索"]
+        let exploreTab = tabButton(named: "探索", in: app)
         if exploreTab.waitForExistence(timeout: 4) {
             exploreTab.tap()
             XCTAssertTrue(app.navigationBars["探索"].waitForExistence(timeout: 5))
@@ -40,17 +40,25 @@ final class IceBriefUITests: XCTestCase {
         }
 
         // 4. 切换「冰析」Tab
-        let digestTab = app.tabBars.buttons["冰析"]
+        let digestTab = tabButton(named: "冰析", in: app)
         if digestTab.waitForExistence(timeout: 4) {
             digestTab.tap()
             XCTAssertTrue(app.navigationBars["冰析"].waitForExistence(timeout: 5))
         }
 
         // 5. 切换「自选」Tab（验证游客免登直接可见自选与设置）
-        let watchlistTab = app.tabBars.buttons["自选"]
+        let watchlistTab = tabButton(named: "自选", in: app)
         if watchlistTab.waitForExistence(timeout: 4) {
             watchlistTab.tap()
             XCTAssertTrue(app.navigationBars["自选"].waitForExistence(timeout: 5))
         }
+    }
+
+    private func tabButton(named title: String, in app: XCUIApplication) -> XCUIElement {
+        let barButton = app.tabBars.buttons[title]
+        if barButton.exists {
+            return barButton
+        }
+        return app.buttons[title]
     }
 }
