@@ -22,7 +22,7 @@ public final class StockLogoStore {
     private init() {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        self.cacheDirectory = base.appendingPathComponent("IceBriefStockLogosV2", isDirectory: true)
+        self.cacheDirectory = base.appendingPathComponent("IceBriefStockLogosV3", isDirectory: true)
         let cfg = URLSessionConfiguration.default
         cfg.requestCachePolicy = .returnCacheDataElseLoad
         cfg.timeoutIntervalForRequest = 10
@@ -39,7 +39,7 @@ public final class StockLogoStore {
     /// 纯后台线程 CoreGraphics SVG 光栅化（显式传入 scale 避免触碰主线程 `UIScreen.main`）
     public nonisolated static func renderSVGImage(
         data: Data,
-        pointSize: CGFloat = 64,
+        pointSize: CGFloat = 48,
         scale: CGFloat = 3.0
     ) -> UIImage? {
         guard let svg = SVG(data: data) else { return nil }
@@ -86,7 +86,7 @@ public final class StockLogoStore {
                     if let raster = UIImage(data: data) {
                         return raster
                     }
-                    return StockLogoStore.renderSVGImage(data: data, pointSize: 64, scale: 3.0)
+                    return StockLogoStore.renderSVGImage(data: data, pointSize: 48, scale: 3.0)
                 }.value
 
                 if let decoded {

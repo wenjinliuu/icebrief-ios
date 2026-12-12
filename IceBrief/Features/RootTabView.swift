@@ -54,6 +54,9 @@ struct RootTabView: View {
         .sheet(isPresented: $store.showIceLab) {
             IceLabView(store: store)
         }
+        .sheet(item: $store.activeDailyReport) { route in
+            DailyReportReaderView(route: route, store: store)
+        }
         .sheet(
             isPresented: Binding(
                 get: { store.activeStockSymbol != nil },

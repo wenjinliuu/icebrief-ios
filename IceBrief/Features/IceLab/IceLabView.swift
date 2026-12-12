@@ -58,24 +58,28 @@ struct IceLabView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    cryoHeroAndTelemetryCard
-                    radarAndFacetsCard
-                    cracksCard
-                    profile30dCard
-                    if !matrixTiles.isEmpty {
-                        matrixCard
+            ZStack {
+                IceFrostBackground()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        cryoHeroAndTelemetryCard
+                        radarAndFacetsCard
+                        cracksCard
+                        profile30dCard
+                        if !matrixTiles.isEmpty {
+                            matrixCard
+                        }
+                        Text(store.iceLab?.disclaimer ?? AppConfig.complianceDisclaimer)
+                            .font(.caption2)
+                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                            .padding(.horizontal, 4)
                     }
-                    Text(store.iceLab?.disclaimer ?? AppConfig.complianceDisclaimer)
-                        .font(.caption2)
-                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
-                        .padding(.horizontal, 4)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .scrollIndicators(.hidden)
             }
-            .background(IceFrostBackground())
             .navigationTitle("冰度全景")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -121,9 +125,7 @@ struct IceLabView: View {
                     }
                 }
                 Spacer()
-                Image(systemName: "cube.transparent")
-                    .font(.title2)
-                    .foregroundStyle(IcePalette.sky)
+                IceCubeEmblem(size: 46)
             }
 
             Text(cryo.surfaceSummary)
@@ -176,7 +178,7 @@ struct IceLabView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
+        .iceHeroCard()
     }
 
     private func cryoMetricTile(
@@ -207,16 +209,7 @@ struct IceLabView: View {
                 .monospacedDigit()
                 .foregroundStyle(IcePalette.ink)
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule(style: .continuous)
-                        .fill(IcePalette.hairline.opacity(0.85))
-                    Capsule(style: .continuous)
-                        .fill(color.opacity(0.85))
-                        .frame(width: max(6, geo.size.width * min(max(progress, 0.04), 1.0)))
-                }
-            }
-            .frame(height: 3.5)
+            IceProgressBar(progress: progress, color: color, height: 4)
 
             Text(detail)
                 .font(.system(size: 9.5))
@@ -276,22 +269,12 @@ struct IceLabView: View {
                                 .frame(width: 44, alignment: .trailing)
                         }
 
-                        GeometryReader { geo in
-                            let ratio = min(max(facet.temperature / IceIndexCalculator.maxTemperature, 0.02), 1.0)
-                            let baseRatio = min(max(facet.baseline30d / IceIndexCalculator.maxTemperature, 0.02), 1.0)
-                            ZStack(alignment: .leading) {
-                                Capsule(style: .continuous)
-                                    .fill(IcePalette.hairline.opacity(0.7))
-                                Capsule(style: .continuous)
-                                    .fill(color.opacity(0.82))
-                                    .frame(width: max(6, geo.size.width * ratio))
-                                Rectangle()
-                                    .fill(IcePalette.ink.opacity(0.45))
-                                    .frame(width: 1.5, height: 8)
-                                    .offset(x: geo.size.width * baseRatio)
-                            }
-                        }
-                        .frame(height: 6)
+                        IceProgressBar(
+                            progress: facet.temperature / IceIndexCalculator.maxTemperature,
+                            color: color,
+                            baselineMark: facet.baseline30d / IceIndexCalculator.maxTemperature,
+                            height: 5.5
+                        )
 
                         if !facet.summary.isEmpty {
                             Text(facet.summary)

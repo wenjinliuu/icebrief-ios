@@ -1,5 +1,8 @@
 import Charts
 import SwiftUI
+#if canImport(Translation)
+import Translation
+#endif
 
 struct StockHubView: View {
     let symbol: String
@@ -20,6 +23,10 @@ struct StockHubView: View {
     @State private var byokLoading = false
     @State private var showBYOKSheet = false
     @State private var activeNewsURL: IdentifiableURL?
+    @State private var onDemandTranslations: [String: String] = [:]
+    @State private var isTranslatingNews = false
+    @State private var nativeTranslateText: String = ""
+    @State private var showNativeTranslation = false
 
     private var canonicalSymbol: String {
         hub?.symbol ?? LocalSymbolResolver.resolve(symbol) ?? symbol.uppercased()
@@ -27,42 +34,49 @@ struct StockHubView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if loadState.isLoading && hub == nil {
-                        ProgressView("正在加载 \(canonicalSymbol) 全息统计…")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 40)
-                    } else if let err = loadState.errorMessage, hub == nil {
-                        errorCard(err)
-                    } else if let hub {
-                        stockHeaderCard(hub)
-                        chartOrSnapshotCard(hub)
-                        if let news = hub.news, !news.isEmpty {
-                            stockNewsCard(news)
+            ZStack {
+                IceFrostBackground()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        if loadState.isLoading && hub == nil {
+                            ProgressView("正在加载 \(canonicalSymbol) 全息统计…")
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 40)
+                        } else if let err = loadState.errorMessage, hub == nil {
+                            errorCard(err)
+                        } else if let hub {
+                            stockHeaderCard(hub)
+                            chartOrSnapshotCard(hub)
+                            if let news = hub.news, !news.isEmpty {
+                                stockNewsCard(news)
+                            }
+                            targetPriceCard(hub.ratings, currentPrice: hub.quoteSnapshot?.price)
+                            optionSeriesCard(hub.options)
+                            if !hub.relatedDigests.isEmpty {
+                                relatedDigestsCard(hub.relatedDigests)
+                            }
+                            if !hub.peers.isEmpty {
+                                peersCard(hub.peers, segment: hub.primarySegment)
+                            }
+                            if !hub.ratings.recentViews.isEmpty {
+                                recentViewsCard(hub.ratings.recentViews)
+                            }
+                            Text(hub.disclaimer)
+                                .font(.caption2)
+                                .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                                .padding(.horizontal, 4)
+                                .padding(.bottom, 12)
                         }
-                        targetPriceCard(hub.ratings, currentPrice: hub.quoteSnapshot?.price)
-                        optionSeriesCard(hub.options)
-                        if !hub.relatedDigests.isEmpty {
-                            relatedDigestsCard(hub.relatedDigests)
-                        }
-                        if !hub.peers.isEmpty {
-                            peersCard(hub.peers, segment: hub.primarySegment)
-                        }
-                        if !hub.ratings.recentViews.isEmpty {
-                            recentViewsCard(hub.ratings.recentViews)
-                        }
-                        Text(hub.disclaimer)
-                            .font(.caption2)
-                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
-                            .padding(.horizontal, 4)
-                            .padding(.bottom, 12)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .scrollIndicators(.hidden)
+                .refreshable {
+                    await loadAll(forceRefresh: true)
+                }
             }
-            .background(IceFrostBackground())
             .navigationTitle(canonicalSymbol)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -91,9 +105,6 @@ struct StockHubView: View {
             .task(id: symbol) {
                 await loadAll(forceRefresh: false)
             }
-            .refreshable {
-                await loadAll(forceRefresh: true)
-            }
             .sheet(isPresented: $showBYOKSheet) {
                 BYOKConfigSheet {
                     Task { await refreshBYOKIfConfigured() }
@@ -104,6 +115,7 @@ struct StockHubView: View {
                 SafariSheetView(url: item.url)
                     .ignoresSafeArea()
             }
+            .modifier(NativeNewsTranslationModifier(isPresented: $showNativeTranslation, text: nativeTranslateText))
             .accessibilityIdentifier("stock_hub_view")
         }
     }
@@ -590,18 +602,65 @@ struct StockHubView: View {
         .iceGlassCard()
     }
 
-    // MARK: - 2.5 Important Stock News & Catalysts (from CF Premarket + Finnhub Cache)
+    // MARK: - 2.5 Important Stock News & Catalysts (双语 / 中文 / 原文切换 + 端云翻译)
 
     private func stockNewsCard(_ news: [StockNewsItemDTO]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("重要新闻与催化")
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(IcePalette.ink)
+        let mode = store.newsLanguageMode
+        let hasEnglish = news.contains(where: \.isEnglishSource)
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle().fill(IcePalette.sky).frame(width: 7, height: 7)
+                    Text("重要新闻与催化")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(IcePalette.ink)
+                }
+
                 Spacer()
-                Text("公开财经源 · \(news.count) 条")
-                    .font(.caption2)
-                    .foregroundStyle(IcePalette.inkSecondary)
+
+                if hasEnglish {
+                    HStack(spacing: 2) {
+                        ForEach(NewsLanguageMode.allCases) { m in
+                            let selected = mode == m
+                            Button {
+                                store.newsLanguageMode = m
+                                if m != .original {
+                                    Task { await translateMissingNewsIfNeeded(news) }
+                                }
+                            } label: {
+                                Text(m.label)
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(selected ? Color.white : IcePalette.inkSecondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(selected ? IcePalette.sky : Color.clear)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(2.5)
+                    .background(IcePalette.subSurface, in: Capsule(style: .continuous))
+                    .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.75))
+                    .accessibilityIdentifier("news_language_switcher")
+                } else {
+                    Text("公开财经源 · \(news.count) 条")
+                        .font(.caption2)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                }
+            }
+
+            if isTranslatingNews {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .scaleEffect(0.75)
+                    Text("正在同步中文双语译文…")
+                        .font(.caption2)
+                        .foregroundStyle(IcePalette.sky)
+                }
             }
 
             VStack(spacing: 0) {
@@ -614,7 +673,33 @@ struct StockHubView: View {
                         }
                     }()
 
-                    let rowContent = VStack(alignment: .leading, spacing: 5) {
+                    let zhHeadline = item.headlineZh ?? onDemandTranslations[item.headline]
+                    let zhSummary = item.summaryZh ?? onDemandTranslations[item.summary]
+                    let isEng = item.isEnglishSource
+
+                    let primaryHeadline: String = {
+                        if !isEng || mode == .original { return item.headline }
+                        return zhHeadline ?? item.headline
+                    }()
+
+                    let secondaryHeadline: String? = {
+                        guard isEng, mode == .bilingual, let zh = zhHeadline, zh != item.headline else { return nil }
+                        return item.headline
+                    }()
+
+                    let primarySummary: String = {
+                        guard !item.summary.isEmpty else { return "" }
+                        if !isEng || mode == .original { return item.summary }
+                        return zhSummary ?? item.summary
+                    }()
+
+                    let secondarySummary: String? = {
+                        guard isEng, mode == .bilingual, !item.summary.isEmpty,
+                              let zh = zhSummary, zh != item.summary else { return nil }
+                        return item.summary
+                    }()
+
+                    VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             IcePillBadge(item.tag, color: tagColor)
                             Text(item.source)
@@ -622,6 +707,20 @@ struct StockHubView: View {
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineLimit(1)
                             Spacer()
+                            if isEng && zhHeadline == nil && mode != .original {
+                                Button {
+                                    nativeTranslateText = item.summary.isEmpty ? item.headline : "\(item.headline)\n\n\(item.summary)"
+                                    showNativeTranslation = true
+                                } label: {
+                                    Text("译")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(IcePalette.sky)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(IcePalette.glacier, in: Capsule(style: .continuous))
+                                }
+                                .buttonStyle(.plain)
+                            }
                             if !item.timeLabel.isEmpty {
                                 Text(item.timeLabel)
                                     .font(.caption2)
@@ -635,32 +734,48 @@ struct StockHubView: View {
                             }
                         }
 
-                        Text(item.headline)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(IcePalette.ink)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-
-                        if !item.summary.isEmpty {
-                            Text(item.summary)
-                                .font(.caption)
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(2)
-                        }
-                    }
-                    .padding(.vertical, 9)
-
-                    if let raw = item.url, let u = URL(string: raw) {
                         Button {
-                            activeNewsURL = IdentifiableURL(u)
+                            if let raw = item.url, let u = URL(string: raw) {
+                                activeNewsURL = IdentifiableURL(u)
+                            }
                         } label: {
-                            rowContent
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(primaryHeadline)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(IcePalette.ink)
+                                    .multilineTextAlignment(.leading)
+                                    .lineLimit(3)
+
+                                if let secondaryHeadline {
+                                    Text(secondaryHeadline)
+                                        .font(.caption2)
+                                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.9))
+                                        .multilineTextAlignment(.leading)
+                                        .lineLimit(2)
+                                }
+
+                                if !primarySummary.isEmpty {
+                                    Text(primarySummary)
+                                        .font(.caption)
+                                        .foregroundStyle(IcePalette.inkSecondary)
+                                        .multilineTextAlignment(.leading)
+                                        .lineLimit(3)
+                                }
+
+                                if let secondarySummary {
+                                    Text(secondarySummary)
+                                        .font(.system(size: 10.5))
+                                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.75))
+                                        .multilineTextAlignment(.leading)
+                                        .lineLimit(2)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.plain)
-                    } else {
-                        rowContent
+                        .disabled(item.url == nil)
                     }
+                    .padding(.vertical, 9)
 
                     if idx < min(news.count, 6) - 1 {
                         Divider().overlay(IcePalette.hairline.opacity(0.65))
@@ -670,7 +785,32 @@ struct StockHubView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .iceGlassCard()
+        .task(id: "\(canonicalSymbol)-\(news.count)-\(mode.rawValue)") {
+            if mode != .original {
+                await translateMissingNewsIfNeeded(news)
+            }
+        }
         .accessibilityIdentifier("stock_news_card")
+    }
+
+    private func translateMissingNewsIfNeeded(_ news: [StockNewsItemDTO]) async {
+        var missing: [String] = []
+        for item in news.prefix(6) where item.isEnglishSource {
+            if item.headlineZh == nil && onDemandTranslations[item.headline] == nil {
+                missing.append(item.headline)
+            }
+            if !item.summary.isEmpty && item.summaryZh == nil && onDemandTranslations[item.summary] == nil {
+                missing.append(item.summary)
+            }
+        }
+        guard !missing.isEmpty, !isTranslatingNews else { return }
+        isTranslatingNews = true
+        defer { isTranslatingNews = false }
+        if let mapped = try? await store.api.translateTexts(Array(missing.prefix(10))) {
+            for (k, v) in mapped {
+                onDemandTranslations[k] = v
+            }
+        }
     }
 
     // MARK: - 5. Related Digests & Same-Segment Peers
@@ -871,5 +1011,18 @@ struct BYOKConfigSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct NativeNewsTranslationModifier: ViewModifier {
+    @Binding var isPresented: Bool
+    let text: String
+
+    func body(content: Content) -> some View {
+        #if canImport(Translation)
+        content.translationPresentation(isPresented: $isPresented, text: text)
+        #else
+        content
+        #endif
     }
 }

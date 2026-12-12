@@ -293,7 +293,13 @@ struct WatchlistAndSettingsView: View {
     // MARK: - 5. Push Rules & BYOK
 
     private var pushAndByokSection: some View {
-        Section("推送与进阶行情（BYOK）") {
+        Section("阅读偏好、推送与进阶行情（BYOK）") {
+            Picker("重要新闻语言", selection: $store.newsLanguageMode) {
+                ForEach(NewsLanguageMode.allCases) { mode in
+                    Text(mode.label).tag(mode)
+                }
+            }
+
             Toggle("自选雷达推送提醒", isOn: $store.pushRules.enabled)
                 .onChange(of: store.pushRules.enabled) { _, enabled in
                     if enabled {

@@ -235,9 +235,56 @@ final class APIClientTests: XCTestCase {
           <path fill="#FFFFFF" d="M16 16h24v24H16z"/>
         </svg>
         """
-        let img = StockLogoStore.renderSVGImage(data: Data(svg.utf8), pointSize: 64, scale: 3.0)
+        let img = StockLogoStore.renderSVGImage(data: Data(svg.utf8), pointSize: 48, scale: 3.0)
         XCTAssertNotNil(img)
-        XCTAssertEqual(img?.cgImage?.width, 192)
-        XCTAssertEqual(img?.cgImage?.height, 192)
+        XCTAssertEqual(img?.cgImage?.width, 144)
+        XCTAssertEqual(img?.cgImage?.height, 144)
+    }
+
+    func testDailyReportURLAndBilingualStockNewsDecoding() throws {
+        XCTAssertEqual(
+            AppConfig.dailyReportHTMLURL(kind: "premarket", date: "2026-12-11")?.absoluteString,
+            "https://ima-research-options.wenjinuu.workers.dev/app/v1/reports/premarket/2026-12-11"
+        )
+        XCTAssertEqual(
+            AppConfig.dailyReportHTMLURL(kind: "option")?.absoluteString,
+            "https://ima-research-options.wenjinuu.workers.dev/app/v1/reports/option/latest"
+        )
+        XCTAssertEqual(
+            AppConfig.dailyReportHTMLURL(kind: "research", date: "2026-12-11")?.absoluteString,
+            "https://ima-research-options.wenjinuu.workers.dev/app/v1/reports/research/2026-12-11"
+        )
+        XCTAssertNil(AppConfig.dailyReportHTMLURL(kind: "invalid"))
+
+        let json = """
+        {
+          "id": "news-1",
+          "headline": "NVIDIA expands rack supply with cloud partners",
+          "headline_zh": "英伟达与云厂商扩大机柜供应合作",
+          "summary": "Cloud providers lock capacity.",
+          "summary_zh": "云服务商锁定多年产能。",
+          "lang": "en",
+          "source": "Reuters",
+          "published_at": "2026-12-12T08:00:00Z",
+          "time_label": "12-12",
+          "tag": "公司要闻",
+          "url": "https://www.reuters.com/technology/nvda"
+        }
+        """.data(using: .utf8)!
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .custom { path in
+            let raw = path.last?.stringValue ?? ""
+            struct K: CodingKey {
+                var stringValue: String
+                var intValue: Int? { nil }
+                init(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+            }
+            return K(stringValue: APIClient.camelCaseKey(fromSnakeCase: raw))
+        }
+        let item = try dec.decode(StockNewsItemDTO.self, from: json)
+        XCTAssertEqual(item.headlineZh, "英伟达与云厂商扩大机柜供应合作")
+        XCTAssertEqual(item.summaryZh, "云服务商锁定多年产能。")
+        XCTAssertTrue(item.isEnglishSource)
     }
 }

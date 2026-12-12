@@ -152,6 +152,10 @@ public actor APIClient {
         return cachedValue(for: "digests", queryItems: items)
     }
 
+    public func cachedReports() -> DailyReportsResponseDTO? {
+        cachedValue(for: "reports")
+    }
+
     private func cachedValue<T: Decodable>(for path: String, queryItems: [URLQueryItem] = []) -> T? {
         guard let url = try? buildURL(path: path, queryItems: queryItems),
               let record = readDiskCache(forKey: url.absoluteString) else {
@@ -202,6 +206,17 @@ public actor APIClient {
     public func fetchDigestDetail(slug: String, forceRefresh: Bool = false) async throws -> CachedResponse<DigestDetailResponseDTO> {
         let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? slug
         return try await get("digests/\(encoded)", forceRefresh: forceRefresh)
+    }
+
+    public func fetchReports(forceRefresh: Bool = false) async throws -> CachedResponse<DailyReportsResponseDTO> {
+        try await get("reports", forceRefresh: forceRefresh)
+    }
+
+    public func translateTexts(_ texts: [String]) async throws -> [String: String] {
+        struct Req: Encodable { let texts: [String] }
+        struct Res: Decodable { let ok: Bool; let translations: [String: String] }
+        let res: Res = try await sendJSON(method: "POST", path: "translate", body: Req(texts: texts))
+        return res.translations
     }
 
     public func authenticate(

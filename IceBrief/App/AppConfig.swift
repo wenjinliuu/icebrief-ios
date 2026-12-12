@@ -31,4 +31,15 @@ public enum AppConfig {
         }
         return apiBaseURL.appendingPathComponent("logo").appendingPathComponent(encoded)
     }
+
+    public static func dailyReportHTMLURL(kind: String, date: String? = nil) -> URL? {
+        let cleanKind = kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard ["premarket", "option", "research"].contains(cleanKind) else { return nil }
+        let targetDate = (date ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let segment = targetDate.isEmpty ? "latest" : targetDate
+        return apiBaseURL
+            .appendingPathComponent("reports")
+            .appendingPathComponent(cleanKind)
+            .appendingPathComponent(segment)
+    }
 }

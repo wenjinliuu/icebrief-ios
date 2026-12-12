@@ -17,29 +17,33 @@ struct DigestListView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        IcePillBadge("公开冰析刊物 · 完整原版", color: IcePalette.sky)
-                        Spacer()
-                        if let total = listData?.total {
-                            Text("共 \(total) 篇")
-                                .font(.caption2)
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkSecondary)
+            ZStack {
+                IceFrostBackground()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        dailyReportsQuickBar
+
+                        HStack {
+                            IcePillBadge("公开冰析刊物 · 完整原版", color: IcePalette.sky)
+                            Spacer()
+                            if let total = listData?.total {
+                                Text("共 \(total) 篇")
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                            }
                         }
-                    }
 
-                    categoryStrip
+                        categoryStrip
 
-                    if loadState.isLoading && listData == nil {
-                        ProgressView("正在同步冰析刊物…")
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 36)
-                    } else if let err = loadState.errorMessage, listData == nil {
-                        errorCard(err)
-                    } else if let items = listData?.items, !items.isEmpty {
-                        VStack(spacing: 12) {
+                        if loadState.isLoading && listData == nil {
+                            ProgressView("正在同步冰析刊物…")
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 36)
+                        } else if let err = loadState.errorMessage, listData == nil {
+                            errorCard(err)
+                        } else if let items = listData?.items, !items.isEmpty {
                             ForEach(items) { item in
                                 Button {
                                     activeSlug = item.slug
@@ -48,21 +52,25 @@ struct DigestListView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                        } else {
+                            emptyPublicWhitelistCard
                         }
-                    } else {
-                        emptyPublicWhitelistCard
-                    }
 
-                    Text(listData?.disclaimer ?? AppConfig.complianceDisclaimer)
-                        .font(.caption2)
-                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
-                        .padding(.horizontal, 4)
-                        .padding(.bottom, 12)
+                        Text(listData?.disclaimer ?? AppConfig.complianceDisclaimer)
+                            .font(.caption2)
+                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                            .padding(.horizontal, 4)
+                            .padding(.bottom, 12)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .scrollIndicators(.hidden)
+                .refreshable {
+                    await load(forceRefresh: true)
+                    await store.loadReports(forceRefresh: true)
+                }
             }
-            .background(IceFrostBackground())
             .navigationTitle("冰析")
             .navigationBarTitleDisplayMode(.large)
             .refreshable {
@@ -70,6 +78,9 @@ struct DigestListView: View {
             }
             .task(id: selectedCategory) {
                 await load(forceRefresh: false)
+                if store.dailyReports.isEmpty {
+                    await store.loadReports()
+                }
             }
             .onChange(of: store.activeDigestSlug) { _, slug in
                 if let slug {
@@ -79,6 +90,59 @@ struct DigestListView: View {
             }
             .navigationDestination(item: $activeSlug) { slug in
                 DigestReaderView(slug: slug, store: store)
+            }
+        }
+    }
+
+    private var dailyReportsQuickBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("每日完整报告")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(IcePalette.ink)
+                Spacer()
+                Text("支持历史期次与 2× 导出")
+                    .font(.caption2)
+                    .foregroundStyle(IcePalette.inkSecondary)
+            }
+            HStack(spacing: 8) {
+                ForEach(DailyReportKind.allCases) { kind in
+                    let ch = store.dailyReports.first(where: { $0.kind == kind.rawValue })
+                        ?? store.today?.dailyReports?.first(where: { $0.kind == kind.rawValue })
+                    let accent = IcePalette.accentColor(kind.rawValue)
+                    Button {
+                        store.openDailyReport(kind: kind, date: ch?.latestDate)
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: kind.systemImage)
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(accent)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(kind.shortTitle)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(IcePalette.ink)
+                                    .lineLimit(1)
+                                Text(ch?.latestDate.map { String($0.suffix(5)) } ?? "最新")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(accent)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 9)
+                        .background {
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .fill(Color.white)
+                                .shadow(color: accent.opacity(0.06), radius: 6, x: 0, y: 2)
+                        }
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .strokeBorder(accent.opacity(0.24), lineWidth: 0.9)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
     }

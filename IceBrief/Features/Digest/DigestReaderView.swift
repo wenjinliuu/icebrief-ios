@@ -466,7 +466,7 @@ final class DigestPosterWebController {
     }
 }
 
-private struct DigestPosterWebView: UIViewRepresentable {
+struct DigestPosterWebView: UIViewRepresentable {
     let url: URL
     let controller: DigestPosterWebController
     let onLoadingChange: (Bool) -> Void
@@ -556,12 +556,12 @@ private struct DigestPosterWebView: UIViewRepresentable {
     }
 }
 
-private struct ShareablePosterFile: Identifiable {
+struct ShareablePosterFile: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
 }
 
-private struct ActivityShareSheet: UIViewControllerRepresentable {
+struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {

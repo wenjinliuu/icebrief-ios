@@ -294,6 +294,91 @@ public struct DigestSummaryDTO: Codable, Equatable, Identifiable, Sendable {
     public var id: String { slug }
 }
 
+// MARK: - Daily Full Reports & Bilingual News Preferences
+
+public enum DailyReportKind: String, CaseIterable, Identifiable, Codable, Sendable {
+    case premarket
+    case option
+    case research
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .premarket: return "美股盘前日报"
+        case .option: return "期权异动日报"
+        case .research: return "AI 链研报日报"
+        }
+    }
+
+    public var shortTitle: String {
+        switch self {
+        case .premarket: return "盘前日报"
+        case .option: return "期权日报"
+        case .research: return "研报日报"
+        }
+    }
+
+    public var systemImage: String {
+        switch self {
+        case .premarket: return "sunrise.fill"
+        case .option: return "waveform.path.ecg"
+        case .research: return "doc.text.magnifyingglass"
+        }
+    }
+}
+
+public struct DailyReportChannelDTO: Codable, Equatable, Identifiable, Sendable {
+    public let kind: String
+    public let title: String
+    public let shortTitle: String
+    public let subtitle: String
+    public let accent: String
+    public let latestDate: String?
+    public let headline: String
+    public let mood: String
+    public let summary: String
+    public let statLabel: String
+    public let dates: [String]
+    public let latestUrl: String
+
+    public var id: String { kind }
+    public var reportKind: DailyReportKind { DailyReportKind(rawValue: kind) ?? .premarket }
+}
+
+public struct DailyReportsResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let channels: [DailyReportChannelDTO]
+    public let disclaimer: String
+}
+
+public struct DailyReportRoute: Identifiable, Equatable, Sendable {
+    public let kind: DailyReportKind
+    public let date: String?
+    public var id: String { "\(kind.rawValue)-\(date ?? "latest")" }
+
+    public init(kind: DailyReportKind, date: String? = nil) {
+        self.kind = kind
+        self.date = date
+    }
+}
+
+public enum NewsLanguageMode: String, CaseIterable, Identifiable, Codable, Sendable {
+    case bilingual
+    case chinese
+    case original
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .bilingual: return "双语"
+        case .chinese: return "中文"
+        case .original: return "原文"
+        }
+    }
+}
+
 public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let asOf: String
     public let date: String
@@ -307,6 +392,7 @@ public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let optionRadar: OptionRadarDTO
     public let ratingsBrief: RatingsBriefDTO
     public let macroPulsePreview: [MacroOddsPreviewDTO]
+    public let dailyReports: [DailyReportChannelDTO]?
     public let featuredDigests: [DigestSummaryDTO]
     public let disclaimer: String
 }
@@ -548,12 +634,20 @@ public struct StockOptionsDTO: Codable, Equatable, Sendable {
 public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let headline: String
+    public let headlineZh: String?
     public let summary: String
+    public let summaryZh: String?
+    public let lang: String?
     public let source: String
     public let publishedAt: String
     public let timeLabel: String
     public let tag: String
     public let url: String?
+
+    public var isEnglishSource: Bool {
+        if let lang { return lang.lowercased() == "en" }
+        return !headline.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) })
+    }
 }
 
 public struct StockPeerDTO: Codable, Equatable, Identifiable, Sendable {

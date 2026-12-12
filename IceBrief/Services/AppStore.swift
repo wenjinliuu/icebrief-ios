@@ -38,6 +38,7 @@ public final class AppStore {
     public var showIceLab = false
     public var activeStockSymbol: String?
     public var activeDigestSlug: String?
+    public var activeDailyReport: DailyReportRoute?
     public var activeExploreSegment: String?
     public var activeExploreLayer: String?
     public var activeExploreTab: Int = 0
@@ -51,6 +52,15 @@ public final class AppStore {
 
     public var explore: ExploreResponseDTO?
     public var exploreState: LoadState = .idle
+
+    public var dailyReports: [DailyReportChannelDTO] = []
+
+    // 新闻语言显示偏好（默认双语：中文译文 + 英文原文）
+    public var newsLanguageMode: NewsLanguageMode {
+        didSet {
+            UserDefaults.standard.set(newsLanguageMode.rawValue, forKey: Self.newsLanguageDefaultsKey)
+        }
+    }
 
     // 自选列表、收藏与推送规则（SwiftData + CloudKit 本地持久化 + 登录后同步 Cloudflare D1）
     public var watchlist: [String] {
@@ -88,6 +98,7 @@ public final class AppStore {
     private static let watchlistDefaultsKey = "icebrief.watchlist.v1"
     private static let bookmarksDefaultsKey = "icebrief.bookmarks.v1"
     private static let pushRulesDefaultsKey = "icebrief.push_rules.v1"
+    private static let newsLanguageDefaultsKey = "icebrief.news_lang.v1"
 
     public init(
         api: APIClient = .shared,
@@ -108,6 +119,12 @@ public final class AppStore {
             self.pushRules = decoded
         } else {
             self.pushRules = PushRulesDTO()
+        }
+        if let rawLang = UserDefaults.standard.string(forKey: Self.newsLanguageDefaultsKey),
+           let mode = NewsLanguageMode(rawValue: rawLang) {
+            self.newsLanguageMode = mode
+        } else {
+            self.newsLanguageMode = .bilingual
         }
     }
 
@@ -216,6 +233,23 @@ public final class AppStore {
         activeStockSymbol = LocalSymbolResolver.resolve(symbol) ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
+    public func openDailyReport(kind: DailyReportKind, date: String? = nil) {
+        activeDailyReport = DailyReportRoute(kind: kind, date: date)
+    }
+
+    public func loadReports(forceRefresh: Bool = false) async {
+        if dailyReports.isEmpty {
+            if let cached = await api.cachedReports() {
+                dailyReports = cached.channels
+            } else if let fromToday = today?.dailyReports, !fromToday.isEmpty {
+                dailyReports = fromToday
+            }
+        }
+        if let res = try? await api.fetchReports(forceRefresh: forceRefresh) {
+            dailyReports = res.value.channels
+        }
+    }
+
     public func handleMatrixDrill(tile: IceMatrixTileDTO) {
         showIceLab = false
         switch tile.drillType {
@@ -251,6 +285,9 @@ public final class AppStore {
         do {
             let res = try await api.fetchToday(watch: watchlist, forceRefresh: forceRefresh)
             today = res.value
+            if let reports = res.value.dailyReports, !reports.isEmpty, dailyReports.isEmpty {
+                dailyReports = reports
+            }
             todayState = .loaded(isStale: res.isStale)
         } catch {
             if today == nil {
