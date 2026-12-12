@@ -43,10 +43,10 @@
 - [x] 实现 8 层全景冰温带与 26 环节下钻页（支持 `core / edge / cross` 过滤）
 - [x] 实现 Polymarket 宏观赔率卡片与跨行业投资专题详情页
 
-### M2-C：个股中心（Stock Hub）+ BYOK Swift Charts K 线
-- [ ] 实现全局搜索球（支持双上市代码与中文简称映射）与个股全息页（对照 `docs/mockups/02-stock-and-digest.png`）
-- [ ] 默认零月费态：AI 环节胶囊、一键跳转 Apple 股市、外资公开目标价区间刻度条、14/30 日期权异动柱图、关联冰析与同链对比
-- [ ] 可选 BYOK 模式：本机 Keychain 存储个人行情 Key（Massive / Finnhub / Twelve Data），端侧直连拉取 OHLCV 并用 Swift Charts 绘制原生 K 线，叠加期权异动与目标价调整事件打点
+### M2-C：个股中心（Stock Hub）+ BYOK Swift Charts K 线（已完成 ✅）
+- [x] 实现全局搜索球（支持双上市代码与中文简称映射）与个股全息页（对照 `docs/mockups/02-stock-and-digest.png`）
+- [x] 默认零月费态：AI 环节胶囊、一键跳转 Apple 股市、外资公开目标价区间刻度条、14/30 日期权异动柱图、关联冰析与同链对比
+- [x] 可选 BYOK 模式：本机 Keychain 存储个人行情 Key（Massive / Finnhub / Twelve Data），端侧直连拉取 OHLCV 并用 Swift Charts 绘制原生 K 线，叠加期权异动与目标价调整事件打点
 
 ### M2-D：冰析（Digest）纯白刊物阅读 + 2× 高清长图导出
 - [ ] 实现「冰析」分类列表与纯白开放刊物阅读页（对照 `docs/mockups/02-stock-and-digest.png`）

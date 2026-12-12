@@ -10,7 +10,6 @@ public enum AppTab: Hashable {
 
 struct RootTabView: View {
     @State private var store = AppStore()
-    @State private var searchText = ""
 
     var body: some View {
         TabView(selection: $store.selectedTab) {
@@ -31,17 +30,7 @@ struct RootTabView: View {
             }
 
             Tab(value: AppTab.search, role: .search) {
-                NavigationStack {
-                    List {
-                        Section("全局秒搜") {
-                            Text("支持美股代码、双上市代码（如 2330 → TSM）、AI 产业链环节与冰析专题")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .navigationTitle("搜索")
-                    .searchable(text: $searchText, prompt: "输入代码、AI 环节或冰析关键词")
-                }
+                GlobalSearchView(store: store)
             }
         }
         .tint(IcePalette.sky)
@@ -55,44 +44,7 @@ struct RootTabView: View {
             )
         ) {
             if let sym = store.activeStockSymbol {
-                StockQuickPreviewSheet(symbol: sym, store: store)
-            }
-        }
-    }
-}
-
-/// 临时个股预览弹窗（将在 M2-C 升级为完整 StockHubView + BYOK Swift Charts K 线）
-private struct StockQuickPreviewSheet: View {
-    let symbol: String
-    @Bindable var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("标的快捷入口") {
-                    LabeledContent("代码", value: symbol)
-                    if let url = AppConfig.appleStocksURL(for: symbol) {
-                        Link(destination: url) {
-                            Label("在 Apple 股市中查看", systemImage: "arrow.up.right.square")
-                        }
-                    }
-                    Button {
-                        store.toggleWatchlist(symbol)
-                    } label: {
-                        Label(
-                            store.isWatched(symbol) ? "移出自选" : "加入自选",
-                            systemImage: store.isWatched(symbol) ? "star.slash" : "star"
-                        )
-                    }
-                }
-            }
-            .navigationTitle(symbol)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                }
+                StockHubView(symbol: sym, store: store)
             }
         }
     }
