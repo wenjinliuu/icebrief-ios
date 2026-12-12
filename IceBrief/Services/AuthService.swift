@@ -99,7 +99,21 @@ public final class AuthService {
         isBusy = true
         defer { isBusy = false }
         do {
-            let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: presenter)
+            let result: GIDSignInResult = try await withCheckedThrowingContinuation { continuation in
+                GIDSignIn.sharedInstance.signIn(withPresenting: presenter) { signInResult, signInError in
+                    if let signInError {
+                        continuation.resume(throwing: signInError)
+                    } else if let signInResult {
+                        continuation.resume(returning: signInResult)
+                    } else {
+                        continuation.resume(throwing: NSError(
+                            domain: "com.wenjinliu.icebrief.auth",
+                            code: -1,
+                            userInfo: [NSLocalizedDescriptionKey: "未能获取 Google 登录结果"]
+                        ))
+                    }
+                }
+            }
             guard let idToken = result.user.idToken?.tokenString else {
                 errorMessage = "未能从 Google 获取身份令牌"
                 return nil
@@ -112,8 +126,7 @@ public final class AuthService {
                 mergeBookmarks: mergeBookmarks
             )
         } catch {
-            let nsErr = error as NSError
-            if nsErr.code != GIDSignInError.canceled.rawValue {
+            if (error as? GIDSignInError)?.code != .canceled {
                 errorMessage = "Google 登录未完成：\(error.localizedDescription)"
             }
             return nil

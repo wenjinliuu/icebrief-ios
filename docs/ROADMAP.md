@@ -60,9 +60,9 @@
 
 ---
 
-## M3：自选雷达推送、合规终检与海外上架
+## M3：自选雷达推送、合规终检与海外上架（进行中 ▶）
 
-- [ ] Apple Developer 创建 APNs `.p8` 密钥并配置到 Cloudflare Worker，打通 `PUT /app/v1/push/device` 自选雷达定时/异动推送
-- [ ] 上线公开静态隐私政策、服务条款与技术支持页（`icebrief.app` 或 GitHub Pages）；在 Google Auth Platform 填完品牌网域并将状态切换为「发布应用（In Production）」
-- [ ] 扩充 `ReleaseHygieneTests`（扫描 Release Target 零 Mock/Demo 残留、合规声明完整、外链白名单）
-- [ ] 跑通 `Build & Test` 6.9" 自动截图、无障碍审计与 `TestFlight` 正式签名上传，准备 App Store 审核备注（附上游数据授权说明与测试指引）并提交海外区审核
+- [ ] Apple Developer 创建 APNs `.p8` 密钥并配置到 Cloudflare Worker（`APNS_KEY_ID` / `APNS_TEAM_ID` / `APNS_PRIVATE_KEY`），代码侧已就绪 `PUT /app/v1/push/device` 与 `gateway/src/app/apns.js`
+- [ ] 在 GitHub Pages 开启 `main /docs` 发布公开静态页（`docs/privacy.html`、`terms.html`、`support.html` 已入仓），并在 Google Auth Platform 填完品牌网域切换至「发布应用（In Production）」
+- [x] 扩充 `ReleaseHygieneTests`（全量扫描 Release Target 零 Mock/Demo 残留、违规措辞清零、合规声明完整、外链白名单）
+- [ ] 跑通全量 M2+M3 `Build & Test` 6.9" 自动截图、无障碍审计与 `TestFlight` 正式签名上传，并按 `docs/APP_STORE_REVIEW.md` 提交海外区审核
