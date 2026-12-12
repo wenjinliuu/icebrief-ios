@@ -93,12 +93,12 @@ public final class AppStore {
         api: APIClient = .shared,
         auth: AuthService? = nil,
         storeKit: StoreKitManager? = nil,
-        push: PushNotificationService = .shared
+        push: PushNotificationService? = nil
     ) {
         self.api = api
         self.auth = auth ?? AuthService(api: api)
         self.storeKit = storeKit ?? StoreKitManager(api: api)
-        self.push = push
+        self.push = push ?? .shared
 
         let savedWatch = UserDefaults.standard.stringArray(forKey: Self.watchlistDefaultsKey)
         self.watchlist = savedWatch ?? ["NVDA", "TSM", "DELL", "MU"]

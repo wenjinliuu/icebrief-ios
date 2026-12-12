@@ -261,7 +261,7 @@ struct IceLabView: View {
                             Text(facet.kind.rawValue)
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(IcePalette.ink)
-                            Text("权重 \(Int((facet.weight * 100).rounded()))%")
+                            Text("权重 \(Int((facet.kind.defaultWeight * 100).rounded()))%")
                                 .font(.system(size: 10))
                                 .foregroundStyle(IcePalette.inkSecondary)
                             Spacer()
