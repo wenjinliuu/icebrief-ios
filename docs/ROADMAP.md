@@ -53,10 +53,10 @@
 - [x] 支持结构化正文、原生矢量逻辑架构图渲染、可点击关联标的胶囊与来源外链（`SFSafariViewController`）
 - [x] 实现悬浮操作条「保存 2× 高清海报长图到相册 / 系统分享 / 收藏」
 
-### M2-E：自选（Watchlist）+ 双登录 + iCloud + StoreKit 2
-- [ ] 落地 `SwiftData + CloudKit` 本地与 iCloud 自选/收藏持久化
-- [ ] 接入 **Sign in with Apple**（`AuthenticationServices`）与 **Google Sign-In**（`GoogleSignIn-iOS` SPM），实现游客免登 + 登录后自动合并云端自选 + 设置页一键「删除账号」
-- [ ] 接入 StoreKit 2 订阅购买页、7 天试用展示、恢复购买与 JWS 同步
+### M2-E：自选（Watchlist）+ 双登录 + iCloud + StoreKit 2（已完成 ✅）
+- [x] 落地 `SwiftData + CloudKit` 本地与 iCloud 自选/收藏持久化
+- [x] 接入 **Sign in with Apple**（`AuthenticationServices`）与 **Google Sign-In**（`GoogleSignIn-iOS` SPM），实现游客免登 + 登录后自动合并云端自选 + 设置页一键「删除账号」
+- [x] 接入 StoreKit 2 订阅购买页、7 天试用展示、恢复购买与 JWS 同步
 
 ---
 

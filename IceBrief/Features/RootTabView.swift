@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 public enum AppTab: Hashable {
@@ -9,6 +10,8 @@ public enum AppTab: Hashable {
 }
 
 struct RootTabView: View {
+    var appDelegate: IceBriefAppDelegate?
+    @Environment(\.modelContext) private var modelContext
     @State private var store = AppStore()
 
     var body: some View {
@@ -26,7 +29,7 @@ struct RootTabView: View {
             }
 
             Tab("自选", systemImage: "star", value: AppTab.watchlist) {
-                WatchlistPlaceholderView()
+                WatchlistAndSettingsView(store: store)
             }
 
             Tab(value: AppTab.search, role: .search) {
@@ -34,6 +37,20 @@ struct RootTabView: View {
             }
         }
         .tint(IcePalette.sky)
+        .task {
+            store.attachPersistence(modelContext)
+            appDelegate?.onReceiveDeviceToken = { [store] tokenData in
+                Task { @MainActor in
+                    store.push.didRegisterForRemoteNotifications(
+                        deviceToken: tokenData,
+                        api: store.api,
+                        watchlist: store.watchlist,
+                        rules: store.pushRules
+                    )
+                }
+            }
+            await store.bootstrap()
+        }
         .sheet(isPresented: $store.showIceLab) {
             IceLabView(store: store)
         }
@@ -50,26 +67,6 @@ struct RootTabView: View {
                     store.selectedTab = .digest
                 }
             }
-        }
-    }
-}
-
-private struct WatchlistPlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("账号与云端同步") {
-                    Text("支持免登录浏览，或通过 Apple / Google 登录实现跨端自选同步与雷达推送。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section("合规声明") {
-                    Text(AppConfig.complianceDisclaimer)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("自选")
         }
     }
 }

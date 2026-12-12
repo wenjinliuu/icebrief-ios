@@ -10,6 +10,11 @@ options:
     "icon":
       file: true
 
+packages:
+  GoogleSignIn:
+    url: https://github.com/google/GoogleSignIn-iOS
+    from: 10.0.0
+
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -24,6 +29,9 @@ targets:
     platform: iOS
     sources:
       - path: IceBrief
+    dependencies:
+      - package: GoogleSignIn
+        product: GoogleSignIn
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wenjinliu.icebrief

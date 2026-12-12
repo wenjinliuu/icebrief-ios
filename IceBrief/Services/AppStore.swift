@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftData
 
 public enum LoadState: Equatable {
     case idle
@@ -27,6 +28,10 @@ public enum LoadState: Equatable {
 @Observable
 public final class AppStore {
     public let api: APIClient
+    public let auth: AuthService
+    public let storeKit: StoreKitManager
+    public let push: PushNotificationService
+    private var modelContext: ModelContext?
 
     // Tab 导航与跨页路由
     public var selectedTab: AppTab = .today
@@ -47,16 +52,24 @@ public final class AppStore {
     public var explore: ExploreResponseDTO?
     public var exploreState: LoadState = .idle
 
-    // 自选列表与收藏（M2-E 升级接入 SwiftData + CloudKit + D1 同步）
+    // 自选列表、收藏与推送规则（SwiftData + CloudKit 本地持久化 + 登录后同步 Cloudflare D1）
     public var watchlist: [String] {
         didSet {
             UserDefaults.standard.set(watchlist, forKey: Self.watchlistDefaultsKey)
+            if let ctx = modelContext {
+                IceBriefPersistence.saveWatchlist(watchlist, in: ctx)
+            }
+            syncRemoteStateIfNeeded()
         }
     }
 
     public var bookmarkedSlugs: [String] {
         didSet {
             UserDefaults.standard.set(bookmarkedSlugs, forKey: Self.bookmarksDefaultsKey)
+            if let ctx = modelContext {
+                IceBriefPersistence.saveBookmarks(bookmarkedSlugs, in: ctx)
+            }
+            syncRemoteStateIfNeeded()
         }
     }
 
@@ -65,15 +78,28 @@ public final class AppStore {
             if let data = try? JSONEncoder().encode(pushRules) {
                 UserDefaults.standard.set(data, forKey: Self.pushRulesDefaultsKey)
             }
+            syncRemoteStateIfNeeded()
         }
     }
+
+    private var suppressRemoteSync = false
+    private var didBootstrap = false
 
     private static let watchlistDefaultsKey = "icebrief.watchlist.v1"
     private static let bookmarksDefaultsKey = "icebrief.bookmarks.v1"
     private static let pushRulesDefaultsKey = "icebrief.push_rules.v1"
 
-    public init(api: APIClient = .shared) {
+    public init(
+        api: APIClient = .shared,
+        auth: AuthService? = nil,
+        storeKit: StoreKitManager? = nil,
+        push: PushNotificationService = .shared
+    ) {
         self.api = api
+        self.auth = auth ?? AuthService(api: api)
+        self.storeKit = storeKit ?? StoreKitManager(api: api)
+        self.push = push
+
         let savedWatch = UserDefaults.standard.stringArray(forKey: Self.watchlistDefaultsKey)
         self.watchlist = savedWatch ?? ["NVDA", "TSM", "DELL", "MU"]
         self.bookmarkedSlugs = UserDefaults.standard.stringArray(forKey: Self.bookmarksDefaultsKey) ?? []
@@ -83,6 +109,52 @@ public final class AppStore {
         } else {
             self.pushRules = PushRulesDTO()
         }
+    }
+
+    public func attachPersistence(_ context: ModelContext) {
+        guard modelContext == nil else { return }
+        modelContext = context
+        suppressRemoteSync = true
+        defer { suppressRemoteSync = false }
+
+        let persistedWatch = IceBriefPersistence.fetchWatchlist(from: context)
+        if !persistedWatch.isEmpty {
+            watchlist = persistedWatch
+        } else {
+            IceBriefPersistence.saveWatchlist(watchlist, in: context)
+        }
+
+        let persistedMarks = IceBriefPersistence.fetchBookmarks(from: context)
+        if !persistedMarks.isEmpty {
+            bookmarkedSlugs = persistedMarks
+        } else if !bookmarkedSlugs.isEmpty {
+            IceBriefPersistence.saveBookmarks(bookmarkedSlugs, in: context)
+        }
+    }
+
+    public func bootstrap() async {
+        guard !didBootstrap else { return }
+        didBootstrap = true
+        auth.configureGoogleSDK()
+        let authSvc = auth
+        let skMgr = storeKit
+        await api.configureAuth(
+            bearerToken: { authSvc.currentAccessToken() },
+            transactionJWS: { await MainActor.run { skMgr.activeTransactionJWS } }
+        )
+        storeKit.startObserving()
+        await push.refreshAuthorizationStatus()
+    }
+
+    public func applyMergedCloudState(_ state: UserStateDTO) {
+        suppressRemoteSync = true
+        defer { suppressRemoteSync = false }
+        if !state.watchlist.isEmpty {
+            watchlist = state.watchlist
+        }
+        bookmarkedSlugs = state.bookmarks
+        pushRules = state.pushRules
+        Task { await loadToday(forceRefresh: true) }
     }
 
     public var currentIceSnapshot: IceIndexSnapshot {
@@ -99,14 +171,32 @@ public final class AppStore {
         watchlist.contains(symbol.uppercased())
     }
 
+    public func addWatchlistSymbol(_ raw: String) -> String? {
+        guard let resolved = LocalSymbolResolver.resolve(raw) else { return nil }
+        if !watchlist.contains(resolved) {
+            watchlist.insert(resolved, at: 0)
+            Task { await loadToday(forceRefresh: true) }
+        }
+        return resolved
+    }
+
     public func toggleWatchlist(_ symbol: String) {
-        let clean = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let clean = LocalSymbolResolver.resolve(symbol) ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !clean.isEmpty else { return }
         if let idx = watchlist.firstIndex(of: clean) {
             watchlist.remove(at: idx)
         } else {
             watchlist.insert(clean, at: 0)
         }
+        Task { await loadToday(forceRefresh: true) }
+    }
+
+    public func removeWatchlist(at offsets: IndexSet) {
+        var next = watchlist
+        for idx in offsets.sorted(by: >) where idx < next.count {
+            next.remove(at: idx)
+        }
+        watchlist = next
         Task { await loadToday(forceRefresh: true) }
     }
 
@@ -123,7 +213,7 @@ public final class AppStore {
     }
 
     public func openStock(_ symbol: String) {
-        activeStockSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        activeStockSymbol = LocalSymbolResolver.resolve(symbol) ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
     public func handleMatrixDrill(tile: IceMatrixTileDTO) {
@@ -179,6 +269,17 @@ public final class AppStore {
             exploreState = .loaded(isStale: res.isStale)
         } catch {
             exploreState = .failed(error.localizedDescription)
+        }
+    }
+
+    private func syncRemoteStateIfNeeded() {
+        guard !suppressRemoteSync else { return }
+        let wl = watchlist
+        let bm = bookmarkedSlugs
+        let pr = pushRules
+        Task {
+            await auth.pushState(watchlist: wl, bookmarks: bm, pushRules: pr)
+            await push.syncDevice(api: api, watchlist: wl, rules: pr)
         }
     }
 }
