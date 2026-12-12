@@ -1,0 +1,68 @@
+# 冰块简报 · IceBrief — 阶梯开发路线图（ROADMAP）
+
+> 用于跨对话阶梯式推进开发。每完成一个阶段请勾选对应验收项，确保 `Build & Test` 与 `ReleaseHygieneTests` 保持全绿。
+> 完整产品与视觉规范见 [DESIGN.md](./DESIGN.md)。
+
+---
+
+## M0：账号配置、工程骨架与 CI 打通（已完成 ✅）
+
+- [x] Apple Developer Portal 注册 `com.wenjinliu.icebrief`（已开启 `APPLE_ID_AUTH` / `ICLOUD` / `IN_APP_PURCHASE` / `PUSH_NOTIFICATIONS`）与 `iCloud.com.wenjinliu.icebrief`
+- [x] App Store Connect 创建 `IceBrief`（`sku=icebrief-ios-01`，`appleId=6846419127`，`locale=en-US`，排除中国大陆区）
+- [x] GitHub Actions Secrets 就绪（`APPLE_TEAM_ID`、`APP_STORE_CONNECT_*`）
+- [x] Google Cloud Console 创建 iOS OAuth Client ID 并写入 `project.yml` 与 `AppConfig.swift`
+- [x] 落地 XcodeGen 工程骨架、3 层纯矢量 Liquid Glass `.icon`、6 维 `IceIndex` 模型、`ReleaseHygieneTests` 与 `ios-ci-workflows`
+- [x] `TestFlight (lookup_only=true)` 与 `App Icon` 首次跑绿
+
+---
+
+## M1：后端只读 BFF、6 维冰度引擎与 D1 用户层（下一步 ▶）
+
+> **目标仓库**：后端 Cloudflare Workers 网关仓库（与本 iOS 仓按 `docs/DESIGN.md §6` 契约对接）。
+
+- [ ] `gallery` 元数据新增 `app_public: boolean`（默认 `false`）与 `content_kind` / `sources`，确保存量私有图库零泄露
+- [ ] `gateway` 上线 `/app/v1/today`、`/app/v1/ice-lab`、`/app/v1/explore`、`/app/v1/stock/:symbol`、`/app/v1/digests` 只读聚合与合规清洗器
+- [ ] 实现 6 维 `IceIndex` 合成器、30 日冰温快照存储与 `IceCracks` 温差背离检测
+- [ ] 接入零月费跨资产宏观公开参考源（US10Y / 黄金 / WTI 原油 / VIX）
+- [ ] 接入 Cloudflare D1 三张极简表（`users` / `user_state` / `entitlements`）及 `/app/v1/auth/session`（Apple + Google JWKS 验签）、`/app/v1/user/state`、`DELETE /app/v1/account`
+- [ ] 接入 StoreKit 2 `X-Apple-Transaction-JWS` Web Crypto 验签
+- [ ] 补齐后端 `ComplianceFilterTests`（验证私有研报 PDF、IMA 内链、`app_public != true` 条目 100% 拦截）
+
+---
+
+## M2：iOS 核心功能阶梯实现（拆为 5 个独立可测子阶段）
+
+### M2-A：网络层 + 首页聚合雷达 + 冰度全景（Ice Lab）
+- [ ] 建立 `IceBrief/Services/APIClient.swift`（缓存、ETag、离线降级与错误态）
+- [ ] 实现升级版「今日」首页（对照 `docs/mockups/03-radar-and-ice-lab.png` & `01-today-and-explore.png`）：跨资产条、6 维冰度卡、我的自选雷达、盘前焦点、期权异动雷达、外资公开评级速览
+- [ ] 实现「冰度全景 · Ice Lab」页面：六面冰块雷达图（SwiftUI `Canvas` / `Charts`）、冰裂背离卡片、30 日冰层剖面走势、8 格可点击冰块矩阵
+- [ ] 补齐对应单测与 UI 流程测试
+
+### M2-B：探索页（AI 8 层产业链 + 宏观脉冲 + 行业专题）
+- [ ] 实现分段切换 `AI 产业链 | 宏观脉冲 | 行业板块`（对照 `docs/mockups/01-today-and-explore.png`）
+- [ ] 实现 8 层全景冰温带与 26 环节下钻页（支持 `core / edge / cross` 过滤）
+- [ ] 实现 Polymarket 宏观赔率卡片与跨行业投资专题详情页
+
+### M2-C：个股中心（Stock Hub）+ BYOK Swift Charts K 线
+- [ ] 实现全局搜索球（支持双上市代码与中文简称映射）与个股全息页（对照 `docs/mockups/02-stock-and-digest.png`）
+- [ ] 默认零月费态：AI 环节胶囊、一键跳转 Apple 股市、外资公开目标价区间刻度条、14/30 日期权异动柱图、关联冰析与同链对比
+- [ ] 可选 BYOK 模式：本机 Keychain 存储个人行情 Key（Massive / Finnhub / Twelve Data），端侧直连拉取 OHLCV 并用 Swift Charts 绘制原生 K 线，叠加期权异动与目标价调整事件打点
+
+### M2-D：冰析（Digest）纯白刊物阅读 + 2× 高清长图导出
+- [ ] 实现「冰析」分类列表与纯白开放刊物阅读页（对照 `docs/mockups/02-stock-and-digest.png`）
+- [ ] 支持结构化正文、原生矢量逻辑架构图渲染、可点击关联标的胶囊与来源外链（`SFSafariViewController`）
+- [ ] 实现悬浮操作条「保存 2× 高清海报长图到相册 / 系统分享 / 收藏」
+
+### M2-E：自选（Watchlist）+ 双登录 + iCloud + StoreKit 2
+- [ ] 落地 `SwiftData + CloudKit` 本地与 iCloud 自选/收藏持久化
+- [ ] 接入 **Sign in with Apple**（`AuthenticationServices`）与 **Google Sign-In**（`GoogleSignIn-iOS` SPM），实现游客免登 + 登录后自动合并云端自选 + 设置页一键「删除账号」
+- [ ] 接入 StoreKit 2 订阅购买页、7 天试用展示、恢复购买与 JWS 同步
+
+---
+
+## M3：自选雷达推送、合规终检与海外上架
+
+- [ ] Apple Developer 创建 APNs `.p8` 密钥并配置到 Cloudflare Worker，打通 `PUT /app/v1/push/device` 自选雷达定时/异动推送
+- [ ] 上线公开静态隐私政策、服务条款与技术支持页（`icebrief.app` 或 GitHub Pages）；在 Google Auth Platform 填完品牌网域并将状态切换为「发布应用（In Production）」
+- [ ] 扩充 `ReleaseHygieneTests`（扫描 Release Target 零 Mock/Demo 残留、合规声明完整、外链白名单）
+- [ ] 跑通 `Build & Test` 6.9" 自动截图、无障碍审计与 `TestFlight` 正式签名上传，准备 App Store 审核备注（附上游数据授权说明与测试指引）并提交海外区审核
