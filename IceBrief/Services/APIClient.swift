@@ -123,6 +123,43 @@ public actor APIClient {
         self.transactionJWSProvider = transactionJWS
     }
 
+    // MARK: - Instant Disk Cache Reads (Stale-While-Revalidate 秒开)
+
+    public func cachedToday(watch: [String] = []) -> TodayResponseDTO? {
+        var queryItems: [URLQueryItem] = []
+        let cleaned = watch.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }
+        if !cleaned.isEmpty {
+            queryItems.append(URLQueryItem(name: "watch", value: cleaned.joined(separator: ",")))
+        }
+        return cachedValue(for: "today", queryItems: queryItems)
+    }
+
+    public func cachedIceLab() -> IceLabResponseDTO? {
+        cachedValue(for: "ice-lab")
+    }
+
+    public func cachedExplore() -> ExploreResponseDTO? {
+        cachedValue(for: "explore")
+    }
+
+    public func cachedStock(symbol: String) -> StockHubResponseDTO? {
+        let encoded = symbol.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? symbol
+        return cachedValue(for: "stock/\(encoded)")
+    }
+
+    public func cachedDigests(category: String = "all") -> DigestListResponseDTO? {
+        let items = category == "all" ? [] : [URLQueryItem(name: "category", value: category)]
+        return cachedValue(for: "digests", queryItems: items)
+    }
+
+    private func cachedValue<T: Decodable>(for path: String, queryItems: [URLQueryItem] = []) -> T? {
+        guard let url = try? buildURL(path: path, queryItems: queryItems),
+              let record = readDiskCache(forKey: url.absoluteString) else {
+            return nil
+        }
+        return try? decode(T.self, from: record.data)
+    }
+
     // MARK: - Typed Endpoint Methods
 
     public func fetchToday(watch: [String] = [], forceRefresh: Bool = false) async throws -> CachedResponse<TodayResponseDTO> {

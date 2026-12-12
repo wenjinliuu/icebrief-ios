@@ -92,7 +92,8 @@ struct WatchlistAndSettingsView: View {
                     Button {
                         store.openStock(sym)
                     } label: {
-                        HStack {
+                        HStack(spacing: 10) {
+                            StockLogoView(symbol: sym, size: 30)
                             Text(sym)
                                 .font(.body.weight(.bold))
                                 .foregroundStyle(IcePalette.ink)

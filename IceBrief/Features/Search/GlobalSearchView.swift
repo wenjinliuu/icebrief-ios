@@ -30,14 +30,16 @@ struct GlobalSearchView: View {
                             Button {
                                 store.openStock(item.symbol)
                             } label: {
-                                HStack {
-                                    Text(item.symbol)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(IcePalette.sky)
-                                        .frame(width: 64, alignment: .leading)
-                                    Text(item.label)
-                                        .font(.subheadline)
-                                        .foregroundStyle(IcePalette.ink)
+                                HStack(spacing: 10) {
+                                    StockLogoView(symbol: item.symbol, size: 30)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.symbol)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(IcePalette.ink)
+                                        Text(item.label)
+                                            .font(.caption)
+                                            .foregroundStyle(IcePalette.inkSecondary)
+                                    }
                                     Spacer()
                                     Image(systemName: "chevron.right")
                                         .font(.caption2.weight(.bold))
@@ -75,7 +77,8 @@ struct GlobalSearchView: View {
                                 Button {
                                     store.openStock(hit.symbol)
                                 } label: {
-                                    HStack {
+                                    HStack(spacing: 10) {
+                                        StockLogoView(symbol: hit.symbol, size: 32)
                                         VStack(alignment: .leading, spacing: 2) {
                                             HStack(spacing: 6) {
                                                 Text(hit.symbol)
@@ -132,6 +135,7 @@ struct GlobalSearchView: View {
                         Section("关联冰析") {
                             ForEach(digests) { d in
                                 Button {
+                                    store.activeDigestSlug = d.slug
                                     store.selectedTab = .digest
                                 } label: {
                                     VStack(alignment: .leading, spacing: 3) {

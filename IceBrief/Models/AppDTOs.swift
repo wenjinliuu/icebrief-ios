@@ -92,6 +92,19 @@ public struct IceMatrixTileDTO: Codable, Equatable, Identifiable, Sendable {
     public let drillTarget: String
 }
 
+public struct CryoMetricsDTO: Codable, Equatable, Sendable {
+    public let meltRate1d: Double
+    public let meltRate5d: Double
+    public let meltTrendLabel: String
+    public let iceDepth: Int
+    public let iceDepthLabel: String
+    public let crackIndex: Double
+    public let crackLevel: String
+    public let coreConcentrationPct: Int
+    public let coreConcentrationLabel: String
+    public let surfaceSummary: String
+}
+
 public struct IceIndexDTO: Codable, Equatable, Sendable {
     public let day: String
     public let compositeTemperature: Double
@@ -105,6 +118,37 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
     public let cracks: [IceCrackDTO]
     public let matrix: [IceMatrixTileDTO]?
     public let anchorLabel: String?
+    public let cryoMetrics: CryoMetricsDTO?
+
+    public init(
+        day: String,
+        compositeTemperature: Double,
+        band: String,
+        percentile90d: Int,
+        dispersionStd: Double?,
+        dispersionLabel: String?,
+        hottestFacet: IceFacetCalloutDTO?,
+        coldestFacet: IceFacetCalloutDTO?,
+        facets: [IceFacetDTO],
+        cracks: [IceCrackDTO],
+        matrix: [IceMatrixTileDTO]?,
+        anchorLabel: String?,
+        cryoMetrics: CryoMetricsDTO? = nil
+    ) {
+        self.day = day
+        self.compositeTemperature = compositeTemperature
+        self.band = band
+        self.percentile90d = percentile90d
+        self.dispersionStd = dispersionStd
+        self.dispersionLabel = dispersionLabel
+        self.hottestFacet = hottestFacet
+        self.coldestFacet = coldestFacet
+        self.facets = facets
+        self.cracks = cracks
+        self.matrix = matrix
+        self.anchorLabel = anchorLabel
+        self.cryoMetrics = cryoMetrics
+    }
 }
 
 public struct WatchlistRadarItemDTO: Codable, Equatable, Identifiable, Sendable {
@@ -501,6 +545,17 @@ public struct StockOptionsDTO: Codable, Equatable, Sendable {
     public let series30d: [StockOptionDayDTO]
 }
 
+public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let headline: String
+    public let summary: String
+    public let source: String
+    public let publishedAt: String
+    public let timeLabel: String
+    public let tag: String
+    public let url: String?
+}
+
 public struct StockPeerDTO: Codable, Equatable, Identifiable, Sendable {
     public let symbol: String
     public let name: String
@@ -527,6 +582,7 @@ public struct StockHubResponseDTO: Codable, Equatable, Sendable {
     public let quoteSnapshot: StockQuoteSnapshotDTO?
     public let ratings: StockRatingsDTO
     public let options: StockOptionsDTO
+    public let news: [StockNewsItemDTO]?
     public let relatedDigests: [DigestSummaryDTO]
     public let peers: [StockPeerDTO]
     public let disclaimer: String

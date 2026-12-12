@@ -19,6 +19,7 @@ struct StockHubView: View {
     @State private var byokError: String?
     @State private var byokLoading = false
     @State private var showBYOKSheet = false
+    @State private var activeNewsURL: IdentifiableURL?
 
     private var canonicalSymbol: String {
         hub?.symbol ?? LocalSymbolResolver.resolve(symbol) ?? symbol.uppercased()
@@ -37,6 +38,9 @@ struct StockHubView: View {
                     } else if let hub {
                         stockHeaderCard(hub)
                         chartOrSnapshotCard(hub)
+                        if let news = hub.news, !news.isEmpty {
+                            stockNewsCard(news)
+                        }
                         targetPriceCard(hub.ratings, currentPrice: hub.quoteSnapshot?.price)
                         optionSeriesCard(hub.options)
                         if !hub.relatedDigests.isEmpty {
@@ -50,7 +54,7 @@ struct StockHubView: View {
                         }
                         Text(hub.disclaimer)
                             .font(.caption2)
-                            .foregroundStyle(IcePalette.inkSecondary)
+                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
                             .padding(.horizontal, 4)
                             .padding(.bottom, 12)
                     }
@@ -96,18 +100,31 @@ struct StockHubView: View {
                 }
                 .presentationDetents([.medium])
             }
+            .sheet(item: $activeNewsURL) { item in
+                SafariSheetView(url: item.url)
+                    .ignoresSafeArea()
+            }
             .accessibilityIdentifier("stock_hub_view")
         }
     }
 
     private func loadAll(forceRefresh: Bool) async {
-        if hub == nil { loadState = .loading }
+        if hub == nil {
+            if let cached = await store.api.cachedStock(symbol: symbol) {
+                hub = cached
+                loadState = .loaded(isStale: false)
+            } else {
+                loadState = .loading
+            }
+        }
         do {
             let res = try await store.api.fetchStock(symbol: symbol, forceRefresh: forceRefresh)
             hub = res.value
             loadState = .loaded(isStale: res.isStale)
         } catch {
-            loadState = .failed(error.localizedDescription)
+            if hub == nil {
+                loadState = .failed(error.localizedDescription)
+            }
         }
         await refreshBYOKIfConfigured()
     }
@@ -154,14 +171,7 @@ struct StockHubView: View {
     private func stockHeaderCard(_ hub: StockHubResponseDTO) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
-                Text(String(hub.symbol.prefix(4)))
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        LinearGradient(colors: [IcePalette.sky, IcePalette.aqua], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: Circle()
-                    )
+                StockLogoView(symbol: hub.symbol, size: 44)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -580,6 +590,89 @@ struct StockHubView: View {
         .iceGlassCard()
     }
 
+    // MARK: - 2.5 Important Stock News & Catalysts (from CF Premarket + Finnhub Cache)
+
+    private func stockNewsCard(_ news: [StockNewsItemDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("重要新闻与催化")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(IcePalette.ink)
+                Spacer()
+                Text("公开财经源 · \(news.count) 条")
+                    .font(.caption2)
+                    .foregroundStyle(IcePalette.inkSecondary)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(news.prefix(6).enumerated()), id: \.element.id) { idx, item in
+                    let tagColor: Color = {
+                        switch item.tag {
+                        case "盘前催化", "盘前要闻": return IcePalette.sky
+                        case "期权催化": return IcePalette.aqua
+                        default: return IcePalette.indigo
+                        }
+                    }()
+
+                    let rowContent = VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            IcePillBadge(item.tag, color: tagColor)
+                            Text(item.source)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .lineLimit(1)
+                            Spacer()
+                            if !item.timeLabel.isEmpty {
+                                Text(item.timeLabel)
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                            }
+                            if item.url != nil {
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(IcePalette.sky)
+                            }
+                        }
+
+                        Text(item.headline)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+
+                        if !item.summary.isEmpty {
+                            Text(item.summary)
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(.vertical, 9)
+
+                    if let raw = item.url, let u = URL(string: raw) {
+                        Button {
+                            activeNewsURL = IdentifiableURL(u)
+                        } label: {
+                            rowContent
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        rowContent
+                    }
+
+                    if idx < min(news.count, 6) - 1 {
+                        Divider().overlay(IcePalette.hairline.opacity(0.65))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .iceGlassCard()
+        .accessibilityIdentifier("stock_news_card")
+    }
+
     // MARK: - 5. Related Digests & Same-Segment Peers
 
     private func relatedDigestsCard(_ digests: [DigestSummaryDTO]) -> some View {
@@ -646,7 +739,8 @@ struct StockHubView: View {
                     Button {
                         store.openStock(peer.symbol)
                     } label: {
-                        HStack {
+                        HStack(spacing: 8) {
+                            StockLogoView(symbol: peer.symbol, size: 28)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(peer.symbol)
                                     .font(.subheadline.weight(.bold))
@@ -656,7 +750,7 @@ struct StockHubView: View {
                                     .foregroundStyle(IcePalette.inkSecondary)
                                     .lineLimit(1)
                             }
-                            Spacer()
+                            Spacer(minLength: 2)
                             if let chg = peer.changePct {
                                 Text(IceFormat.signedPercent(chg))
                                     .font(.caption.weight(.bold))
@@ -665,7 +759,7 @@ struct StockHubView: View {
                             }
                         }
                         .padding(10)
-                        .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .iceSubTile(cornerRadius: 12)
                     }
                     .buttonStyle(.plain)
                 }

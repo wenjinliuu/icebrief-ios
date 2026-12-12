@@ -327,7 +327,7 @@ struct ExploreView: View {
                             IcePillBadge(a.deltaText, color: IcePalette.toneColor(a.tone))
                         }
                         .padding(10)
-                        .background(Color.white.opacity(0.72), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .iceSubTile(cornerRadius: 12)
                     }
                 }
 
@@ -470,7 +470,7 @@ struct ExploreView: View {
                                 .lineLimit(1)
                         }
                         .padding(10)
-                        .background(Color.white.opacity(0.68), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .iceSubTile(cornerRadius: 12)
                     }
                     .buttonStyle(.plain)
                 }
@@ -632,6 +632,7 @@ struct SegmentDetailView: View {
                                 store.openStock(member.symbol)
                             } label: {
                                 HStack(spacing: 10) {
+                                    StockLogoView(symbol: member.symbol, size: 32)
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack(spacing: 6) {
                                             Text(member.symbol)

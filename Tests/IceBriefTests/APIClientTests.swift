@@ -196,5 +196,29 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "spread_2s10s"), "spread2s10s")
         XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "is_delayed_reference"), "isDelayedReference")
         XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "us10y"), "us10y")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "melt_rate_1d"), "meltRate1d")
+        XCTAssertEqual(APIClient.camelCaseKey(fromSnakeCase: "melt_rate_5d"), "meltRate5d")
+    }
+
+    func testStockLogoURLAndInstantDiskCacheHit() async throws {
+        XCTAssertEqual(
+            AppConfig.stockLogoURL(for: " nvda ")?.absoluteString,
+            "https://ima-research-options.wenjinuu.workers.dev/app/v1/logo/NVDA"
+        )
+        XCTAssertEqual(
+            AppConfig.stockLogoURL(for: "688981.SH")?.absoluteString,
+            "https://ima-research-options.wenjinuu.workers.dev/app/v1/logo/688981.SH"
+        )
+        XCTAssertNil(AppConfig.stockLogoURL(for: "   "))
+
+        let payload = sampleTodayJSON
+        StubURLProtocol.handler = { req in
+            (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, payload)
+        }
+        let miss = await client.cachedToday(watch: ["NVDA"])
+        XCTAssertNil(miss)
+        _ = try await client.fetchToday(watch: ["NVDA"])
+        let hit = await client.cachedToday(watch: ["NVDA"])
+        XCTAssertEqual(hit?.date, "2026-12-12")
     }
 }

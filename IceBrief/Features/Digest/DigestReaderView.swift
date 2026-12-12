@@ -1,5 +1,12 @@
+import Photos
 import SwiftUI
 import UIKit
+import WebKit
+
+private enum DigestDisplayMode: Int {
+    case fullPoster = 0
+    case briefSummary = 1
+}
 
 struct DigestReaderView: View {
     let slug: String
@@ -7,44 +14,80 @@ struct DigestReaderView: View {
 
     @State private var detail: DigestDetailResponseDTO?
     @State private var loadState: LoadState = .idle
+    @State private var displayMode: DigestDisplayMode = .fullPoster
     @State private var activeSafariURL: IdentifiableURL?
     @State private var isExporting = false
+    @State private var webLoading = true
     @State private var toastMessage: String?
     @State private var shareItem: ShareablePosterFile?
+    @State private var posterController = DigestPosterWebController()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if loadState.isLoading && detail == nil {
-                    ProgressView("正在加载冰析全文…")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 60)
-                } else if let err = loadState.errorMessage, detail == nil {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("无法读取冰析文章")
-                            .font(.headline)
-                            .foregroundStyle(IcePalette.coral)
-                        Text(err)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                        Button("重试") {
-                            Task { await load(forceRefresh: true) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(IcePalette.sky)
+        Group {
+            if loadState.isLoading && detail == nil {
+                ProgressView("正在加载冰析完整刊物…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
+            } else if let err = loadState.errorMessage, detail == nil {
+                VStack(spacing: 12) {
+                    Text("无法读取冰析文章")
+                        .font(.headline)
+                        .foregroundStyle(IcePalette.coral)
+                    Text(err)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                    Button("重试") {
+                        Task { await load(forceRefresh: true) }
                     }
-                    .padding(.vertical, 24)
-                } else if let detail {
-                    editorialContent(detail)
+                    .buttonStyle(.borderedProminent)
+                    .tint(IcePalette.sky)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color.white)
+            } else if let detail {
+                if displayMode == .fullPoster, let posterURL = URL(string: detail.posterUrl) {
+                    ZStack(alignment: .top) {
+                        DigestPosterWebView(
+                            url: posterURL,
+                            controller: posterController,
+                            onLoadingChange: { loading in webLoading = loading },
+                            onExternalLink: { url in activeSafariURL = IdentifiableURL(url) }
+                        )
+                        .background(Color.white)
+
+                        if webLoading {
+                            ProgressView()
+                                .padding(10)
+                                .background(Color.white.opacity(0.92), in: Circle())
+                                .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 0.9))
+                                .padding(.top, 16)
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            editorialSummaryContent(detail)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
+                        .padding(.bottom, 32)
+                    }
+                    .background(Color.white.ignoresSafeArea())
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 32)
         }
-        .background(IcePalette.editorialWhite.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("阅读模式", selection: $displayMode) {
+                    Text("完整原版").tag(DigestDisplayMode.fullPoster)
+                    Text("速读摘要").tag(DigestDisplayMode.briefSummary)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 176)
+            }
+        }
         .safeAreaInset(edge: .bottom) {
             if let detail {
                 floatingActionIsland(detail)
@@ -86,18 +129,18 @@ struct DigestReaderView: View {
         }
     }
 
+    // MARK: - Structured Summary & Tickers View
+
     @ViewBuilder
-    private func editorialContent(_ detail: DigestDetailResponseDTO) -> some View {
-        // 顶部刊物元信息
+    private func editorialSummaryContent(_ detail: DigestDetailResponseDTO) -> some View {
         HStack(spacing: 8) {
             Text("\(detail.categoryLabel) · \(detail.date)")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(IcePalette.sky)
             Spacer()
-            IcePillBadge("仅展示公开授权内容", color: IcePalette.sage)
+            IcePillBadge("公开授权刊物", color: IcePalette.sage)
         }
 
-        // 纯白开放刊物大标题与导语
         VStack(alignment: .leading, spacing: 10) {
             Text(detail.title)
                 .font(.title2.weight(.heavy))
@@ -112,7 +155,6 @@ struct DigestReaderView: View {
             }
         }
 
-        // 关键数字卡片（若有）
         if !detail.hero.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(detail.hero)
@@ -127,18 +169,15 @@ struct DigestReaderView: View {
                 Spacer()
             }
             .padding(14)
-            .background(IcePalette.frostTop, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 1))
+            .iceSubTile(cornerRadius: 14)
         }
 
-        // 原生矢量逻辑架构图
         if let diagram = detail.diagram, !diagram.nodes.isEmpty {
             DigestVectorDiagramView(diagram: diagram, compact: true) { sym in
                 store.openStock(sym)
             }
         }
 
-        // 编号要点
         if !detail.points.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(Array(detail.points.enumerated()), id: \.offset) { idx, point in
@@ -158,7 +197,6 @@ struct DigestReaderView: View {
             }
         }
 
-        // 结构化章节正文
         if !detail.sections.isEmpty {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(detail.sections) { sec in
@@ -175,7 +213,6 @@ struct DigestReaderView: View {
             }
         }
 
-        // 可点击关联标的胶囊
         if !detail.tickers.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Text("关联标的")
@@ -187,7 +224,15 @@ struct DigestReaderView: View {
                             Button {
                                 store.openStock(sym)
                             } label: {
-                                IcePillBadge(sym, color: IcePalette.sky)
+                                HStack(spacing: 6) {
+                                    StockLogoView(symbol: sym, size: 20)
+                                    Text(sym)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(IcePalette.ink)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .iceSubTile(cornerRadius: 10)
                             }
                             .buttonStyle(.plain)
                         }
@@ -196,14 +241,13 @@ struct DigestReaderView: View {
             }
         }
 
-        // 合规口径、来源外链与海报版本卡
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("合规口径与海报版本")
+                Text("合规口径与参考来源")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(IcePalette.ink)
                 Spacer()
-                IcePillBadge("2× PNG · 2160px", color: IcePalette.sky)
+                IcePillBadge("2× 高清长图", color: IcePalette.sky)
             }
 
             if !detail.sources.isEmpty {
@@ -239,11 +283,10 @@ struct DigestReaderView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(IcePalette.frostTop, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 1))
+        .iceSubTile(cornerRadius: 14)
     }
 
-    // MARK: - Floating Bottom Action Island
+    // MARK: - Bottom Action Island (Crisp Pure-White Ice Bar)
 
     private func floatingActionIsland(_ detail: DigestDetailResponseDTO) -> some View {
         HStack(spacing: 10) {
@@ -257,12 +300,12 @@ struct DigestReaderView: View {
                         Image(systemName: "arrow.down.to.line")
                             .font(.subheadline.weight(.bold))
                     }
-                    Text(isExporting ? "正在渲染 2× 长图…" : "保存 2× 高清海报长图")
+                    Text(isExporting ? "正在渲染高清长图…" : "保存高清海报长图")
                         .font(.subheadline.weight(.bold))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 13)
+                .padding(.vertical, 12)
                 .background(
                     LinearGradient(
                         colors: [IcePalette.sky, IcePalette.aqua],
@@ -282,11 +325,11 @@ struct DigestReaderView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(IcePalette.ink)
                     .frame(width: 44, height: 44)
-                    .background(.regularMaterial, in: Circle())
+                    .background(IcePalette.subSurface, in: Circle())
                     .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("分享 2× 海报")
+            .accessibilityLabel("分享高清海报")
 
             Button {
                 store.toggleBookmark(detail.slug)
@@ -296,7 +339,7 @@ struct DigestReaderView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(store.isBookmarked(detail.slug) ? IcePalette.sky : IcePalette.ink)
                     .frame(width: 44, height: 44)
-                    .background(.regularMaterial, in: Circle())
+                    .background(IcePalette.subSurface, in: Circle())
                     .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -304,34 +347,70 @@ struct DigestReaderView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .background(Color.white.opacity(0.96))
+        .overlay(alignment: .top) {
+            Rectangle().fill(IcePalette.hairline).frame(height: 0.8)
+        }
+    }
+
+    private func captureCurrentPosterImage(for detail: DigestDetailResponseDTO) async -> UIImage? {
+        if displayMode == .fullPoster, let webImage = await posterController.exportFullResolutionImage(targetPixelWidth: 2160) {
+            return webImage
+        }
+        return DigestPosterRenderer.renderImage(for: detail, scale: 2.0)
     }
 
     private func savePoster(_ detail: DigestDetailResponseDTO) {
         isExporting = true
         Task {
+            defer { isExporting = false }
+            guard let image = await captureCurrentPosterImage(for: detail) else {
+                showToast("海报渲染失败")
+                return
+            }
+            let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+            guard status == .authorized || status == .limited else {
+                showToast(DigestExportError.photoPermissionDenied.localizedDescription)
+                return
+            }
             do {
-                let px = try await DigestPosterRenderer.saveToPhotoLibrary(detail: detail)
-                showToast("已保存 \(Int(px.width))×\(Int(px.height)) 高清长图到相册")
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    PHPhotoLibrary.shared().performChanges({
+                        PHAssetChangeRequest.creationRequestForAsset(from: image)
+                    }) { success, error in
+                        if success {
+                            continuation.resume()
+                        } else {
+                            continuation.resume(throwing: DigestExportError.saveFailed(error?.localizedDescription ?? "未知错误"))
+                        }
+                    }
+                }
+                let w = Int(image.size.width * image.scale)
+                let h = Int(image.size.height * image.scale)
+                showToast("已保存 \(w)×\(h) 高清长图到相册")
             } catch {
                 showToast(error.localizedDescription)
             }
-            isExporting = false
         }
     }
 
     private func prepareShare(_ detail: DigestDetailResponseDTO) {
-        guard let png = DigestPosterRenderer.renderPNGData(for: detail, scale: 2.0) else {
-            showToast("海报生成失败")
-            return
-        }
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("IceBrief-\(detail.slug)-2x.png")
-        do {
-            try png.write(to: tempURL, options: .atomic)
-            shareItem = ShareablePosterFile(url: tempURL)
-        } catch {
-            showToast("分享文件写入失败")
+        isExporting = true
+        Task {
+            defer { isExporting = false }
+            guard let image = await captureCurrentPosterImage(for: detail),
+                  let png = image.pngData() else {
+                showToast("海报生成失败")
+                return
+            }
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("IceBrief-\(detail.slug)-2x.png")
+            do {
+                try png.write(to: tempURL, options: .atomic)
+                shareItem = ShareablePosterFile(url: tempURL)
+            } catch {
+                showToast("分享文件写入失败")
+            }
         }
     }
 
@@ -346,6 +425,133 @@ struct DigestReaderView: View {
                     withAnimation { toastMessage = nil }
                 }
             }
+        }
+    }
+}
+
+// MARK: - Full-Fidelity Native Poster WebView (隐藏网页工具栏，原汁原味渲染图库完整刊物)
+
+@MainActor
+final class DigestPosterWebController {
+    weak var webView: WKWebView?
+
+    func exportFullResolutionImage(targetPixelWidth: CGFloat = 2160) async -> UIImage? {
+        guard let webView else { return nil }
+        let config = WKPDFConfiguration()
+        config.rect = .null
+        guard let pdfData = try? await webView.pdf(configuration: config),
+              let provider = CGDataProvider(data: pdfData as CFData),
+              let pdfDoc = CGPDFDocument(provider),
+              let page = pdfDoc.page(at: 1) else {
+            return nil
+        }
+
+        let box = page.getBoxRect(.mediaBox)
+        guard box.width > 10, box.height > 10 else { return nil }
+        let clampedWidth = min(targetPixelWidth, 2400)
+        let scale = clampedWidth / box.width
+        let outSize = CGSize(width: round(box.width * scale), height: min(round(box.height * scale), 12000))
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: outSize, format: format)
+        return renderer.image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: outSize))
+            ctx.cgContext.translateBy(x: 0, y: outSize.height)
+            ctx.cgContext.scaleBy(x: scale, y: -scale)
+            ctx.cgContext.drawPDFPage(page)
+        }
+    }
+}
+
+private struct DigestPosterWebView: UIViewRepresentable {
+    let url: URL
+    let controller: DigestPosterWebController
+    let onLoadingChange: (Bool) -> Void
+    let onExternalLink: (URL) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onLoadingChange: onLoadingChange, onExternalLink: onExternalLink)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let userContent = WKUserContentController()
+        // 仅隐藏图库网页版悬浮工具条 #g-bar 并统一纯白底，手机自适应缩放完全复用图库内置 ResizeObserver 脚本
+        let injectJS = """
+        (function(){
+          var st = document.createElement('style');
+          st.textContent = '#g-bar, .g-bar { display: none !important; } html, body { background: #ffffff !important; -webkit-text-size-adjust: 100%; }';
+          (document.head || document.documentElement).appendChild(st);
+        })();
+        """
+        userContent.addUserScript(WKUserScript(source: injectJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+
+        let config = WKWebViewConfiguration()
+        config.userContentController = userContent
+        config.allowsInlineMediaPlayback = true
+
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.isOpaque = true
+        webView.backgroundColor = .white
+        webView.scrollView.backgroundColor = .white
+        webView.scrollView.showsHorizontalScrollIndicator = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        controller.webView = webView
+        context.coordinator.loadedURL = url
+        webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20))
+        return webView
+    }
+
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        controller.webView = webView
+        if context.coordinator.loadedURL != url {
+            context.coordinator.loadedURL = url
+            onLoadingChange(true)
+            webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20))
+        }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        var loadedURL: URL?
+        let onLoadingChange: (Bool) -> Void
+        let onExternalLink: (URL) -> Void
+
+        init(onLoadingChange: @escaping (Bool) -> Void, onExternalLink: @escaping (URL) -> Void) {
+            self.onLoadingChange = onLoadingChange
+            self.onExternalLink = onExternalLink
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            onLoadingChange(false)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            onLoadingChange(false)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            onLoadingChange(false)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            if navigationAction.navigationType == .linkActivated,
+               let target = navigationAction.request.url,
+               target.scheme == "https" {
+                let host = (target.host ?? "").lowercased()
+                if !host.hasSuffix(".workers.dev") && !host.hasSuffix(".qq.com") {
+                    onExternalLink(target)
+                }
+                decisionHandler(.cancel)
+                return
+            }
+            decisionHandler(.allow)
         }
     }
 }

@@ -20,7 +20,7 @@ struct DigestListView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        IcePillBadge("仅展示公开授权内容", color: IcePalette.sage)
+                        IcePillBadge("公开冰析刊物 · 完整原版", color: IcePalette.sky)
                         Spacer()
                         if let total = listData?.total {
                             Text("共 \(total) 篇")
@@ -55,7 +55,7 @@ struct DigestListView: View {
 
                     Text(listData?.disclaimer ?? AppConfig.complianceDisclaimer)
                         .font(.caption2)
-                        .foregroundStyle(IcePalette.inkSecondary)
+                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
                         .padding(.horizontal, 4)
                         .padding(.bottom, 12)
                 }
@@ -99,7 +99,11 @@ struct DigestListView: View {
                             .padding(.vertical, 7)
                             .background(
                                 Capsule(style: .continuous)
-                                    .fill(isSel ? IcePalette.ink : Color.white.opacity(0.82))
+                                    .fill(isSel ? IcePalette.ink : IcePalette.subSurface)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(isSel ? Color.clear : IcePalette.hairline, lineWidth: 0.9)
                             )
                     }
                     .buttonStyle(.plain)
@@ -109,48 +113,79 @@ struct DigestListView: View {
     }
 
     private func digestCard(_ item: DigestSummaryDTO) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                IcePillBadge(item.categoryLabel, color: IcePalette.sky)
-                Text(item.date)
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(IcePalette.inkSecondary)
-                Spacer()
-                if store.isBookmarked(item.slug) {
-                    Image(systemName: "bookmark.fill")
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    IcePillBadge(item.categoryLabel, color: IcePalette.sky)
+                    Text(item.date)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(IcePalette.inkSecondary)
+                    Spacer(minLength: 4)
+                    if store.isBookmarked(item.slug) {
+                        Image(systemName: "bookmark.fill")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.sky)
+                    }
+                }
+
+                Text(item.title)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(IcePalette.ink)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+
+                if !item.subtitle.isEmpty {
+                    Text(item.subtitle)
                         .font(.caption)
-                        .foregroundStyle(IcePalette.sky)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .lineSpacing(2)
+                        .lineLimit(2)
+                }
+
+                HStack(spacing: 6) {
+                    if !item.hero.isEmpty {
+                        IcePillBadge(item.hero, color: IcePalette.toneColor(item.heroTone))
+                    }
+                    ForEach(item.tickers.prefix(3), id: \.self) { sym in
+                        Text(sym)
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .iceSubTile(cornerRadius: 6)
+                    }
+                    Spacer(minLength: 0)
                 }
             }
 
-            Text(item.title)
-                .font(.headline)
-                .foregroundStyle(IcePalette.ink)
-                .multilineTextAlignment(.leading)
-
-            if !item.subtitle.isEmpty {
-                Text(item.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(IcePalette.inkSecondary)
-                    .lineLimit(3)
-            }
-
-            HStack(spacing: 6) {
-                if !item.hero.isEmpty {
-                    IcePillBadge(item.hero, color: IcePalette.toneColor(item.heroTone))
+            // 真实图库原版海报缩略图（若有）
+            if let raw = item.thumbUrl, let thumbURL = URL(string: raw) {
+                AsyncImage(url: thumbURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image
+                            .resizable()
+                            .scaledToFill()
+                    default:
+                        ZStack {
+                            IcePalette.subSurface
+                            Image(systemName: "doc.richtext")
+                                .font(.subheadline)
+                                .foregroundStyle(IcePalette.sky.opacity(0.6))
+                        }
+                    }
                 }
-                ForEach(item.tickers.prefix(4), id: \.self) { sym in
-                    IcePillBadge(sym, color: IcePalette.aqua)
-                }
-                Spacer()
-                Text("阅读 · 2× 长图")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(IcePalette.sky)
+                .frame(width: 74, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(IcePalette.hairline, lineWidth: 0.9)
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
+        .iceGlassCard(cornerRadius: 18, padding: 14)
     }
 
     private var emptyPublicWhitelistCard: some View {
@@ -160,9 +195,6 @@ struct DigestListView: View {
                 .foregroundStyle(IcePalette.sage)
             Text("冰块简报严格执行公开内容白名单机制，仅展示显式标记为公开授权的原创观点与合规编译专题，绝不透传任何私有研报原文。")
                 .font(.footnote)
-                .foregroundStyle(IcePalette.inkSecondary)
-            Text("新发布公开冰析后，下拉即可同步并支持纯白刊物阅读与 2× 高清长图导出。")
-                .font(.caption)
                 .foregroundStyle(IcePalette.inkSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,13 +220,22 @@ struct DigestListView: View {
     }
 
     private func load(forceRefresh: Bool) async {
-        if listData == nil { loadState = .loading }
+        if listData == nil {
+            if let cached = await store.api.cachedDigests(category: selectedCategory) {
+                listData = cached
+                loadState = .loaded(isStale: false)
+            } else {
+                loadState = .loading
+            }
+        }
         do {
             let res = try await store.api.fetchDigests(category: selectedCategory, forceRefresh: forceRefresh)
             listData = res.value
             loadState = .loaded(isStale: res.isStale)
         } catch {
-            loadState = .failed(error.localizedDescription)
+            if listData == nil {
+                loadState = .failed(error.localizedDescription)
+            }
         }
     }
 }

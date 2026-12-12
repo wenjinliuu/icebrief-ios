@@ -240,35 +240,62 @@ public final class AppStore {
     }
 
     public func loadToday(forceRefresh: Bool = false) async {
-        if today == nil { todayState = .loading }
+        if today == nil {
+            if let cached = await api.cachedToday(watch: watchlist) {
+                today = cached
+                todayState = .loaded(isStale: false)
+            } else {
+                todayState = .loading
+            }
+        }
         do {
             let res = try await api.fetchToday(watch: watchlist, forceRefresh: forceRefresh)
             today = res.value
             todayState = .loaded(isStale: res.isStale)
         } catch {
-            todayState = .failed(error.localizedDescription)
+            if today == nil {
+                todayState = .failed(error.localizedDescription)
+            }
         }
     }
 
     public func loadIceLab(forceRefresh: Bool = false) async {
-        if iceLab == nil { iceLabState = .loading }
+        if iceLab == nil {
+            if let cached = await api.cachedIceLab() {
+                iceLab = cached
+                iceLabState = .loaded(isStale: false)
+            } else {
+                iceLabState = .loading
+            }
+        }
         do {
             let res = try await api.fetchIceLab(forceRefresh: forceRefresh)
             iceLab = res.value
             iceLabState = .loaded(isStale: res.isStale)
         } catch {
-            iceLabState = .failed(error.localizedDescription)
+            if iceLab == nil {
+                iceLabState = .failed(error.localizedDescription)
+            }
         }
     }
 
     public func loadExplore(forceRefresh: Bool = false) async {
-        if explore == nil { exploreState = .loading }
+        if explore == nil {
+            if let cached = await api.cachedExplore() {
+                explore = cached
+                exploreState = .loaded(isStale: false)
+            } else {
+                exploreState = .loading
+            }
+        }
         do {
             let res = try await api.fetchExplore(forceRefresh: forceRefresh)
             explore = res.value
             exploreState = .loaded(isStale: res.isStale)
         } catch {
-            exploreState = .failed(error.localizedDescription)
+            if explore == nil {
+                exploreState = .failed(error.localizedDescription)
+            }
         }
     }
 

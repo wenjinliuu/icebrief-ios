@@ -22,4 +22,13 @@ public enum AppConfig {
         guard !cleaned.isEmpty else { return nil }
         return URL(string: "https://stocks.apple.com/symbol/\(cleaned)")
     }
+
+    public static func stockLogoURL(for symbol: String) -> URL? {
+        let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !cleaned.isEmpty,
+              let encoded = cleaned.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else {
+            return nil
+        }
+        return apiBaseURL.appendingPathComponent("logo").appendingPathComponent(encoded)
+    }
 }
