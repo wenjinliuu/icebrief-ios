@@ -19,7 +19,7 @@ build_test:
   commit_recorded_snapshots: true
 
 testflight:
-  entitlement_mode: icloud-verified
+  entitlement_mode: required
   entitlements_path: IceBrief/Resources/IceBrief.entitlements
   icloud_container: iCloud.com.wenjinliu.icebrief
   artifact_prefix: icebrief-ios-

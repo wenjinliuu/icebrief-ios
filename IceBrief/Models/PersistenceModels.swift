@@ -34,14 +34,14 @@ public enum IceBriefPersistence {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
-    /// 模拟器（含无签名 CI 构建）未携带 `com.apple.developer.icloud-services` 签名权限，
-    /// 直接初始化 `cloudKitDatabase: .private(...)` 会触发 `CKContainer.m:760` 异步 `SIGTRAP`；
-    /// 仅在已签名真机上启用私有 iCloud CloudKit 同步，模拟器与单测自动使用本地/内存持久化。
+    /// 模拟器（含无签名 CI 构建）或缺少 iCloud 权限/未登录 iCloud 的设备若直接初始化
+    /// `cloudKitDatabase: .private(...)` 会触发 `CKContainer.m:760` 异步 `SIGTRAP`；
+    /// 仅在已签名真机、非单测且系统确认 iCloud 令牌可用时启用私有 CloudKit 镜像，否则安全降级为本地持久化。
     public static var canEnableCloudKit: Bool {
         #if targetEnvironment(simulator)
         return false
         #else
-        return !isRunningUnitTests
+        return !isRunningUnitTests && FileManager.default.ubiquityIdentityToken != nil
         #endif
     }
 
