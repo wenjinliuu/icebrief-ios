@@ -48,10 +48,10 @@
 - [x] 默认零月费态：AI 环节胶囊、一键跳转 Apple 股市、外资公开目标价区间刻度条、14/30 日期权异动柱图、关联冰析与同链对比
 - [x] 可选 BYOK 模式：本机 Keychain 存储个人行情 Key（Massive / Finnhub / Twelve Data），端侧直连拉取 OHLCV 并用 Swift Charts 绘制原生 K 线，叠加期权异动与目标价调整事件打点
 
-### M2-D：冰析（Digest）纯白刊物阅读 + 2× 高清长图导出
-- [ ] 实现「冰析」分类列表与纯白开放刊物阅读页（对照 `docs/mockups/02-stock-and-digest.png`）
-- [ ] 支持结构化正文、原生矢量逻辑架构图渲染、可点击关联标的胶囊与来源外链（`SFSafariViewController`）
-- [ ] 实现悬浮操作条「保存 2× 高清海报长图到相册 / 系统分享 / 收藏」
+### M2-D：冰析（Digest）纯白刊物阅读 + 2× 高清长图导出（已完成 ✅）
+- [x] 实现「冰析」分类列表与纯白开放刊物阅读页（对照 `docs/mockups/02-stock-and-digest.png`）
+- [x] 支持结构化正文、原生矢量逻辑架构图渲染、可点击关联标的胶囊与来源外链（`SFSafariViewController`）
+- [x] 实现悬浮操作条「保存 2× 高清海报长图到相册 / 系统分享 / 收藏」
 
 ### M2-E：自选（Watchlist）+ 双登录 + iCloud + StoreKit 2
 - [ ] 落地 `SwiftData + CloudKit` 本地与 iCloud 自选/收藏持久化

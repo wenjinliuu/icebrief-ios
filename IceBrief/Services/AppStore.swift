@@ -32,6 +32,7 @@ public final class AppStore {
     public var selectedTab: AppTab = .today
     public var showIceLab = false
     public var activeStockSymbol: String?
+    public var activeDigestSlug: String?
     public var activeExploreSegment: String?
     public var activeExploreLayer: String?
     public var activeExploreTab: Int = 0

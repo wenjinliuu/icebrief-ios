@@ -22,7 +22,7 @@ struct RootTabView: View {
             }
 
             Tab("冰析", systemImage: "square.stack.3d.up", value: AppTab.digest) {
-                DigestPlaceholderView()
+                DigestListView(store: store)
             }
 
             Tab("自选", systemImage: "star", value: AppTab.watchlist) {
@@ -44,23 +44,12 @@ struct RootTabView: View {
             )
         ) {
             if let sym = store.activeStockSymbol {
-                StockHubView(symbol: sym, store: store)
-            }
-        }
-    }
-}
-
-private struct DigestPlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("原创观点与专题") {
-                    Text("支持纯白开放刊物阅读与 2× 高清分享海报导出。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                StockHubView(symbol: sym, store: store) { slug in
+                    store.activeStockSymbol = nil
+                    store.activeDigestSlug = slug
+                    store.selectedTab = .digest
                 }
             }
-            .navigationTitle("冰析")
         }
     }
 }
