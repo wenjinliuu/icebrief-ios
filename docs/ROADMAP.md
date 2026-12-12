@@ -38,10 +38,10 @@
 - [x] 实现「冰度全景 · Ice Lab」页面：六面冰块雷达图（SwiftUI `Canvas` / `Charts`）、冰裂背离卡片、30 日冰层剖面走势、8 格可点击冰块矩阵
 - [x] 补齐对应单测与 UI 流程测试
 
-### M2-B：探索页（AI 8 层产业链 + 宏观脉冲 + 行业专题）
-- [ ] 实现分段切换 `AI 产业链 | 宏观脉冲 | 行业板块`（对照 `docs/mockups/01-today-and-explore.png`）
-- [ ] 实现 8 层全景冰温带与 26 环节下钻页（支持 `core / edge / cross` 过滤）
-- [ ] 实现 Polymarket 宏观赔率卡片与跨行业投资专题详情页
+### M2-B：探索页（AI 8 层产业链 + 宏观脉冲 + 行业专题）（已完成 ✅）
+- [x] 实现分段切换 `AI 产业链 | 宏观脉冲 | 行业板块`（对照 `docs/mockups/01-today-and-explore.png`）
+- [x] 实现 8 层全景冰温带与 26 环节下钻页（支持 `core / edge / cross` 过滤）
+- [x] 实现 Polymarket 宏观赔率卡片与跨行业投资专题详情页
 
 ### M2-C：个股中心（Stock Hub）+ BYOK Swift Charts K 线
 - [ ] 实现全局搜索球（支持双上市代码与中文简称映射）与个股全息页（对照 `docs/mockups/02-stock-and-digest.png`）

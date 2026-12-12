@@ -19,7 +19,7 @@ struct RootTabView: View {
             }
 
             Tab("探索", systemImage: "safari", value: AppTab.explore) {
-                ExplorePlaceholderView()
+                ExploreView(store: store)
             }
 
             Tab("冰析", systemImage: "square.stack.3d.up", value: AppTab.digest) {
@@ -94,26 +94,6 @@ private struct StockQuickPreviewSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
-        }
-    }
-}
-
-private struct ExplorePlaceholderView: View {
-    var body: some View {
-        NavigationStack {
-            List {
-                Section("AI 8 层产业链") {
-                    Text("芯片 · 网络与光 · 服务器 · 算力租赁 · 模型与云 · 能源 · 应用端侧 · 医疗 AI")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section("宏观与跨资产脉冲") {
-                    Text("黄金 · WTI 原油 · 美债 10Y · VIX · Polymarket 宏观赔率")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .navigationTitle("探索")
         }
     }
 }
