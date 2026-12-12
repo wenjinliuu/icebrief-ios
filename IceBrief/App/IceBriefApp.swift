@@ -35,6 +35,7 @@ struct IceBriefApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView(appDelegate: appDelegate)
+                .preferredColorScheme(.light)
                 .onOpenURL { url in
                     #if canImport(GoogleSignIn)
                     _ = GIDSignIn.sharedInstance.handle(url)

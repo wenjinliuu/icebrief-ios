@@ -221,4 +221,23 @@ final class APIClientTests: XCTestCase {
         let hit = await client.cachedToday(watch: ["NVDA"])
         XCTAssertEqual(hit?.date, "2026-12-12")
     }
+
+    func testStockLogoSVGRasterizationWithGradient() {
+        let svg = """
+        <svg width="56" height="56" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56">
+          <defs>
+            <linearGradient id="g0" x1="0" y1="0" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#1694EE"/>
+              <stop offset="100%" stop-color="#0EBAB0"/>
+            </linearGradient>
+          </defs>
+          <path fill="url(#g0)" d="M0 0h56v56H0z"/>
+          <path fill="#FFFFFF" d="M16 16h24v24H16z"/>
+        </svg>
+        """
+        let img = StockLogoStore.renderSVGImage(data: Data(svg.utf8), pointSize: 64, scale: 3.0)
+        XCTAssertNotNil(img)
+        XCTAssertEqual(img?.cgImage?.width, 192)
+        XCTAssertEqual(img?.cgImage?.height, 192)
+    }
 }
