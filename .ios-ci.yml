@@ -1,0 +1,27 @@
+# ios-ci-workflows 的 App 配置，说明见 https://github.com/wenjinliuu/ios-ci-workflows/blob/main/docs/config.md
+workdir: .
+project: IceBrief.xcodeproj
+scheme: IceBrief
+bundle_id: com.wenjinliu.icebrief
+display_name: IceBrief
+sync_command: bash Scripts/sync-app-icon.sh
+generate_command: xcodegen generate
+icon_path: IceBrief/Resources/AppIcon.icon
+
+# 6.9 英寸 Pro Max 模拟器（截图 1320x2868，直出 App Store 6.9" 规格）
+toolchain:
+  xcode: '27.2'
+  simulator: iPhone 18 Pro Max
+  ios: '27.2'
+
+build_test:
+  accessibility_audit: warn
+  commit_recorded_snapshots: true
+
+testflight:
+  entitlement_mode: icloud-verified
+  entitlements_path: IceBrief/Resources/IceBrief.entitlements
+  icloud_container: iCloud.com.wenjinliu.icebrief
+  artifact_prefix: icebrief-ios-
+  inspect_icloud: true
+  acceptance_issue: true

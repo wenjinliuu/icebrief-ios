@@ -1,0 +1,17 @@
+import Foundation
+
+public enum AppConfig {
+    public static let bundleIdentifier = "com.wenjinliu.icebrief"
+    public static let iCloudContainerIdentifier = "iCloud.com.wenjinliu.icebrief"
+    public static let googleIOSClientID = "867663914232-h6alv12e14tj1uvo23q83g6d7u3h3kq8.apps.googleusercontent.com"
+    public static let googleReversedURLScheme = "com.googleusercontent.apps.867663914232-h6alv12e14tj1uvo23q83g6d7u3h3kq8"
+    public static let apiBaseURL = URL(string: "https://ima-research-options.wenjinuu.workers.dev/app/v1")!
+
+    public static let complianceDisclaimer = "仅提供公开市场统计、产业链结构与研报公开摘要，不构成任何个性化投资建议。"
+
+    public static func appleStocksURL(for symbol: String) -> URL? {
+        let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !cleaned.isEmpty else { return nil }
+        return URL(string: "https://stocks.apple.com/symbol/\(cleaned)")
+    }
+}

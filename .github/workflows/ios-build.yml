@@ -1,0 +1,25 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      record_snapshots:
+        description: 重新录制快照参考图（有意改了界面时勾选）
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    uses: wenjinliuu/ios-ci-workflows/.github/workflows/build-test.yml@fc4ec9eb16621b1001d0a3a12c58370d79f64f33
+    with:
+      record_snapshots: ${{ inputs.record_snapshots || false }}

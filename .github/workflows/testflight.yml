@@ -1,0 +1,45 @@
+name: TestFlight
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      lookup_only:
+        description: 只核对 Apple 注册（Bundle ID、App、iCloud），不打包
+        type: boolean
+        default: false
+      dry_run:
+        description: 跑测试并打包，但不签名不上传
+        type: boolean
+        default: false
+      marketing_version:
+        description: 版本号（留空用工程里的）
+        type: string
+        default: ''
+      build_number:
+        description: 构建号（留空用运行编号）
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: icebrief-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: wenjinliuu/ios-ci-workflows/.github/workflows/testflight-release.yml@fc4ec9eb16621b1001d0a3a12c58370d79f64f33
+    with:
+      lookup_only: ${{ inputs.lookup_only || false }}
+      dry_run: ${{ inputs.dry_run || false }}
+      marketing_version: ${{ inputs.marketing_version || '' }}
+      build_number: ${{ inputs.build_number || '' }}
+    secrets:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
