@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum FlashFilter: String, CaseIterable, Identifiable {
+private enum FlashFilter: String, CaseIterable, Identifiable, Hashable {
     case all = "全部"
     case followed = "自选与行业"
     case p0 = "重要 P0"
@@ -11,6 +11,8 @@ private enum FlashFilter: String, CaseIterable, Identifiable {
 
 struct TodayRadarView: View {
     @Bindable var store: AppStore
+    let zoomNamespace: Namespace.ID
+
     @State private var showPushSheet = false
     @State private var flashFilter: FlashFilter = .all
     @State private var showFlashSheet = false
@@ -68,59 +70,72 @@ struct TodayRadarView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                IceFrostBackground()
+                IceFrostBackground(temperature: snapshot.compositeTemperature)
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        headerBar
+                    LazyVStack(alignment: .leading, spacing: 22) {
+                        mastheadHeader
 
                         if store.todayState.isStale {
-                            staleBanner
+                            staleNotice
                         } else if let err = store.todayState.errorMessage, store.today == nil {
-                            errorBanner(message: err)
+                            errorNotice(message: err)
                         }
 
-                        CrossAssetTilesStrip(assets: store.today?.crossAssets)
+                        // 1. 品牌灵魂舞台：活体冰核 Hero
+                        livingIceHeroStage
 
-                        iceIndexCard
+                        // 2. 瑞士精密单行跨资产刻度带
+                        CrossAssetInstrumentBar(assets: store.today?.crossAssets)
 
+                        // 3. 高确定性 P0 冰裂急报（仅真实触发时浮出）
                         if !importantAlerts.isEmpty {
-                            importantAlertsBanner(importantAlerts)
+                            importantAlertsRibbon(importantAlerts)
                         }
 
-                        dailyReportsStrip
+                        // 4. 每日完整报告（横向杂志封面）
+                        dailyReportsMagazineRail
 
-                        watchlistRadarCard
+                        // 5. 自选与行业联动（开放式刊物分节）
+                        watchlistRadarSection
 
-                        flashFeedCard
+                        // 6. 冰脉冲 · 实时快讯（iOS 26 Liquid Glass 筛选轨 + 开放时间线）
+                        flashFeedSection
 
+                        // 7. 盘前焦点
                         if let focus = store.today?.premarketFocus {
-                            premarketFocusCard(focus)
+                            premarketFocusSection(focus)
                         }
 
+                        // 8. 期权异动雷达
                         if let option = store.today?.optionRadar {
-                            optionRadarCard(option)
+                            optionRadarSection(option)
                         }
 
+                        // 9. 外资公开评级速览
                         if let ratings = store.today?.ratingsBrief, !ratings.items.isEmpty {
-                            ratingsBriefCard(ratings)
+                            ratingsBriefSection(ratings)
                         }
 
+                        // 10. 宏观预测脉冲预览
                         if let macro = store.today?.macroPulsePreview, !macro.isEmpty {
-                            macroPreviewCard(macro)
+                            macroPreviewSection(macro)
                         }
 
                         Text(store.today?.disclaimer ?? AppConfig.complianceDisclaimer)
-                            .font(.caption2)
-                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
-                            .padding(.horizontal, 4)
-                            .padding(.bottom, 18)
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkTertiary)
+                            .lineSpacing(3)
+                            .padding(.horizontal, 2)
+                            .padding(.top, 4)
+                            .padding(.bottom, 22)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 10)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 16)
                 }
                 .scrollIndicators(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .all)
                 .refreshable {
                     await store.loadToday(forceRefresh: true)
                     await store.loadFlashes(forceRefresh: true)
@@ -138,13 +153,15 @@ struct TodayRadarView: View {
                     await store.loadReports()
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .sheet(isPresented: $showPushSheet) {
                 PushQuickSheet(store: store)
                     .presentationDetents([.medium])
+                    .presentationCornerRadius(28)
             }
             .sheet(isPresented: $showFlashSheet) {
                 FlashFeedSheet(store: store)
+                    .presentationCornerRadius(28)
             }
             .sheet(item: $activeFlashURL) { item in
                 SafariSheetView(url: item.url)
@@ -153,219 +170,269 @@ struct TodayRadarView: View {
         }
     }
 
-    // MARK: - Top Brand Header
+    // MARK: - Editorial Masthead + Floating Liquid Glass Controls
 
-    private var headerBar: some View {
-        HStack(alignment: .center, spacing: 11) {
-            IceCubeEmblem(size: 38)
-
-            VStack(alignment: .leading, spacing: 1.5) {
+    private var mastheadHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("冰块简报")
-                    .font(.title3.weight(.bold))
+                    .font(.system(size: 28, weight: .bold, design: .default))
+                    .tracking(-0.5)
                     .foregroundStyle(IcePalette.ink)
-                Text(store.today?.sessionLabel ?? "公开市场快照 · 同步中")
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(IcePalette.inkSecondary)
+
+                HStack(spacing: 6) {
+                    IceLivePulseDot(color: IcePalette.thermalColor(for: snapshot.compositeTemperature), size: 6)
+                    Text(store.today?.sessionLabel ?? "公开市场快照 · 同步中")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .lineLimit(1)
+                }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            Button {
-                store.selectedTab = .watchlist
-            } label: {
-                Text("已关注 \(store.watchlist.count)")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(IcePalette.sky)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 6)
-                    .background(Color.white, in: Capsule(style: .continuous))
-                    .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.heroBorder, lineWidth: 0.9))
-            }
-            .buttonStyle(.plain)
+            // iOS 26 真 Liquid Glass 顶部功能浮岛
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        store.selectedTab = .watchlist
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(IcePalette.sky)
+                            Text("\(store.watchlist.count)")
+                                .font(.footnote.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.ink)
+                                .contentTransition(.numericText(value: Double(store.watchlist.count)))
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 38)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("自选 \(store.watchlist.count) 只")
 
-            Button {
-                showPushSheet = true
-            } label: {
-                Image(systemName: store.pushRules.enabled ? "bell.badge.fill" : "bell")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(store.pushRules.enabled ? IcePalette.sky : IcePalette.inkSecondary)
-                    .frame(width: 34, height: 34)
-                    .background(Color.white, in: Circle())
-                    .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 0.9))
+                    Button {
+                        showPushSheet = true
+                    } label: {
+                        Image(systemName: store.pushRules.enabled ? "bell.badge.fill" : "bell")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(store.pushRules.enabled ? IcePalette.sky : IcePalette.inkSecondary)
+                            .symbolEffect(.bounce, value: store.pushRules.enabled)
+                            .frame(width: 38, height: 38)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("推送设置")
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("推送设置")
         }
         .padding(.bottom, 2)
     }
 
-    // MARK: - Banners
+    // MARK: - Subtle Status Notices
 
-    private var staleBanner: some View {
+    private var staleNotice: some View {
         HStack(spacing: 8) {
             Image(systemName: "icloud.slash")
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(IcePalette.amber)
-            Text("当前展示缓存快照，下拉刷新最新公开统计")
-                .font(.caption)
+            Text("离线缓存快照，下拉同步最新公开数据")
+                .font(.footnote)
                 .foregroundStyle(IcePalette.ink)
             Spacer()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(IcePalette.amber.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(IcePalette.amber.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    private func errorBanner(message: String) -> some View {
-        HStack(spacing: 8) {
+    private func errorNotice(message: String) -> some View {
+        HStack(spacing: 10) {
             Image(systemName: "wifi.exclamationmark")
                 .foregroundStyle(IcePalette.coral)
             Text(message)
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(IcePalette.ink)
                 .lineLimit(2)
             Spacer()
             Button("重试") {
                 Task { await store.loadToday(forceRefresh: true) }
             }
-            .font(.caption.weight(.semibold))
+            .font(.footnote.weight(.bold))
             .foregroundStyle(IcePalette.sky)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(IcePalette.coral.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(IcePalette.coral.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
-    // MARK: - 2. Flagship Glacier-Tint Ice Index Hero Card
+    // MARK: - 1. Living Ice Core Hero Stage
 
-    private var iceIndexCard: some View {
+    private var livingIceHeroStage: some View {
         let crackCount = store.today?.iceIndex.cracks.count ?? snapshot.cracks.count
         let thermalProgress = snapshot.compositeTemperature / IceIndexCalculator.maxTemperature
         let tempColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
+        let depth = cryo?.iceDepth ?? 74
+        let crackIdx = cryo?.crackIndex ?? 0
 
         return Button {
             store.showIceLab = true
         } label: {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 6) {
-                    Text("今日冰度 · 6 维合成")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(IcePalette.sky)
-                    if crackCount > 0 {
-                        IcePillBadge("\(crackCount) 处冰裂背离", color: IcePalette.amber)
+            VStack(alignment: .leading, spacing: 16) {
+                // 主视觉行：左侧大字号等宽冰温 + 右侧活体光学冰核
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Text("今日冰度")
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(IcePalette.sky)
+                            Text("·")
+                                .foregroundStyle(IcePalette.inkTertiary)
+                            Text("P\(snapshot.percentile90d)")
+                                .font(.footnote.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkSecondary)
+                        }
+
+                        Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
+                            .font(.system(size: 46, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .tracking(-1.2)
+                            .foregroundStyle(IcePalette.ink)
+                            .contentTransition(.numericText(value: snapshot.compositeTemperature))
+
+                        HStack(spacing: 6) {
+                            IcePillBadge(snapshot.band.rawValue, color: tempColor)
+                            if crackCount > 0 {
+                                IcePillBadge("\(crackCount) 处冰裂", color: IcePalette.amber)
+                            }
+                        }
                     }
-                    Spacer()
-                    HStack(spacing: 2) {
-                        Text("展开全景")
+
+                    Spacer(minLength: 4)
+
+                    LivingIceCoreView(
+                        temperature: snapshot.compositeTemperature,
+                        iceDepth: depth,
+                        crackCount: crackCount,
+                        crackIndex: crackIdx,
+                        size: 108,
+                        animated: true
+                    )
+                }
+
+                // 单行精炼冰象遥测（替代冗长说明文案）
+                if let cryo {
+                    HStack(spacing: 14) {
+                        cryoInlineStat("冰厚", "\(cryo.iceDepth)")
+                        cryoInlineStat("冰裂", String(format: "%.1f°", cryo.crackIndex))
+                        cryoInlineStat("AI 核", "\(cryo.coreConcentrationPct)%")
+                        Spacer()
+                        HStack(spacing: 3) {
+                            Text("冰度全景")
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(IcePalette.sky)
+                    }
+                }
+
+                // 0°–35° 精密刻度轨
+                VStack(spacing: 5) {
+                    IceThermalTrackView(progress: thermalProgress, thumbColor: tempColor)
+                    HStack {
+                        Text("0° 极寒")
+                        Spacer()
+                        Text("9°")
+                        Spacer()
+                        Text("16° 微融")
+                        Spacer()
+                        Text("25°")
+                        Spacer()
+                        Text("35° 沸腾")
+                    }
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(IcePalette.inkTertiary)
+                }
+
+                IceHairline()
+
+                // 6 维无框精密读数矩阵（3×2，告别套娃小方盒）
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+                LazyVGrid(columns: columns, spacing: 10) {
+                    ForEach(snapshot.facets) { facet in
+                        let c = IcePalette.thermalColor(for: facet.temperature)
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(c)
+                                .frame(width: 5.5, height: 5.5)
+                            Text(facet.kind.rawValue)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 2)
+                            Text("\(Int(facet.temperature.rounded()))°")
+                                .font(.footnote.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.ink)
+                                .contentTransition(.numericText(value: facet.temperature))
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .iceHeroCard(cornerRadius: 26, padding: 20, accent: tempColor)
+            .matchedTransitionSource(id: "living_ice_core", in: zoomNamespace)
+        }
+        .iceCrystallinePress(scale: 0.985)
+        .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.45), trigger: store.showIceLab)
+        .accessibilityIdentifier("ice_index_card")
+    }
+
+    private func cryoInlineStat(_ label: String, _ value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(IcePalette.inkTertiary)
+            Text(value)
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(IcePalette.ink)
+        }
+    }
+
+    // MARK: - 3. High-Conviction P0 Alert Ribbon
+
+    private func importantAlertsRibbon(_ alerts: [FlashItemDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                IceLivePulseDot(color: IcePalette.coral, size: 6.5)
+                Text("重点催化")
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(IcePalette.coral)
+                Spacer()
+                Button {
+                    flashFilter = .p0
+                    showFlashSheet = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("全部快讯")
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10, weight: .bold))
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
                 }
-
-                // 3D 冰晶方块 + 冰温主读数 + 冰象微遥测
-                HStack(alignment: .center, spacing: 12) {
-                    IceCubeEmblem(size: 48)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                                .font(.system(size: 32, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.ink)
-                            IcePillBadge("\(snapshot.band.rawValue) · P\(snapshot.percentile90d)", color: tempColor)
-                        }
-                        if let cryo {
-                            Text("冰层厚度 \(cryo.iceDepth) (\(cryo.iceDepthLabel)) · 冰裂 \(String(format: "%.1f°", cryo.crackIndex)) · AI 核 \(cryo.coreConcentrationPct)%")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.88)
-                        } else {
-                            Text("客观合成 0°–35° 情绪温标 · 点击查看冰象全景")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                        }
-                    }
-                }
-
-                // 0°C – 35°C 零 GeometryReader 温标轨 + 分段刻度
-                VStack(spacing: 4) {
-                    IceThermalTrackView(progress: thermalProgress, thumbColor: tempColor)
-                    HStack {
-                        Text("极寒 0°")
-                        Spacer()
-                        Text("结冰 10°")
-                        Spacer()
-                        Text("微融 14°")
-                        Spacer()
-                        Text("躁动 25°")
-                        Spacer()
-                        Text("沸腾 35°+")
-                    }
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
-                }
-
-                // 6 维语义微雾胶囊（3 × 2）
-                let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 3)
-                LazyVGrid(columns: columns, spacing: 6) {
-                    ForEach(snapshot.facets) { facet in
-                        let c = IcePalette.thermalColor(for: facet.temperature)
-                        HStack(spacing: 4) {
-                            Text(facet.kind.rawValue)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(IcePalette.ink.opacity(0.85))
-                                .lineLimit(1)
-                            Spacer(minLength: 2)
-                            Text("\(Int(facet.temperature.rounded()))°")
-                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(c)
-                        }
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 6)
-                        .background(c.opacity(0.085), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(c.opacity(0.20), lineWidth: 0.75)
-                        )
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .iceHeroCard(cornerRadius: 20, padding: 15)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("ice_index_card")
-    }
-
-    // MARK: - 2.5 Top P0 / Multi-Source Important Alerts Banner (仅真正有重点大事时浮出)
-
-    private func importantAlertsBanner(_ alerts: [FlashItemDTO]) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Image(systemName: "bolt.circle.fill")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.coral)
-                Text("重点资讯提醒 · 高确定性催化")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.ink)
-                Spacer()
-                Button("查看快讯 →") {
-                    flashFilter = .p0
-                    showFlashSheet = true
-                }
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(IcePalette.sky)
                 .buttonStyle(.plain)
             }
 
-            VStack(spacing: 8) {
-                ForEach(alerts.prefix(2)) { item in
+            VStack(spacing: 0) {
+                ForEach(Array(alerts.prefix(2).enumerated()), id: \.element.id) { idx, item in
                     let headline = (store.newsLanguageMode == .original || !item.isEnglishSource)
                         ? item.headline
                         : (item.headlineZh ?? item.headline)
@@ -380,196 +447,196 @@ struct TodayRadarView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(spacing: 6) {
-                                IcePillBadge(
-                                    item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount)源共振" : "P0 重点",
-                                    color: IcePalette.coral
-                                )
+                                Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : "P0")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(IcePalette.coral)
                                 Text(item.source)
-                                    .font(.caption2.weight(.semibold))
+                                    .font(.caption.weight(.medium))
                                     .foregroundStyle(IcePalette.inkSecondary)
                                     .lineLimit(1)
                                 if let seg = item.resolvedSegments.first {
-                                    IcePillBadge(seg, color: IcePalette.indigo)
+                                    Text("· \(seg)")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(IcePalette.indigo)
+                                        .lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
                                 Text(item.timeLabel)
-                                    .font(.caption2)
+                                    .font(.caption)
                                     .monospacedDigit()
-                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .foregroundStyle(IcePalette.inkTertiary)
                             }
-
                             Text(headline)
-                                .font(.subheadline.weight(.bold))
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(IcePalette.ink)
                                 .multilineTextAlignment(.leading)
                                 .lineLimit(2)
                         }
-                        .padding(10)
+                        .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(IcePalette.coral.opacity(0.06))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(IcePalette.coral.opacity(0.22), lineWidth: 0.85)
-                        )
                     }
                     .buttonStyle(.plain)
+
+                    if idx < min(alerts.count, 2) - 1 {
+                        IceHairline()
+                    }
                 }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(IcePalette.coral.opacity(0.055))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(IcePalette.coral.opacity(0.18), lineWidth: 0.75)
+        )
         .accessibilityIdentifier("today_important_alerts_card")
     }
 
-    // MARK: - 3. Full Daily Reports 3-Card Hub (完整盘前 / 期权 / 研报日报)
+    // MARK: - 4. Daily Reports Magazine Cover Rail
 
-    private var dailyReportsStrip: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "newspaper.fill")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(IcePalette.sky)
-                    Text("完整每日报告 · 原版精排")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-                Spacer()
-                Text("盘前 · 期权 · 研报")
-                    .font(.caption2)
-                    .foregroundStyle(IcePalette.inkSecondary)
-            }
-            .padding(.horizontal, 2)
+    private var dailyReportsMagazineRail: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader("今日完整报告", trailingTitle: "原版精排")
 
-            HStack(spacing: 8) {
-                ForEach(DailyReportKind.allCases) { kind in
-                    let ch = reportChannels.first(where: { $0.kind == kind.rawValue })
-                    let accent = IcePalette.accentColor(kind.rawValue)
-                    Button {
-                        store.openDailyReport(kind: kind, date: ch?.latestDate)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 4) {
-                                Image(systemName: kind.systemImage)
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(accent)
-                                Text(kind.shortTitle)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(IcePalette.ink)
-                                    .lineLimit(1)
+            ScrollView(.horizontal) {
+                HStack(spacing: 11) {
+                    ForEach(DailyReportKind.allCases) { kind in
+                        let ch = reportChannels.first(where: { $0.kind == kind.rawValue })
+                        let accent = IcePalette.accentColor(kind.rawValue)
+                        Button {
+                            store.openDailyReport(kind: kind, date: ch?.latestDate)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Image(systemName: kind.systemImage)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(accent)
+                                        .frame(width: 30, height: 30)
+                                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                    Spacer()
+                                    Text(ch?.latestDate.map { String($0.suffix(5)) } ?? "最新")
+                                        .font(.caption.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                }
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(kind.shortTitle)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(IcePalette.ink)
+                                    Text(ch?.headline ?? "阅读最新完整版")
+                                        .font(.caption)
+                                        .foregroundStyle(IcePalette.inkSecondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                        .frame(minHeight: 32, alignment: .topLeading)
+                                }
+
+                                HStack(spacing: 4) {
+                                    Text("阅读原版")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(accent)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(accent)
+                                }
                             }
-
-                            Text(ch?.headline ?? "查看最新完整版")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                                .frame(minHeight: 28, alignment: .topLeading)
-
-                            HStack(spacing: 4) {
-                                Text(ch?.latestDate.map { String($0.suffix(5)) } ?? "最新")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(accent)
-                                Spacer(minLength: 2)
-                                Image(systemName: "arrow.up.right")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(accent.opacity(0.85))
-                            }
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [accent.opacity(0.08), Color.white],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
+                            .padding(14)
+                            .frame(width: 162, alignment: .leading)
+                            .background {
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color.white, accent.opacity(0.045)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
                                     )
-                                )
-                                .shadow(color: accent.opacity(0.07), radius: 7, x: 0, y: 3)
+                                    .shadow(color: Color(red: 13 / 255, green: 48 / 255, blue: 88 / 255).opacity(0.04), radius: 10, x: 0, y: 4)
+                            }
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .strokeBorder(accent.opacity(0.20), lineWidth: 0.75)
+                            )
                         }
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .strokeBorder(accent.opacity(0.24), lineWidth: 0.9)
-                        )
+                        .iceCrystallinePress()
+                        .iceHorizontalCardScrollTransition()
+                        .accessibilityIdentifier("daily_report_card_\(kind.rawValue)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("daily_report_card_\(kind.rawValue)")
                 }
+                .padding(.vertical, 3)
             }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
         }
     }
 
-    // MARK: - 4. Watchlist Radar
+    // MARK: - 5. Watchlist & Followed Segment Radar (Open Editorial Section)
 
-    private var watchlistRadarCard: some View {
+    private var watchlistRadarSection: some View {
         let items = store.today?.watchlistRadar ?? []
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "dot.radiowaves.left.and.right")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(IcePalette.sky)
-                    Text(items.isEmpty ? "我的自选与行业雷达" : "自选与行业雷达 · \(items.count) 条联动")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-                Spacer()
-                IcePillBadge(
-                    "\(store.watchlist.count)股 · \(store.followedSegments.count)行业",
-                    color: store.pushRules.enabled ? IcePalette.sage : IcePalette.sky
-                )
+        return VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader(
+                items.isEmpty ? "自选与行业雷达" : "自选与行业雷达 · \(items.count)",
+                trailingTitle: "\(store.watchlist.count)股 · \(store.followedSegments.count)行业"
+            ) {
+                store.selectedTab = .watchlist
             }
 
             if items.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("关注标的或 AI 行业环节触发实时快讯、多源共振、盘前异动、期权放量或公开评级变更时，将自动聚合提醒于此。")
-                        .font(.caption)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("关注标的或产业链环节触发快讯、盘前异动、期权放量或评级变更时，将自动汇总于此。")
+                        .font(.footnote)
                         .foregroundStyle(IcePalette.inkSecondary)
-                    ScrollView(.horizontal, showsIndicators: false) {
+                        .lineSpacing(3)
+
+                    ScrollView(.horizontal) {
                         HStack(spacing: 8) {
-                            ForEach(store.watchlist.prefix(5), id: \.self) { sym in
+                            ForEach(store.watchlist.prefix(6), id: \.self) { sym in
                                 Button {
                                     store.openStock(sym)
                                 } label: {
-                                    HStack(spacing: 5) {
-                                        StockLogoView(symbol: sym, size: 20)
+                                    HStack(spacing: 6) {
+                                        StockLogoView(symbol: sym, size: 22)
                                         Text(sym)
-                                            .font(.caption.weight(.bold))
+                                            .font(.footnote.weight(.bold))
                                             .foregroundStyle(IcePalette.ink)
                                     }
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .iceSubTile(cornerRadius: 10)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .iceSubTile(cornerRadius: 12)
                                 }
-                                .buttonStyle(.plain)
+                                .iceCrystallinePress()
                             }
                             ForEach(store.followedSegments.prefix(4), id: \.self) { seg in
                                 Button {
                                     store.openSegment(seg)
                                 } label: {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: 5) {
                                         Image(systemName: "star.fill")
-                                            .font(.system(size: 9))
+                                            .font(.system(size: 10))
                                             .foregroundStyle(IcePalette.amber)
                                         Text(seg)
-                                            .font(.caption.weight(.semibold))
+                                            .font(.footnote.weight(.semibold))
                                             .foregroundStyle(IcePalette.ink)
                                     }
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .iceSubTile(cornerRadius: 10)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .iceSubTile(cornerRadius: 12)
                                 }
-                                .buttonStyle(.plain)
+                                .iceCrystallinePress()
                             }
                         }
                     }
+                    .scrollIndicators(.hidden)
                 }
+                .iceGlassCard(cornerRadius: 20, padding: 16)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { idx, item in
@@ -587,78 +654,52 @@ struct TodayRadarView: View {
                             }
                         }
                         if idx < min(items.count, 6) - 1 {
-                            Divider().overlay(IcePalette.hairline.opacity(0.65))
+                            IceHairline(insetLeading: 48)
                         }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+                )
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
         .accessibilityIdentifier("watchlist_radar_card")
     }
 
-    // MARK: - 4.5 Official Primary-Source Flash Stream (冰脉冲 · 官方一手快讯)
+    // MARK: - 6. Ice Pulse Live Flash Stream (iOS 26 Liquid Glass Filter Rail)
 
-    private var flashFeedCard: some View {
+    private var flashFeedSection: some View {
         let items = filteredFlashes
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Circle().fill(IcePalette.aqua).frame(width: 7, height: 7)
-                    Text("冰脉冲 · 实时快讯与重点资讯")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-
-                Spacer()
-
-                Button {
-                    showFlashSheet = true
-                } label: {
-                    Text(allFlashes.isEmpty ? "展开列表 →" : "全部 \(allFlashes.count) 条 →")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(IcePalette.sky)
-                }
-                .buttonStyle(.plain)
+        return VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader(
+                "冰脉冲快讯",
+                trailingTitle: allFlashes.isEmpty ? "展开" : "全部 \(allFlashes.count)"
+            ) {
+                showFlashSheet = true
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(FlashFilter.allCases) { f in
-                        let selected = flashFilter == f
-                        Button {
-                            flashFilter = f
-                        } label: {
-                            Text(f.rawValue)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(selected ? Color.white : IcePalette.inkSecondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4.5)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(selected ? IcePalette.sky : IcePalette.subSurface)
-                                )
-                                .overlay(
-                                    Capsule(style: .continuous)
-                                        .strokeBorder(selected ? Color.clear : IcePalette.hairline, lineWidth: 0.75)
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+            IceLiquidFilterStrip(
+                items: FlashFilter.allCases,
+                selection: $flashFilter,
+                accent: IcePalette.sky
+            ) { $0.rawValue }
 
             if items.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(flashEmptyMessage)
-                        .font(.caption)
-                        .foregroundStyle(IcePalette.inkSecondary)
-                        .lineSpacing(2)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                Text(flashEmptyMessage)
+                    .font(.footnote)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .lineSpacing(3)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+                    )
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(items.prefix(5).enumerated()), id: \.element.id) { idx, item in
@@ -670,14 +711,19 @@ struct TodayRadarView: View {
                             onOpenURL: { url in activeFlashURL = IdentifiableURL(url) }
                         )
                         if idx < min(items.count, 5) - 1 {
-                            Divider().overlay(IcePalette.hairline.opacity(0.65))
+                            IceHairline()
                         }
                     }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 6)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+                )
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
         .accessibilityIdentifier("today_flash_card")
     }
 
@@ -688,174 +734,139 @@ struct TodayRadarView: View {
         case .p0:
             return "近期暂无 P0 或多源共振重磅事件，切回「全部」可查看常规官方与财经要闻。"
         case .official:
-            return "近期暂无新增 SEC 8-K/6-K、官方通讯社或宏观政府公告，已持续 60s 监听。"
+            return "近期暂无新增 SEC 8-K/6-K、官方通讯社或宏观政府公告。"
         case .all:
-            return "L1 官方一手源 + L2 一线财经聚簇流已就绪，多源共振自动合并防刷屏。"
+            return "一手官方公告与多源聚簇流正在同步中，下拉可刷新。"
         }
     }
 
-    // MARK: - 5. Premarket Focus
+    // MARK: - 7. Premarket Focus
 
-    private func premarketFocusCard(_ focus: PremarketFocusDTO) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(IcePalette.amber).frame(width: 7, height: 7)
-                    Text("盘前焦点 · \(focus.moveCount) 只异动")
-                        .font(.subheadline.weight(.bold))
+    private func premarketFocusSection(_ focus: PremarketFocusDTO) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader("盘前焦点 · \(focus.moveCount) 只异动", trailingTitle: "完整盘前") {
+                store.openDailyReport(kind: .premarket, date: focus.date)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(focus.headline)
+                        .font(.headline.weight(.bold))
                         .foregroundStyle(IcePalette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    if !focus.mood.isEmpty {
+                        IcePillBadge(focus.mood, color: IcePalette.amber)
+                    }
                 }
-                Spacer()
-                Button {
-                    store.openDailyReport(kind: .premarket, date: focus.date)
-                } label: {
-                    Text("完整盘前 →")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(IcePalette.sky)
+
+                if !focus.summary.isEmpty {
+                    Text(focus.summary)
+                        .font(.footnote)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .lineSpacing(3.5)
+                        .lineLimit(3)
                 }
-                .buttonStyle(.plain)
-            }
 
-            HStack(alignment: .top, spacing: 8) {
-                Text(focus.headline)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(IcePalette.ink)
-                Spacer(minLength: 4)
-                if !focus.mood.isEmpty {
-                    IcePillBadge(focus.mood, color: IcePalette.amber)
-                }
-            }
-
-            if !focus.summary.isEmpty {
-                Text(focus.summary)
-                    .font(.caption)
-                    .foregroundStyle(IcePalette.inkSecondary)
-                    .lineSpacing(2.5)
-                    .lineLimit(3)
-            }
-
-            if !focus.highlights.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(focus.highlights) { item in
-                            Button {
-                                store.openStock(item.symbol)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    StockLogoView(symbol: item.symbol, size: 22)
-                                    Text(item.symbol)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(IcePalette.ink)
-                                    if let chg = item.changePct {
-                                        Text(IceFormat.signedPercent(chg))
-                                            .font(.caption.weight(.semibold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(chg >= 0 ? IcePalette.sage : IcePalette.coral)
+                if !focus.highlights.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(focus.highlights) { item in
+                                Button {
+                                    store.openStock(item.symbol)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        StockLogoView(symbol: item.symbol, size: 22)
+                                        Text(item.symbol)
+                                            .font(.footnote.weight(.bold))
+                                            .foregroundStyle(IcePalette.ink)
+                                        if let chg = item.changePct {
+                                            Text(IceFormat.signedPercent(chg))
+                                                .font(.footnote.weight(.semibold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(chg >= 0 ? IcePalette.sage : IcePalette.coral)
+                                        }
                                     }
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 7)
+                                    .iceSubTile(cornerRadius: 12)
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .iceSubTile(cornerRadius: 11)
+                                .iceCrystallinePress()
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+                    .scrollIndicators(.hidden)
                 }
-            }
 
-            if !focus.news.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(focus.news.prefix(3)) { n in
-                        HStack(alignment: .top, spacing: 6) {
-                            Text("·")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(IcePalette.amber)
-                            Text(n.text)
-                                .font(.caption)
-                                .foregroundStyle(IcePalette.ink.opacity(0.88))
-                                .lineLimit(2)
+                if !focus.news.isEmpty {
+                    IceHairline()
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(focus.news.prefix(3)) { n in
+                            HStack(alignment: .top, spacing: 8) {
+                                Circle()
+                                    .fill(IcePalette.amber)
+                                    .frame(width: 4.5, height: 4.5)
+                                    .padding(.top, 6)
+                                Text(n.text)
+                                    .font(.footnote)
+                                    .foregroundStyle(IcePalette.ink.opacity(0.9))
+                                    .lineLimit(2)
+                            }
                         }
                     }
                 }
-                .padding(.top, 2)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .iceGlassCard(cornerRadius: 20, padding: 16)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
     }
 
-    // MARK: - 6. Option Activity Radar
+    // MARK: - 8. Option Activity Radar
 
-    private func optionRadarCard(_ radar: OptionRadarDTO) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(IcePalette.wisteria).frame(width: 7, height: 7)
-                    Text("期权异动雷达 · Top \(min(radar.top.count, 5))")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-                Spacer()
-                Button {
-                    store.openDailyReport(kind: .option, date: radar.date)
-                } label: {
-                    Text("完整期权 →")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(IcePalette.sky)
-                }
-                .buttonStyle(.plain)
+    private func optionRadarSection(_ radar: OptionRadarDTO) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader("期权异动雷达", trailingTitle: "完整期权") {
+                store.openDailyReport(kind: .option, date: radar.date)
             }
 
-            if let cp = radar.marketCp {
-                HStack(spacing: 10) {
-                    IcePillBadge(String(format: "大盘 CP %.2f", cp), color: IcePalette.wisteria)
-                    if radar.strongCount > 0 {
-                        IcePillBadge("强异动 \(radar.strongCount) 只（AI 链 \(radar.aiStrongCount)）", color: IcePalette.sky)
+            VStack(alignment: .leading, spacing: 10) {
+                if let cp = radar.marketCp {
+                    HStack(spacing: 8) {
+                        IcePillBadge(String(format: "大盘 CP %.2f", cp), color: IcePalette.wisteria)
+                        if radar.strongCount > 0 {
+                            IcePillBadge("强异动 \(radar.strongCount)（AI 链 \(radar.aiStrongCount)）", color: IcePalette.sky)
+                        }
                     }
                 }
-            }
 
-            if radar.top.isEmpty {
-                Text("当前交易日暂无显著期权放量记录")
-                    .font(.caption)
-                    .foregroundStyle(IcePalette.inkSecondary)
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(radar.top.prefix(5).enumerated()), id: \.element.id) { idx, item in
-                        OptionRadarRow(item: item) {
-                            store.openStock(item.symbol)
-                        }
-                        if idx < min(radar.top.count, 5) - 1 {
-                            Divider().overlay(IcePalette.hairline.opacity(0.65))
+                if radar.top.isEmpty {
+                    Text("当前交易日暂无显著期权放量记录")
+                        .font(.footnote)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(radar.top.prefix(5).enumerated()), id: \.element.id) { idx, item in
+                            OptionRadarRow(item: item) {
+                                store.openStock(item.symbol)
+                            }
+                            if idx < min(radar.top.count, 5) - 1 {
+                                IceHairline(insetLeading: 46)
+                            }
                         }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .iceGlassCard(cornerRadius: 20, padding: 16)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
     }
 
-    // MARK: - 7. Public Ratings Brief
+    // MARK: - 9. Public Ratings Brief
 
-    private func ratingsBriefCard(_ ratings: RatingsBriefDTO) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(IcePalette.sky).frame(width: 7, height: 7)
-                    Text("外资公开评级速览")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-                Spacer()
-                Button {
-                    store.openDailyReport(kind: .research, date: ratings.day)
-                } label: {
-                    Text("完整研报 →")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(IcePalette.sky)
-                }
-                .buttonStyle(.plain)
+    private func ratingsBriefSection(_ ratings: RatingsBriefDTO) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader("外资公开评级速览", trailingTitle: "完整研报") {
+                store.openDailyReport(kind: .research, date: ratings.day)
             }
 
             VStack(spacing: 0) {
@@ -864,129 +875,146 @@ struct TodayRadarView: View {
                         store.openStock(item.symbol)
                     }
                     if idx < min(ratings.items.count, 4) - 1 {
-                        Divider().overlay(IcePalette.hairline.opacity(0.65))
+                        IceHairline(insetLeading: 44)
                     }
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+            )
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
     }
 
-    // MARK: - 8. Macro Odds Preview
+    // MARK: - 10. Macro Odds Preview
 
-    private func macroPreviewCard(_ items: [MacroOddsPreviewDTO]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                HStack(spacing: 6) {
-                    Circle().fill(IcePalette.indigo).frame(width: 7, height: 7)
-                    Text("宏观预测脉冲")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-                Spacer()
-                Button("全部宏观 →") {
-                    store.activeExploreTab = 1
-                    store.selectedTab = .explore
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(IcePalette.sky)
+    private func macroPreviewSection(_ items: [MacroOddsPreviewDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader("宏观预测脉冲", trailingTitle: "全部宏观") {
+                store.activeExploreTab = 1
+                store.selectedTab = .explore
             }
 
-            ForEach(items.prefix(2)) { ev in
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ev.title)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(IcePalette.ink)
-                            .lineLimit(1)
-                        Text(ev.summary)
-                            .font(.caption2)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .lineLimit(1)
+            VStack(spacing: 0) {
+                ForEach(Array(items.prefix(3).enumerated()), id: \.element.id) { idx, ev in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(ev.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(IcePalette.ink)
+                                .lineLimit(1)
+                            Text(ev.summary)
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        if let prob = ev.leadProb {
+                            Text(String(format: "%.0f%%", prob))
+                                .font(.headline.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.indigo)
+                                .contentTransition(.numericText(value: prob))
+                        }
                     }
-                    Spacer()
-                    if let prob = ev.leadProb {
-                        IcePillBadge(String(format: "%.0f%%", prob), color: IcePalette.indigo)
+                    .padding(.vertical, 12)
+                    if idx < min(items.count, 3) - 1 {
+                        IceHairline()
                     }
                 }
-                .padding(.vertical, 4)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+            )
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
     }
 }
 
-// MARK: - Value-Type Subviews (高速结构 Diff，避免不必要重绘)
+// MARK: - Swiss Tabular Cross-Asset Instrument Bar (单行精密跨资产刻度带)
 
-private struct CrossAssetTilesStrip: View, Equatable {
+private struct CrossAssetInstrumentBar: View, Equatable {
     let assets: [CrossAssetDTO]?
 
     private var resolvedAssets: [CrossAssetDTO] {
         assets ?? [
-            CrossAssetDTO(key: "GOLD", name: "现货黄金", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
-            CrossAssetDTO(key: "WTI", name: "WTI 原油", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
-            CrossAssetDTO(key: "US10Y", name: "美债 10Y", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
-            CrossAssetDTO(key: "VIX", name: "VIX 波动", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
+            CrossAssetDTO(key: "GOLD", name: "黄金", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
+            CrossAssetDTO(key: "WTI", name: "原油", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
+            CrossAssetDTO(key: "US10Y", name: "10Y 美债", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
+            CrossAssetDTO(key: "VIX", name: "VIX", price: nil, change: nil, changePct: nil, displayValue: "—", deltaText: "同步中", tone: "flat", source: "公开参考", asOf: nil, isDelayedReference: true),
         ]
     }
 
-    private func accent(for key: String) -> Color {
-        switch key.uppercased() {
-        case "GOLD": return IcePalette.amber
-        case "WTI": return IcePalette.coral
-        case "US10Y": return IcePalette.indigo
-        default: return IcePalette.sky
+    private func shortName(_ asset: CrossAssetDTO) -> String {
+        switch asset.key.uppercased() {
+        case "GOLD": return "现货黄金"
+        case "WTI": return "WTI 原油"
+        case "US10Y": return "10Y 美债"
+        case "VIX": return "VIX"
+        default: return asset.name
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 7) {
-                ForEach(resolvedAssets.prefix(4)) { asset in
-                    let tint = accent(for: asset.key)
-                    VStack(alignment: .leading, spacing: 2.5) {
-                        Text(asset.name)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(tint)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 0) {
+                let list = Array(resolvedAssets.prefix(4))
+                ForEach(Array(list.enumerated()), id: \.element.id) { idx, asset in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(shortName(asset))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(IcePalette.inkTertiary)
                             .lineLimit(1)
                         Text(asset.displayValue)
-                            .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                            .font(.subheadline.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.ink)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .minimumScaleFactor(0.78)
                         Text(asset.deltaText)
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.toneColor(asset.tone))
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 9)
-                    .background {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(Color.white)
-                            .shadow(color: Color(red: 16 / 255, green: 62 / 255, blue: 112 / 255).opacity(0.05), radius: 7, x: 0, y: 3)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 12)
+
+                    if idx < list.count - 1 {
+                        Rectangle()
+                            .fill(IcePalette.hairline.opacity(0.85))
+                            .frame(width: 0.75, height: 34)
                     }
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(tint.opacity(0.20), lineWidth: 0.9)
-                    )
                 }
             }
+            .background {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.white)
+                    .shadow(color: Color(red: 13 / 255, green: 48 / 255, blue: 88 / 255).opacity(0.035), radius: 8, x: 0, y: 3)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+            )
 
             Text("公开延迟参考快照 · 非实时交易所报价")
-                .font(.system(size: 10))
-                .foregroundStyle(IcePalette.inkSecondary.opacity(0.8))
+                .font(.system(size: 11))
+                .foregroundStyle(IcePalette.inkTertiary)
                 .padding(.horizontal, 4)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cross_asset_strip")
     }
 }
+
+// MARK: - Editorial Row Components
 
 private struct WatchlistRadarRow: View {
     let item: WatchlistRadarItemDTO
@@ -998,17 +1026,18 @@ private struct WatchlistRadarRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .top, spacing: 11) {
                 if isSegmentRow {
                     let accent = item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo
                     Image(systemName: item.matchKind == "chain_ripple" ? "arrow.triangle.branch" : "square.stack.3d.up.fill")
-                        .font(.system(size: 15, weight: .bold))
+                        .font(.subheadline.weight(.bold))
                         .foregroundStyle(accent)
                         .frame(width: 36, height: 36)
-                        .background(accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 } else {
                     StockLogoView(symbol: item.symbol, size: 36, accentTone: item.tone)
                 }
+
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.headline)
                         .font(.subheadline.weight(.semibold))
@@ -1019,7 +1048,9 @@ private struct WatchlistRadarRow: View {
                         .foregroundStyle(IcePalette.inkSecondary)
                         .lineLimit(2)
                 }
-                Spacer(minLength: 4)
+
+                Spacer(minLength: 6)
+
                 VStack(alignment: .trailing, spacing: 4) {
                     IcePillBadge(
                         item.badge,
@@ -1029,13 +1060,13 @@ private struct WatchlistRadarRow: View {
                     )
                     if !item.timestampLabel.isEmpty {
                         Text(item.timestampLabel.count > 10 ? String(item.timestampLabel.prefix(10)) : item.timestampLabel)
-                            .font(.caption2)
+                            .font(.system(size: 11))
                             .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.8))
+                            .foregroundStyle(IcePalette.inkTertiary)
                     }
                 }
             }
-            .padding(.vertical, 9)
+            .padding(.vertical, 11)
         }
         .buttonStyle(.plain)
     }
@@ -1047,13 +1078,13 @@ private struct OptionRadarRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: 10) {
+            HStack(spacing: 11) {
                 StockLogoView(
                     symbol: item.symbol,
                     size: 36,
                     accentTone: item.leanLabel.contains("Call") ? "bull" : item.leanLabel.contains("Put") ? "bear" : "flat"
                 )
-                VStack(alignment: .leading, spacing: 2.5) {
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(item.symbol)
                             .font(.subheadline.weight(.bold))
@@ -1064,22 +1095,22 @@ private struct OptionRadarRow: View {
                             .lineLimit(1)
                     }
                     Text([item.segment, item.leapLabel, item.hotSummary].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption2)
-                        .foregroundStyle(IcePalette.inkSecondary)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkTertiary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 4)
-                VStack(alignment: .trailing, spacing: 3) {
+                Spacer(minLength: 6)
+                VStack(alignment: .trailing, spacing: 4) {
                     if let volX = item.volumeX {
-                        Text(String(format: "异动 %.1fx", volX))
-                            .font(.caption.weight(.bold))
+                        Text(String(format: "%.1fx", volX))
+                            .font(.subheadline.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.optionLeanColor(item.leanLabel))
                     }
                     IcePillBadge(item.biasDetail, color: IcePalette.optionLeanColor(item.leanLabel))
                 }
             }
-            .padding(.vertical, 9)
+            .padding(.vertical, 11)
         }
         .buttonStyle(.plain)
     }
@@ -1091,12 +1122,12 @@ private struct RatingBriefRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(alignment: .top, spacing: 10) {
-                StockLogoView(symbol: item.symbol, size: 32)
+            HStack(alignment: .top, spacing: 11) {
+                StockLogoView(symbol: item.symbol, size: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text("\(item.org) · \(item.symbol)")
-                            .font(.caption.weight(.bold))
+                            .font(.footnote.weight(.bold))
                             .foregroundStyle(IcePalette.ink)
                         if !item.ratingText.isEmpty || !item.rating.isEmpty {
                             IcePillBadge(
@@ -1109,18 +1140,18 @@ private struct RatingBriefRow: View {
                             let tpOldText = item.tpOld.map { "\(IceFormat.currencyAmount($0, currency: item.currency)) → " } ?? ""
                             let isUp = (item.tpOld ?? tpNew) <= tpNew
                             Text("\(tpOldText)\(IceFormat.currencyAmount(tpNew, currency: item.currency))")
-                                .font(.caption.weight(.bold))
+                                .font(.footnote.weight(.bold))
                                 .monospacedDigit()
                                 .foregroundStyle(isUp ? IcePalette.sage : IcePalette.coral)
                         }
                     }
                     Text(item.view)
-                        .font(.caption2)
+                        .font(.caption)
                         .foregroundStyle(IcePalette.inkSecondary)
                         .lineLimit(2)
                 }
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 11)
         }
         .buttonStyle(.plain)
     }
@@ -1149,7 +1180,7 @@ private struct PushQuickSheet: View {
                 }
             }
             .navigationTitle("雷达提醒")
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
@@ -1194,31 +1225,31 @@ private struct FlashItemRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 IcePillBadge(badgeTitle, color: badgeColor)
                 if item.resolvedSourceCount >= 2 {
-                    IcePillBadge("\(item.resolvedSourceCount)源共振", color: IcePalette.amber)
+                    IcePillBadge("\(item.resolvedSourceCount) 源共振", color: IcePalette.amber)
                 }
                 Text(item.source)
-                    .font(.caption2.weight(.semibold))
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(IcePalette.inkSecondary)
                     .lineLimit(1)
                 if item.inWatchlist || item.inFollowedSegment == true {
                     Image(systemName: "star.fill")
-                        .font(.system(size: 9))
+                        .font(.system(size: 10))
                         .foregroundStyle(IcePalette.amber)
                 }
                 Spacer(minLength: 4)
                 if !item.timeLabel.isEmpty {
                     Text(item.timeLabel)
-                        .font(.caption2)
+                        .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                        .foregroundStyle(IcePalette.inkTertiary)
                 }
                 if item.url != nil {
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(IcePalette.sky)
                 }
             }
@@ -1228,7 +1259,7 @@ private struct FlashItemRow: View {
                     onOpenURL(u)
                 }
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(primaryHeadline)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(IcePalette.ink)
@@ -1237,8 +1268,8 @@ private struct FlashItemRow: View {
 
                     if let secondaryHeadline {
                         Text(secondaryHeadline)
-                            .font(.caption2)
-                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.9))
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
                             .multilineTextAlignment(.leading)
                             .lineLimit(2)
                     }
@@ -1249,18 +1280,18 @@ private struct FlashItemRow: View {
             .disabled(item.url == nil)
 
             if !item.tickers.isEmpty || !item.resolvedSegments.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: 6) {
                         ForEach(item.tickers.prefix(4), id: \.self) { sym in
                             Button {
                                 onSelectTicker(sym)
                             } label: {
                                 Text("$\(sym)")
-                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                    .font(.system(size: 11, weight: .bold, design: .rounded))
                                     .foregroundStyle(IcePalette.sky)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(IcePalette.sky.opacity(0.10), in: Capsule(style: .continuous))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(IcePalette.sky.opacity(0.09), in: Capsule(style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -1269,19 +1300,20 @@ private struct FlashItemRow: View {
                                 onSelectSegment(seg)
                             } label: {
                                 Text("#\(seg)")
-                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(IcePalette.indigo)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 3)
-                                    .background(IcePalette.indigo.opacity(0.10), in: Capsule(style: .continuous))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(IcePalette.indigo.opacity(0.09), in: Capsule(style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
             }
         }
-        .padding(.vertical, 9)
+        .padding(.vertical, 11)
     }
 }
 
@@ -1318,60 +1350,20 @@ private struct FlashFeedSheet: View {
                 IceFrostBackground()
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 8) {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 6) {
-                                    ForEach(FlashFilter.allCases) { f in
-                                        let sel = filter == f
-                                        Button {
-                                            filter = f
-                                        } label: {
-                                            Text(f.rawValue)
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                                                .padding(.horizontal, 11)
-                                                .padding(.vertical, 5)
-                                                .background(Capsule(style: .continuous).fill(sel ? IcePalette.sky : Color.white))
-                                                .overlay(Capsule(style: .continuous).strokeBorder(sel ? Color.clear : IcePalette.hairline, lineWidth: 0.75))
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-                                }
-                            }
-
-                            HStack(spacing: 2) {
-                                ForEach(NewsLanguageMode.allCases) { m in
-                                    let sel = store.newsLanguageMode == m
-                                    Button {
-                                        store.newsLanguageMode = m
-                                    } label: {
-                                        Text(m.label)
-                                            .font(.system(size: 10.5, weight: .semibold))
-                                            .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                                            .padding(.horizontal, 7)
-                                            .padding(.vertical, 4)
-                                            .background(Capsule(style: .continuous).fill(sel ? IcePalette.sky : Color.clear))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(2)
-                            .background(Color.white, in: Capsule(style: .continuous))
-                            .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.75))
-                        }
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        IceLiquidFilterStrip(
+                            items: FlashFilter.allCases,
+                            selection: $filter,
+                            accent: IcePalette.sky
+                        ) { $0.rawValue }
 
                         if items.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("暂无匹配的快讯与资讯")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(IcePalette.ink)
-                                Text("已聚合 SEC 8-K/6-K、美股官方通讯社、联邦宏观与一线权威财经媒体，多源共振自动聚簇，下拉可手动刷新。")
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .iceGlassCard()
+                            ContentUnavailableView(
+                                "暂无匹配快讯",
+                                systemImage: "bolt.horizontal.circle",
+                                description: Text("已聚合官方公告与一线权威财经快讯，下拉可手动同步最新条目。")
+                            )
+                            .padding(.vertical, 28)
                         } else {
                             VStack(spacing: 0) {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
@@ -1389,28 +1381,54 @@ private struct FlashFeedSheet: View {
                                         onOpenURL: { url in activeURL = IdentifiableURL(url) }
                                     )
                                     if idx < items.count - 1 {
-                                        Divider().overlay(IcePalette.hairline.opacity(0.65))
+                                        IceHairline()
                                     }
                                 }
                             }
-                            .iceGlassCard()
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+                            .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
+                            )
                         }
 
                         Text(AppConfig.complianceDisclaimer)
-                            .font(.caption2)
-                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkTertiary)
                             .padding(.horizontal, 4)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 18)
                     .padding(.vertical, 12)
                 }
+                .scrollIndicators(.hidden)
+                .scrollEdgeEffectStyle(.soft, for: .all)
                 .refreshable {
                     await store.loadFlashes(forceRefresh: true)
                 }
             }
-            .navigationTitle("冰脉冲 · 实时快讯与重点资讯")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("冰脉冲快讯")
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Menu {
+                        ForEach(NewsLanguageMode.allCases) { m in
+                            Button {
+                                store.newsLanguageMode = m
+                            } label: {
+                                if store.newsLanguageMode == m {
+                                    Label(m.label, systemImage: "checkmark")
+                                } else {
+                                    Text(m.label)
+                                }
+                            }
+                        }
+                    } label: {
+                        Label(store.newsLanguageMode.label, systemImage: "character.book.closed")
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }

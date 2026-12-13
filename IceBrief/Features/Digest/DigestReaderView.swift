@@ -26,6 +26,8 @@ struct DigestReaderView: View {
         Group {
             if loadState.isLoading && detail == nil {
                 ProgressView("正在加载冰析完整刊物…")
+                    .font(.footnote)
+                    .foregroundStyle(IcePalette.inkSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.white)
             } else if let err = loadState.errorMessage, detail == nil {
@@ -34,12 +36,12 @@ struct DigestReaderView: View {
                         .font(.headline)
                         .foregroundStyle(IcePalette.coral)
                     Text(err)
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(IcePalette.inkSecondary)
                     Button("重试") {
                         Task { await load(forceRefresh: true) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(IcePalette.sky)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -57,27 +59,27 @@ struct DigestReaderView: View {
 
                         if webLoading {
                             ProgressView()
-                                .padding(10)
-                                .background(Color.white.opacity(0.92), in: Circle())
-                                .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 0.9))
+                                .padding(12)
+                                .glassEffect(.regular, in: .circle)
                                 .padding(.top, 16)
                         }
                     }
                 } else {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 18) {
+                        VStack(alignment: .leading, spacing: 20) {
                             editorialSummaryContent(detail)
                         }
-                        .padding(.horizontal, 20)
-                        .padding(.top, 14)
-                        .padding(.bottom, 32)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 16)
+                        .padding(.bottom, 36)
                     }
+                    .scrollEdgeEffectStyle(.soft, for: .bottom)
                     .background(Color.white.ignoresSafeArea())
                 }
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Picker("阅读模式", selection: $displayMode) {
@@ -90,18 +92,18 @@ struct DigestReaderView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if let detail {
-                floatingActionIsland(detail)
+                floatingLiquidActionIsland(detail)
             }
         }
         .overlay(alignment: .top) {
             if let toastMessage {
                 Text(toastMessage)
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 9)
                     .background(IcePalette.ink.opacity(0.92), in: Capsule(style: .continuous))
-                    .padding(.top, 8)
+                    .padding(.top, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -129,21 +131,21 @@ struct DigestReaderView: View {
         }
     }
 
-    // MARK: - Structured Summary & Tickers View
+    // MARK: - Swiss Pure-White Editorial Summary
 
     @ViewBuilder
     private func editorialSummaryContent(_ detail: DigestDetailResponseDTO) -> some View {
         HStack(spacing: 8) {
             Text("\(detail.categoryLabel) · \(detail.date)")
-                .font(.caption.weight(.bold))
+                .font(.footnote.weight(.bold))
                 .foregroundStyle(IcePalette.sky)
             Spacer()
-            IcePillBadge("公开授权刊物", color: IcePalette.sage)
+            IcePillBadge("公开刊物", color: IcePalette.sage)
         }
 
         VStack(alignment: .leading, spacing: 10) {
             Text(detail.title)
-                .font(.title2.weight(.heavy))
+                .font(.title2.weight(.bold))
                 .foregroundStyle(IcePalette.ink)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -151,25 +153,25 @@ struct DigestReaderView: View {
                 Text(detail.summary)
                     .font(.subheadline)
                     .foregroundStyle(IcePalette.inkSecondary)
-                    .lineSpacing(4)
+                    .lineSpacing(5)
             }
         }
 
         if !detail.hero.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(detail.hero)
-                    .font(.title2.weight(.heavy))
+                    .font(.title2.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(IcePalette.toneColor(detail.heroTone))
                 if !detail.heroLabel.isEmpty {
                     Text(detail.heroLabel)
-                        .font(.caption.weight(.semibold))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(IcePalette.inkSecondary)
                 }
                 Spacer()
             }
-            .padding(14)
-            .iceSubTile(cornerRadius: 14)
+            .padding(16)
+            .iceSubTile(cornerRadius: 16)
         }
 
         if let diagram = detail.diagram, !diagram.nodes.isEmpty {
@@ -179,98 +181,99 @@ struct DigestReaderView: View {
         }
 
         if !detail.points.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 ForEach(Array(detail.points.enumerated()), id: \.offset) { idx, point in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: 11) {
                         Text("\(idx + 1)")
-                            .font(.caption2.weight(.bold))
+                            .font(.caption.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(.white)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 24, height: 24)
                             .background(IcePalette.sky, in: Circle())
                         Text(point)
                             .font(.subheadline)
                             .foregroundStyle(IcePalette.ink)
-                            .lineSpacing(4)
-                    }
-                }
-            }
-        }
-
-        if !detail.sections.isEmpty {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(detail.sections) { sec in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(sec.title)
-                            .font(.headline)
-                            .foregroundStyle(IcePalette.ink)
-                        Text(sec.body)
-                            .font(.body)
-                            .foregroundStyle(IcePalette.ink.opacity(0.9))
                             .lineSpacing(5)
                     }
                 }
             }
         }
 
+        if !detail.sections.isEmpty {
+            VStack(alignment: .leading, spacing: 18) {
+                ForEach(detail.sections) { sec in
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(sec.title)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(IcePalette.ink)
+                        Text(sec.body)
+                            .font(.body)
+                            .foregroundStyle(IcePalette.ink.opacity(0.92))
+                            .lineSpacing(6)
+                    }
+                }
+            }
+        }
+
         if !detail.tickers.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text("关联标的")
-                    .font(.caption.weight(.bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(IcePalette.inkSecondary)
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(detail.tickers, id: \.self) { sym in
                             Button {
                                 store.openStock(sym)
                             } label: {
                                 HStack(spacing: 6) {
-                                    StockLogoView(symbol: sym, size: 20)
+                                    StockLogoView(symbol: sym, size: 22)
                                     Text(sym)
-                                        .font(.caption.weight(.bold))
+                                        .font(.footnote.weight(.bold))
                                         .foregroundStyle(IcePalette.ink)
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .iceSubTile(cornerRadius: 10)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .iceSubTile(cornerRadius: 12)
                             }
-                            .buttonStyle(.plain)
+                            .iceCrystallinePress()
                         }
                     }
                 }
+                .scrollIndicators(.hidden)
             }
         }
 
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("合规口径与参考来源")
-                    .font(.caption.weight(.bold))
+                    .font(.footnote.weight(.bold))
                     .foregroundStyle(IcePalette.ink)
                 Spacer()
                 IcePillBadge("2× 高清长图", color: IcePalette.sky)
             }
 
             if !detail.sources.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     ForEach(detail.sources) { src in
                         if let raw = src.url, let u = URL(string: raw) {
                             Button {
                                 activeSafariURL = IdentifiableURL(u)
                             } label: {
-                                HStack(spacing: 4) {
+                                HStack(spacing: 5) {
                                     Image(systemName: "link")
-                                        .font(.caption2)
+                                        .font(.caption)
                                     Text(src.label)
-                                        .font(.caption.weight(.semibold))
+                                        .font(.footnote.weight(.semibold))
                                     Image(systemName: "arrow.up.right")
-                                        .font(.system(size: 9, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold))
                                 }
                                 .foregroundStyle(IcePalette.sky)
                             }
                             .buttonStyle(.plain)
                         } else {
                             Text("· \(src.label)")
-                                .font(.caption)
+                                .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                         }
                     }
@@ -278,79 +281,73 @@ struct DigestReaderView: View {
             }
 
             Text(detail.disclaimer)
-                .font(.caption2)
-                .foregroundStyle(IcePalette.inkSecondary)
+                .font(.caption)
+                .foregroundStyle(IcePalette.inkTertiary)
+                .lineSpacing(3)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceSubTile(cornerRadius: 14)
+        .iceSubTile(cornerRadius: 16)
     }
 
-    // MARK: - Bottom Action Island (Crisp Pure-White Ice Bar)
+    // MARK: - iOS 26 True Liquid Glass Floating Action Island
 
-    private func floatingActionIsland(_ detail: DigestDetailResponseDTO) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                savePoster(detail)
-            } label: {
-                HStack(spacing: 8) {
-                    if isExporting {
-                        ProgressView().tint(.white)
-                    } else {
-                        Image(systemName: "arrow.down.to.line")
+    private func floatingLiquidActionIsland(_ detail: DigestDetailResponseDTO) -> some View {
+        let isBookmarked = store.isBookmarked(detail.slug)
+        return GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    savePoster(detail)
+                } label: {
+                    HStack(spacing: 8) {
+                        if isExporting {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: "arrow.down.to.line")
+                                .font(.subheadline.weight(.bold))
+                        }
+                        Text(isExporting ? "渲染 2× 长图…" : "保存高清海报长图")
                             .font(.subheadline.weight(.bold))
                     }
-                    Text(isExporting ? "正在渲染高清长图…" : "保存高清海报长图")
-                        .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 46)
+                    .glassEffect(.regular.tint(IcePalette.sky).interactive(), in: .capsule)
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-                .background(
-                    LinearGradient(
-                        colors: [IcePalette.sky, IcePalette.aqua],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    in: Capsule(style: .continuous)
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(isExporting)
+                .buttonStyle(.plain)
+                .disabled(isExporting)
 
-            Button {
-                prepareShare(detail)
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(IcePalette.ink)
-                    .frame(width: 44, height: 44)
-                    .background(IcePalette.subSurface, in: Circle())
-                    .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("分享高清海报")
+                Button {
+                    prepareShare(detail)
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(IcePalette.ink)
+                        .frame(width: 46, height: 46)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .disabled(isExporting)
+                .accessibilityLabel("分享高清海报")
 
-            Button {
-                store.toggleBookmark(detail.slug)
-                showToast(store.isBookmarked(detail.slug) ? "已收藏到自选" : "已取消收藏")
-            } label: {
-                Image(systemName: store.isBookmarked(detail.slug) ? "bookmark.fill" : "bookmark")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(store.isBookmarked(detail.slug) ? IcePalette.sky : IcePalette.ink)
-                    .frame(width: 44, height: 44)
-                    .background(IcePalette.subSurface, in: Circle())
-                    .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 1))
+                Button {
+                    store.toggleBookmark(detail.slug)
+                    showToast(store.isBookmarked(detail.slug) ? "已收藏到自选" : "已取消收藏")
+                } label: {
+                    Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isBookmarked ? IcePalette.sky : IcePalette.ink)
+                        .symbolEffect(.bounce, value: isBookmarked)
+                        .frame(width: 46, height: 46)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: isBookmarked)
+                .accessibilityLabel("收藏文章")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("收藏文章")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.96))
-        .overlay(alignment: .top) {
-            Rectangle().fill(IcePalette.hairline).frame(height: 0.8)
-        }
     }
 
     private func captureCurrentPosterImage(for detail: DigestDetailResponseDTO) async -> UIImage? {
@@ -415,21 +412,21 @@ struct DigestReaderView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation {
+        withAnimation(IceSpring.crisp) {
             toastMessage = text
         }
         Task {
             try? await Task.sleep(nanoseconds: 2_600_000_000)
             await MainActor.run {
                 if toastMessage == text {
-                    withAnimation { toastMessage = nil }
+                    withAnimation(IceSpring.crisp) { toastMessage = nil }
                 }
             }
         }
     }
 }
 
-// MARK: - Full-Fidelity Native Poster WebView (隐藏网页工具栏，原汁原味渲染图库完整刊物)
+// MARK: - Full-Fidelity Native Poster WebView
 
 @MainActor
 final class DigestPosterWebController {
@@ -478,7 +475,6 @@ struct DigestPosterWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let userContent = WKUserContentController()
-        // 仅隐藏图库网页版悬浮工具条 #g-bar 并统一纯白底，手机自适应缩放完全复用图库内置 ResizeObserver 脚本
         let injectJS = """
         (function(){
           var st = document.createElement('style');

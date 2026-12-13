@@ -2,10 +2,7 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// 完整盘前 / 期权 / 研报日报原生阅读器：
-/// - 顶部原生切换 3 大日报频道 + 近 14 期历史日期下拉菜单
-/// - 内嵌 `/app/v1/reports/:kind/:date` 去壳合规原版 HTML（完整数据表、配图、板块纵览）
-/// - 底部浮岛支持一键导出 2× 高清长图到相册与系统分享
+/// 完整盘前 / 期权 / 研报日报原生阅读器（iOS 26 Liquid Glass 控制层）
 struct DailyReportReaderView: View {
     let initialRoute: DailyReportRoute
     @Bindable var store: AppStore
@@ -25,6 +22,10 @@ struct DailyReportReaderView: View {
         self.store = store
         self._selectedKind = State(initialValue: route.kind)
         self._selectedDate = State(initialValue: route.date)
+    }
+
+    private var kindOptions: [IceLiquidSegmentedBar<DailyReportKind>.Option] {
+        DailyReportKind.allCases.map { .init(id: $0, title: $0.shortTitle) }
     }
 
     private var currentChannel: DailyReportChannelDTO? {
@@ -50,14 +51,12 @@ struct DailyReportReaderView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // 频道分段栏 + 历史日期选择
+                // 顶部 Liquid Glass 频道切换 + 历史期次菜单
                 HStack(spacing: 10) {
-                    Picker("日报类型", selection: $selectedKind) {
-                        ForEach(DailyReportKind.allCases) { kind in
-                            Text(kind.shortTitle).tag(kind)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    IceLiquidSegmentedBar(
+                        selection: $selectedKind,
+                        options: kindOptions
+                    )
 
                     if !availableDates.isEmpty {
                         Menu {
@@ -76,24 +75,23 @@ struct DailyReportReaderView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Image(systemName: "calendar")
-                                    .font(.caption2.weight(.semibold))
+                                    .font(.caption.weight(.semibold))
                                 Text(effectiveDate.map { String($0.suffix(5)) } ?? "最新")
                                     .font(.caption.weight(.bold))
                                     .monospacedDigit()
                             }
                             .foregroundStyle(IcePalette.sky)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(IcePalette.glacier, in: Capsule(style: .continuous))
-                            .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.heroBorder, lineWidth: 0.8))
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 42)
+                            .glassEffect(.regular.interactive(), in: .capsule)
                         }
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color.white)
+                .padding(.vertical, 10)
+                .background(IcePalette.canvasWhite)
 
-                Divider().overlay(IcePalette.hairline)
+                IceHairline()
 
                 ZStack(alignment: .top) {
                     if let url = reportURL {
@@ -103,24 +101,23 @@ struct DailyReportReaderView: View {
                             onLoadingChange: { loading in webLoading = loading },
                             onExternalLink: { ext in activeSafariURL = IdentifiableURL(ext) }
                         )
-                        .background(IcePalette.frostBottom)
+                        .background(Color.white)
                     } else {
                         ContentUnavailableView("暂无该期日报", systemImage: "doc.text")
                     }
 
                     if webLoading {
-                        ProgressView("正在加载完整\(selectedKind.shortTitle)…")
-                            .font(.caption)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .background(Color.white.opacity(0.95), in: Capsule(style: .continuous))
-                            .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.9))
+                        ProgressView("加载完整\(selectedKind.shortTitle)…")
+                            .font(.caption.weight(.medium))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .glassEffect(.regular, in: .capsule)
                             .padding(.top, 18)
                     }
                 }
             }
             .navigationTitle(selectedKind.title)
-            .navigationBarTitleDisplayMode(.inline)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if let mood = currentChannel?.mood, !mood.isEmpty {
@@ -133,17 +130,17 @@ struct DailyReportReaderView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                bottomActionBar
+                bottomLiquidActionDock
             }
             .overlay(alignment: .top) {
                 if let toastMessage {
                     Text(toastMessage)
-                        .font(.caption.weight(.semibold))
+                        .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 9)
                         .background(IcePalette.ink.opacity(0.92), in: Capsule(style: .continuous))
-                        .padding(.top, 56)
+                        .padding(.top, 64)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
@@ -165,50 +162,48 @@ struct DailyReportReaderView: View {
         }
     }
 
-    private var bottomActionBar: some View {
-        HStack(spacing: 12) {
-            Button {
-                Task { await exportAndSavePoster() }
-            } label: {
-                HStack(spacing: 6) {
-                    if isExporting {
-                        ProgressView()
-                            .tint(.white)
-                            .scaleEffect(0.8)
-                    } else {
-                        Image(systemName: "arrow.down.to.line")
+    private var bottomLiquidActionDock: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                Button {
+                    Task { await exportAndSavePoster() }
+                } label: {
+                    HStack(spacing: 7) {
+                        if isExporting {
+                            ProgressView()
+                                .tint(.white)
+                                .scaleEffect(0.85)
+                        } else {
+                            Image(systemName: "arrow.down.to.line")
+                                .font(.subheadline.weight(.bold))
+                        }
+                        Text(isExporting ? "生成 2× 长图…" : "保存 2× 高清长图")
+                            .font(.subheadline.weight(.bold))
                     }
-                    Text(isExporting ? "生成 2× 长图…" : "保存 2× 高清长图")
-                        .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: 46)
+                    .glassEffect(.regular.tint(IcePalette.sky).interactive(), in: .capsule)
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
-                .background(IcePalette.sky, in: Capsule(style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(isExporting || webLoading)
+                .buttonStyle(.plain)
+                .disabled(isExporting || webLoading)
 
-            Button {
-                Task { await exportAndSharePoster() }
-            } label: {
-                Image(systemName: "square.and.arrow.up")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(IcePalette.ink)
-                    .frame(width: 42, height: 42)
-                    .background(Color.white, in: Circle())
-                    .overlay(Circle().strokeBorder(IcePalette.hairline, lineWidth: 1))
+                Button {
+                    Task { await exportAndSharePoster() }
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(IcePalette.ink)
+                        .frame(width: 46, height: 46)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .disabled(isExporting || webLoading)
+                .accessibilityLabel("分享日报长图")
             }
-            .buttonStyle(.plain)
-            .disabled(isExporting || webLoading)
-            .accessibilityLabel("分享日报长图")
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .padding(.vertical, 10)
-        .background(Color.white.opacity(0.96))
-        .overlay(alignment: .top) {
-            Divider().overlay(IcePalette.hairline)
-        }
     }
 
     private func exportAndSavePoster() async {
@@ -249,14 +244,14 @@ struct DailyReportReaderView: View {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(IceSpring.crisp) {
             toastMessage = text
         }
         Task {
             try? await Task.sleep(nanoseconds: 2_600_000_000)
             await MainActor.run {
                 if toastMessage == text {
-                    withAnimation { toastMessage = nil }
+                    withAnimation(IceSpring.crisp) { toastMessage = nil }
                 }
             }
         }

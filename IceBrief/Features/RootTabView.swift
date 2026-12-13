@@ -13,18 +13,19 @@ struct RootTabView: View {
     var appDelegate: IceBriefAppDelegate?
     @Environment(\.modelContext) private var modelContext
     @State private var store = AppStore()
+    @Namespace private var iceZoomNamespace
 
     var body: some View {
         TabView(selection: $store.selectedTab) {
-            Tab("今日", systemImage: "cube", value: AppTab.today) {
-                TodayRadarView(store: store)
+            Tab("今日", systemImage: "cube.transparent", value: AppTab.today) {
+                TodayRadarView(store: store, zoomNamespace: iceZoomNamespace)
             }
 
             Tab("探索", systemImage: "safari", value: AppTab.explore) {
                 ExploreView(store: store)
             }
 
-            Tab("冰析", systemImage: "square.stack.3d.up", value: AppTab.digest) {
+            Tab("冰析", systemImage: "text.book.closed", value: AppTab.digest) {
                 DigestListView(store: store)
             }
 
@@ -36,6 +37,7 @@ struct RootTabView: View {
                 GlobalSearchView(store: store)
             }
         }
+        .tabBarMinimizeBehavior(.onScrollDown)
         .tint(IcePalette.sky)
         .task {
             store.attachPersistence(modelContext)
@@ -54,9 +56,11 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $store.showIceLab) {
             IceLabView(store: store)
+                .navigationTransition(.zoom(sourceID: "living_ice_core", in: iceZoomNamespace))
         }
         .sheet(item: $store.activeDailyReport) { route in
             DailyReportReaderView(route: route, store: store)
+                .presentationCornerRadius(28)
         }
         .sheet(
             isPresented: Binding(
@@ -70,6 +74,7 @@ struct RootTabView: View {
                     store.activeDigestSlug = slug
                     store.selectedTab = .digest
                 }
+                .presentationCornerRadius(28)
             }
         }
     }

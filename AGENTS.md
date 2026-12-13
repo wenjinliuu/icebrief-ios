@@ -1,9 +1,10 @@
 # AI 协作规则 — IceBrief（冰块简报）
 
 ## 动手前必读
-1. [docs/DESIGN.md](./docs/DESIGN.md)：完整产品定位、6 维冰度算法、界面交互、账号/订阅架构、合规红线与 `/app/v1/*` 接口契约（含 `docs/mockups/` 视觉参考图）。
-2. [docs/ROADMAP.md](./docs/ROADMAP.md)：`M0 → M3` 阶梯开发进度表与各阶段验收标准；每完成一个子阶段及时勾选更新。
-3. 后端分工：本仓为纯 iOS 26 SwiftUI 客户端（公开仓）；Cloudflare Workers 聚合接口 `/app/v1/*`、D1 用户表与图库白名单维护在配套后端仓库 `ima-research-options`。
+1. [docs/DESIGN.md](./docs/DESIGN.md)：完整产品定位、6 维冰度算法、账号/订阅架构、合规红线与 `/app/v1/*` 接口契约。
+2. [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md)：V4 光学冰晶 × 瑞士极简浅色刊物视觉规范、iOS 26 Liquid Glass 双层铁律、「活体冰核」与 Cryo Motion 动效体系（以本规范为准，不再受早期草图约束）。
+3. [docs/ROADMAP.md](./docs/ROADMAP.md)：`M0 → M3` 阶梯开发进度表与各阶段验收标准；每完成一个子阶段及时勾选更新。
+4. 后端分工：本仓为纯 iOS 26 SwiftUI 客户端（公开仓）；Cloudflare Workers 聚合接口 `/app/v1/*`、D1 用户表与图库白名单维护在配套后端仓库 `ima-research-options`。
 
 ## 工程与 CI 规范
 - 本项目使用 [ios-ci-workflows](https://github.com/wenjinliuu/ios-ci-workflows) 在云端 macOS（Xcode 27.2）编译、校验 `.icon`、跑测试与发 TestFlight；本地 VPS 不跑 Xcode，改完代码 `git push` 后读 CI 报告再修。
