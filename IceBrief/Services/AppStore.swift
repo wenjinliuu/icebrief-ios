@@ -55,6 +55,9 @@ public final class AppStore {
 
     public var dailyReports: [DailyReportChannelDTO] = []
 
+    public var flashes: [FlashItemDTO] = []
+    public var flashesState: LoadState = .idle
+
     // 新闻语言显示偏好（默认双语：中文译文 + 英文原文）
     public var newsLanguageMode: NewsLanguageMode {
         didSet {
@@ -250,6 +253,29 @@ public final class AppStore {
         }
     }
 
+    public func loadFlashes(forceRefresh: Bool = false) async {
+        if flashes.isEmpty {
+            if let cached = await api.cachedFlashes(watch: watchlist) {
+                flashes = cached.items
+                flashesState = .loaded(isStale: false)
+            } else if let fromToday = today?.flashes, !fromToday.isEmpty {
+                flashes = fromToday
+                flashesState = .loaded(isStale: false)
+            } else {
+                flashesState = .loading
+            }
+        }
+        do {
+            let res = try await api.fetchFlashes(watch: watchlist, forceRefresh: forceRefresh)
+            flashes = res.value.items
+            flashesState = .loaded(isStale: res.isStale)
+        } catch {
+            if flashes.isEmpty {
+                flashesState = .failed(error.localizedDescription)
+            }
+        }
+    }
+
     public func handleMatrixDrill(tile: IceMatrixTileDTO) {
         showIceLab = false
         switch tile.drillType {
@@ -287,6 +313,10 @@ public final class AppStore {
             today = res.value
             if let reports = res.value.dailyReports, !reports.isEmpty, dailyReports.isEmpty {
                 dailyReports = reports
+            }
+            if let serverFlashes = res.value.flashes, !serverFlashes.isEmpty, flashes.isEmpty {
+                flashes = serverFlashes
+                flashesState = .loaded(isStale: res.isStale)
             }
             todayState = .loaded(isStale: res.isStale)
         } catch {

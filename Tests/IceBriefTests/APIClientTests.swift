@@ -287,4 +287,58 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(item.summaryZh, "云服务商锁定多年产能。")
         XCTAssertTrue(item.isEnglishSource)
     }
+
+    func testFlashesEndpointDecodingAndDiskCache() async throws {
+        let payload = """
+        {
+          "as_of": "2026-12-13T12:00:00Z",
+          "total": 1,
+          "items": [
+            {
+              "id": "fl_sec_nvda_1",
+              "published_at": "2026-12-13T11:55:00Z",
+              "time_label": "5分钟前",
+              "source": "SEC EDGAR",
+              "source_kind": "sec",
+              "tier": "P0",
+              "lang": "en",
+              "headline": "NVIDIA Corp (NVDA) files Form 8-K: 财报业绩",
+              "headline_zh": "英伟达提交 8-K 财报业绩披露",
+              "summary": "Item 2.02 Results of Operations",
+              "summary_zh": "Item 2.02 季度经营业绩披露",
+              "tickers": ["NVDA"],
+              "tags": ["SEC 8-K", "财报业绩"],
+              "url": "https://www.sec.gov/Archives/edgar/data/1045810/nvda-8k.htm",
+              "in_watchlist": true
+            }
+          ],
+          "disclaimer": "仅提供公开市场统计、产业链结构与公开摘要，不构成任何个性化投资建议。"
+        }
+        """.data(using: .utf8)!
+
+        StubURLProtocol.handler = { req in
+            XCTAssertEqual(req.url?.path, "/app/v1/flashes")
+            XCTAssertEqual(req.url?.query, "watch=NVDA,TSM")
+            let resp = HTTPURLResponse(
+                url: req.url!,
+                statusCode: 200,
+                httpVersion: nil,
+                headerFields: ["ETag": "W/\"fl-1\""]
+            )!
+            return (resp, payload)
+        }
+
+        let miss = await client.cachedFlashes(watch: ["NVDA", "TSM"])
+        XCTAssertNil(miss)
+
+        let res = try await client.fetchFlashes(watch: ["NVDA", "TSM"])
+        XCTAssertEqual(res.value.total, 1)
+        XCTAssertEqual(res.value.items[0].sourceKindLabel, "SEC 公告")
+        XCTAssertEqual(res.value.items[0].headlineZh, "英伟达提交 8-K 财报业绩披露")
+        XCTAssertTrue(res.value.items[0].inWatchlist)
+        XCTAssertEqual(res.value.items[0].tickers, ["NVDA"])
+
+        let hit = await client.cachedFlashes(watch: ["NVDA", "TSM"])
+        XCTAssertEqual(hit?.items.first?.id, "fl_sec_nvda_1")
+    }
 }

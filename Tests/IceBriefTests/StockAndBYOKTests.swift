@@ -91,4 +91,86 @@ final class StockAndBYOKTests: XCTestCase {
         let cleared = await client.currentConfig()
         XCTAssertNil(cleared)
     }
+
+    func testBYOKCompanyNewsParsersAndSecurity() throws {
+        // Finnhub company-news（主流权威媒体应排在前面，非 HTTPS 链接置空）
+        let fhData = """
+        [
+          {"id":1,"headline":"Small blog talks about NVDA rumors","summary":"Blog post","source":"RandomBlog","datetime":1797163200,"url":"http://insecure.example/blog"},
+          {"id":2,"headline":"NVIDIA secures next-gen datacenter supply","summary":"Multi-year capacity deal.","source":"Reuters","datetime":1797160000,"url":"https://www.reuters.com/tech/nvda"}
+        ]
+        """.data(using: .utf8)!
+        let fhNews = try BYOKMarketClient.parseNews(provider: .finnhub, data: fhData)
+        XCTAssertEqual(fhNews.count, 2)
+        XCTAssertEqual(fhNews[0].source, "Reuters")
+        XCTAssertEqual(fhNews[0].url, "https://www.reuters.com/tech/nvda")
+        XCTAssertTrue(fhNews[0].isBYOK)
+        XCTAssertTrue(fhNews[0].isEnglishSource)
+        XCTAssertNil(fhNews[1].url, "非 HTTPS 外链应被过滤")
+
+        // Massive /v2/reference/news
+        let msData = """
+        {
+          "results": [
+            {
+              "id": "ms-1",
+              "title": "TSMC ramps 2nm wafer output ahead of schedule",
+              "description": "Leading-edge demand remains strong.",
+              "publisher": {"name": "CNBC"},
+              "published_utc": "2026-12-13T10:30:00Z",
+              "article_url": "https://www.cnbc.com/tsmc-2nm"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let msNews = try BYOKMarketClient.parseNews(provider: .massive, data: msData)
+        XCTAssertEqual(msNews.count, 1)
+        XCTAssertEqual(msNews[0].source, "CNBC")
+        XCTAssertEqual(msNews[0].timeLabel, "12-13")
+        XCTAssertTrue(msNews[0].isBYOK)
+
+        // Twelve Data 无新闻端点，温和返回空数组
+        let tdNews = try BYOKMarketClient.parseNews(provider: .twelveData, data: Data("{}".utf8))
+        XCTAssertTrue(tdNews.isEmpty)
+    }
+
+    func testBYOKStockNewsMergerDeduplicatesByHeadlineAndURL() {
+        let official = [
+            StockNewsItemDTO(
+                id: "sec-1",
+                headline: "NVIDIA files Form 8-K announcing datacenter expansion",
+                source: "SEC EDGAR",
+                tag: "SEC 公告",
+                url: "https://www.sec.gov/nvda-8k"
+            ),
+        ]
+        let byok = [
+            StockNewsItemDTO(
+                id: "byok-dup-url",
+                headline: "Duplicate URL story should drop",
+                source: "Reuters",
+                tag: "BYOK 媒体",
+                url: "https://www.sec.gov/nvda-8k"
+            ),
+            StockNewsItemDTO(
+                id: "byok-dup-head",
+                headline: "NVIDIA files Form 8-K announcing datacenter expansion!",
+                source: "CNBC",
+                tag: "BYOK 媒体",
+                url: "https://www.cnbc.com/dup"
+            ),
+            StockNewsItemDTO(
+                id: "byok-unique",
+                headline: "Hyperscalers raise 2027 AI capex outlook",
+                source: "Bloomberg",
+                tag: "BYOK 媒体",
+                url: "https://www.bloomberg.com/ai-capex"
+            ),
+        ]
+
+        let merged = BYOKStockNewsMerger.merge(official: official, byok: byok, limit: 8)
+        XCTAssertEqual(merged.count, 2)
+        XCTAssertEqual(merged[0].id, "sec-1")
+        XCTAssertEqual(merged[1].id, "byok-unique")
+    }
 }

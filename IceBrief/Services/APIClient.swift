@@ -156,6 +156,28 @@ public actor APIClient {
         cachedValue(for: "reports")
     }
 
+    public func cachedFlashes(watch: [String] = [], tier: String = "all", onlyWatch: Bool = false, limit: Int = 30) -> FlashesResponseDTO? {
+        cachedValue(for: "flashes", queryItems: flashQueryItems(watch: watch, tier: tier, onlyWatch: onlyWatch, limit: limit))
+    }
+
+    private func flashQueryItems(watch: [String], tier: String, onlyWatch: Bool, limit: Int) -> [URLQueryItem] {
+        var items: [URLQueryItem] = []
+        let cleaned = watch.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }
+        if !cleaned.isEmpty {
+            items.append(URLQueryItem(name: "watch", value: cleaned.joined(separator: ",")))
+        }
+        if tier != "all" && !tier.isEmpty {
+            items.append(URLQueryItem(name: "tier", value: tier))
+        }
+        if onlyWatch {
+            items.append(URLQueryItem(name: "only_watch", value: "1"))
+        }
+        if limit != 30 {
+            items.append(URLQueryItem(name: "limit", value: "\(limit)"))
+        }
+        return items
+    }
+
     private func cachedValue<T: Decodable>(for path: String, queryItems: [URLQueryItem] = []) -> T? {
         guard let url = try? buildURL(path: path, queryItems: queryItems),
               let record = readDiskCache(forKey: url.absoluteString) else {
@@ -210,6 +232,17 @@ public actor APIClient {
 
     public func fetchReports(forceRefresh: Bool = false) async throws -> CachedResponse<DailyReportsResponseDTO> {
         try await get("reports", forceRefresh: forceRefresh)
+    }
+
+    public func fetchFlashes(
+        watch: [String] = [],
+        tier: String = "all",
+        onlyWatch: Bool = false,
+        limit: Int = 30,
+        forceRefresh: Bool = false
+    ) async throws -> CachedResponse<FlashesResponseDTO> {
+        let items = flashQueryItems(watch: watch, tier: tier, onlyWatch: onlyWatch, limit: limit)
+        return try await get("flashes", queryItems: items, forceRefresh: forceRefresh)
     }
 
     public func translateTexts(_ texts: [String]) async throws -> [String: String] {

@@ -22,6 +22,21 @@ public enum BYOKProvider: String, CaseIterable, Identifiable, Codable, Sendable 
         case .twelveData: return "填入个人 Twelve Data API Key"
         }
     }
+
+    public var supportsCompanyNews: Bool {
+        switch self {
+        case .massive, .finnhub: return true
+        case .twelveData: return false
+        }
+    }
+
+    public var capabilityHint: String {
+        switch self {
+        case .massive: return "免费档支持日 K 线 + 端侧公司新闻（推荐）"
+        case .finnhub: return "免费档支持端侧公司媒体新闻（历史 K 线需付费档）"
+        case .twelveData: return "免费档支持日 K 线（不含新闻接口）"
+        }
+    }
 }
 
 public enum ChartTimeRange: String, CaseIterable, Identifiable, Sendable {
@@ -135,6 +150,50 @@ public enum BYOKChartOverlay {
     }
 }
 
+public enum BYOKStockNewsMerger {
+    /// 合并服务端默认公开催化/官方一手源与端侧 BYOK 公司媒体新闻，按规范化标题与链接去重
+    public static func merge(
+        official: [StockNewsItemDTO],
+        byok: [StockNewsItemDTO],
+        limit: Int = 10
+    ) -> [StockNewsItemDTO] {
+        var result: [StockNewsItemDTO] = []
+        var seenHeadlines: Set<String> = []
+        var seenURLs: Set<String> = []
+
+        func appendIfUnique(_ item: StockNewsItemDTO) {
+            let trimmed = item.headline.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 4 else { return }
+            let key = normalizeKey(trimmed)
+            guard !key.isEmpty, !seenHeadlines.contains(key) else { return }
+            if let url = item.url?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty {
+                let normURL = url.lowercased()
+                if seenURLs.contains(normURL) { return }
+                seenURLs.insert(normURL)
+            }
+            seenHeadlines.insert(key)
+            result.append(item)
+        }
+
+        for item in official {
+            if result.count >= limit { break }
+            appendIfUnique(item)
+        }
+        for item in byok {
+            if result.count >= limit { break }
+            appendIfUnique(item)
+        }
+        return result
+    }
+
+    private static func normalizeKey(_ text: String) -> String {
+        let scalars = text.lowercased().unicodeScalars.filter {
+            CharacterSet.alphanumerics.contains($0) || (0x4E00...0x9FFF).contains($0.value)
+        }
+        return String(String.UnicodeScalarView(scalars.prefix(36)))
+    }
+}
+
 public enum BYOKError: Error, LocalizedError, Equatable {
     case missingAPIKey
     case invalidResponse
@@ -162,6 +221,7 @@ public actor BYOKMarketClient {
     private let session: URLSession
     private let secrets: SecretStoring
     private var memoryCache: [String: (fetchedAt: Date, bars: [OHLCBar])] = [:]
+    private var newsCache: [String: (fetchedAt: Date, items: [StockNewsItemDTO])] = [:]
 
     public init(session: URLSession = .shared, secrets: SecretStoring = KeychainStore.shared) {
         self.session = session
@@ -187,12 +247,14 @@ public actor BYOKMarketClient {
             secrets.set(trimmed, for: KeychainKeys.byokAPIKey)
         }
         memoryCache.removeAll()
+        newsCache.removeAll()
     }
 
     public func clearConfig() {
         secrets.remove(KeychainKeys.byokAPIKey)
         secrets.remove(KeychainKeys.byokProvider)
         memoryCache.removeAll()
+        newsCache.removeAll()
     }
 
     public func fetchBars(symbol: String, range: ChartTimeRange, now: Date = Date()) async throws -> [OHLCBar] {
@@ -222,6 +284,60 @@ public actor BYOKMarketClient {
         guard !bars.isEmpty else { throw BYOKError.emptySeries }
         memoryCache[cacheKey] = (now, bars)
         return bars
+    }
+
+    /// 端侧直连拉取个股媒体新闻（Finnhub / Massive 免费档均可用；Twelve Data 温和返回空数组）
+    public func fetchCompanyNews(symbol: String, days: Int = 7, now: Date = Date()) async throws -> [StockNewsItemDTO] {
+        guard let cfg = currentConfig() else {
+            throw BYOKError.missingAPIKey
+        }
+        guard cfg.provider.supportsCompanyNews else {
+            return []
+        }
+        let cleanSym = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let cacheKey = "\(cfg.provider.rawValue):news:\(cleanSym)"
+        if let hit = newsCache[cacheKey], now.timeIntervalSince(hit.fetchedAt) < 300 {
+            return hit.items
+        }
+
+        guard let url = buildNewsURL(provider: cfg.provider, apiKey: cfg.apiKey, symbol: cleanSym, days: days, now: now) else {
+            return []
+        }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 12
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await session.data(for: req)
+        guard let http = response as? HTTPURLResponse else {
+            throw BYOKError.invalidResponse
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw BYOKError.providerRejected(http.statusCode)
+        }
+
+        let items = try Self.parseNews(provider: cfg.provider, data: data)
+        newsCache[cacheKey] = (now, items)
+        return items
+    }
+
+    private func buildNewsURL(provider: BYOKProvider, apiKey: String, symbol: String, days: Int, now: Date) -> URL? {
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let encodedSym = symbol.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? symbol
+        switch provider {
+        case .finnhub:
+            let fromDate = Calendar(identifier: .gregorian).date(byAdding: .day, value: -max(1, min(days, 14)), to: now) ?? now
+            let fmt = DateFormatter()
+            fmt.calendar = Calendar(identifier: .gregorian)
+            fmt.timeZone = TimeZone(secondsFromGMT: 0)
+            fmt.dateFormat = "yyyy-MM-dd"
+            let fromStr = fmt.string(from: fromDate)
+            let toStr = fmt.string(from: now)
+            return URL(string: "https://finnhub.io/api/v1/company-news?symbol=\(encodedSym)&from=\(fromStr)&to=\(toStr)&token=\(encodedKey)")
+        case .massive:
+            return URL(string: "https://api.massive.com/v2/reference/news?ticker=\(encodedSym)&limit=10&sort=published_utc&order=desc&apiKey=\(encodedKey)")
+        case .twelveData:
+            return nil
+        }
     }
 
     private func buildURL(provider: BYOKProvider, apiKey: String, symbol: String, range: ChartTimeRange, now: Date) throws -> URL {
@@ -331,5 +447,146 @@ public actor BYOKMarketClient {
             return OHLCBar(date: day, open: o, high: h, low: l, close: c, volume: Double(row.volume ?? "") ?? 0)
         }
         .sorted { $0.date < $1.date }
+    }
+
+    // MARK: - BYOK Company News Parsers (Finnhub / Massive)
+
+    private static let trustedNewsPublishers: Set<String> = [
+        "reuters", "bloomberg", "cnbc", "wsj", "wall street journal", "barron's", "barrons",
+        "financial times", "ft", "marketwatch", "yahoo", "seekingalpha", "seeking alpha",
+        "techcrunch", "the information", "associated press", "ap", "dow jones", "benzinga",
+        "globe newswire", "globenewswire", "business wire", "pr newswire",
+    ]
+
+    public static func parseNews(provider: BYOKProvider, data: Data) throws -> [StockNewsItemDTO] {
+        switch provider {
+        case .finnhub:
+            return try parseFinnhubNews(data)
+        case .massive:
+            return try parseMassiveNews(data)
+        case .twelveData:
+            return []
+        }
+    }
+
+    private static func safeHTTPSURL(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), url.scheme?.lowercased() == "https" else { return nil }
+        return trimmed
+    }
+
+    private static func shortMonthDay(from date: Date) -> String {
+        let fmt = DateFormatter()
+        fmt.calendar = Calendar(identifier: .gregorian)
+        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        fmt.dateFormat = "MM-dd"
+        return fmt.string(from: date)
+    }
+
+    private static func isoTimestamp(from date: Date) -> String {
+        let fmt = ISO8601DateFormatter()
+        fmt.formatOptions = [.withInternetDateTime]
+        return fmt.string(from: date)
+    }
+
+    private static func parseFinnhubNews(_ data: Data) throws -> [StockNewsItemDTO] {
+        struct Row: Decodable {
+            let id: Int?
+            let headline: String?
+            let summary: String?
+            let source: String?
+            let datetime: Double?
+            let url: String?
+        }
+        let rows = try JSONDecoder().decode([Row].self, from: data)
+        let sorted = rows
+            .filter { ($0.headline ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count >= 6 }
+            .sorted { a, b in
+                let aTrust = trustedNewsPublishers.contains((a.source ?? "").lowercased()) ? 1 : 0
+                let bTrust = trustedNewsPublishers.contains((b.source ?? "").lowercased()) ? 1 : 0
+                if aTrust != bTrust { return aTrust > bTrust }
+                return (a.datetime ?? 0) > (b.datetime ?? 0)
+            }
+
+        var out: [StockNewsItemDTO] = []
+        var seen: Set<String> = []
+        for (idx, r) in sorted.enumerated() {
+            if out.count >= 8 { break }
+            let head = (r.headline ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let dedupe = head.lowercased()
+            if seen.contains(dedupe) { continue }
+            seen.insert(dedupe)
+            let tsDate = (r.datetime ?? 0) > 0 ? Date(timeIntervalSince1970: r.datetime ?? 0) : nil
+            out.append(
+                StockNewsItemDTO(
+                    id: "byok-fh-\(r.id.map(String.init) ?? "\(idx)")",
+                    headline: String(head.prefix(180)),
+                    headlineZh: nil,
+                    summary: String((r.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(220)),
+                    summaryZh: nil,
+                    lang: "en",
+                    source: String((r.source ?? "Finnhub").prefix(32)),
+                    publishedAt: tsDate.map(isoTimestamp(from:)) ?? "",
+                    timeLabel: tsDate.map(shortMonthDay(from:)) ?? "",
+                    tag: "BYOK 媒体",
+                    url: safeHTTPSURL(r.url)
+                )
+            )
+        }
+        return out
+    }
+
+    private static func parseMassiveNews(_ data: Data) throws -> [StockNewsItemDTO] {
+        struct Publisher: Decodable { let name: String? }
+        struct Row: Decodable {
+            let id: String?
+            let title: String?
+            let description: String?
+            let publisher: Publisher?
+            let publishedUtc: String?
+            let articleUrl: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id, title, description, publisher
+                case publishedUtc = "published_utc"
+                case articleUrl = "article_url"
+            }
+        }
+        struct Resp: Decodable { let results: [Row]? }
+        let decoded = try JSONDecoder().decode(Resp.self, from: data)
+        var out: [StockNewsItemDTO] = []
+        var seen: Set<String> = []
+        let isoParser = ISO8601DateFormatter()
+
+        for (idx, r) in (decoded.results ?? []).enumerated() {
+            if out.count >= 8 { break }
+            let head = (r.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard head.count >= 6 else { continue }
+            let dedupe = head.lowercased()
+            if seen.contains(dedupe) { continue }
+            seen.insert(dedupe)
+            let pub = r.publishedUtc ?? ""
+            let timeLabel: String = {
+                if let dt = isoParser.date(from: pub) { return shortMonthDay(from: dt) }
+                return pub.count >= 10 ? String(pub.dropFirst(5).prefix(5)) : ""
+            }()
+            out.append(
+                StockNewsItemDTO(
+                    id: "byok-ms-\(r.id ?? "\(idx)")",
+                    headline: String(head.prefix(180)),
+                    headlineZh: nil,
+                    summary: String((r.description ?? "").trimmingCharacters(in: .whitespacesAndNewlines).prefix(220)),
+                    summaryZh: nil,
+                    lang: "en",
+                    source: String((r.publisher?.name ?? "Massive").prefix(32)),
+                    publishedAt: pub,
+                    timeLabel: timeLabel,
+                    tag: "BYOK 媒体",
+                    url: safeHTTPSURL(r.articleUrl)
+                )
+            )
+        }
+        return out
     }
 }

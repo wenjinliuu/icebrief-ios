@@ -379,6 +379,78 @@ public enum NewsLanguageMode: String, CaseIterable, Identifiable, Codable, Senda
     }
 }
 
+public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let publishedAt: String
+    public let timeLabel: String
+    public let source: String
+    public let sourceKind: String
+    public let tier: String
+    public let lang: String?
+    public let headline: String
+    public let headlineZh: String?
+    public let summary: String
+    public let summaryZh: String?
+    public let tickers: [String]
+    public let tags: [String]
+    public let url: String?
+    public let inWatchlist: Bool
+
+    public init(
+        id: String,
+        publishedAt: String,
+        timeLabel: String,
+        source: String,
+        sourceKind: String,
+        tier: String,
+        lang: String? = nil,
+        headline: String,
+        headlineZh: String? = nil,
+        summary: String = "",
+        summaryZh: String? = nil,
+        tickers: [String] = [],
+        tags: [String] = [],
+        url: String? = nil,
+        inWatchlist: Bool = false
+    ) {
+        self.id = id
+        self.publishedAt = publishedAt
+        self.timeLabel = timeLabel
+        self.source = source
+        self.sourceKind = sourceKind
+        self.tier = tier
+        self.lang = lang
+        self.headline = headline
+        self.headlineZh = headlineZh
+        self.summary = summary
+        self.summaryZh = summaryZh
+        self.tickers = tickers
+        self.tags = tags
+        self.url = url
+        self.inWatchlist = inWatchlist
+    }
+
+    public var isEnglishSource: Bool {
+        if let lang { return lang.lowercased() == "en" }
+        return !headline.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) })
+    }
+
+    public var sourceKindLabel: String {
+        switch sourceKind {
+        case "sec": return "SEC 公告"
+        case "macro": return "宏观官方"
+        default: return "官方通讯社"
+        }
+    }
+}
+
+public struct FlashesResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let total: Int
+    public let items: [FlashItemDTO]
+    public let disclaimer: String
+}
+
 public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let asOf: String
     public let date: String
@@ -388,6 +460,7 @@ public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let iceIndex: IceIndexDTO
     public let watchlistCount: Int
     public let watchlistRadar: [WatchlistRadarItemDTO]
+    public let flashes: [FlashItemDTO]?
     public let premarketFocus: PremarketFocusDTO
     public let optionRadar: OptionRadarDTO
     public let ratingsBrief: RatingsBriefDTO
@@ -644,9 +717,39 @@ public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let tag: String
     public let url: String?
 
+    public init(
+        id: String,
+        headline: String,
+        headlineZh: String? = nil,
+        summary: String = "",
+        summaryZh: String? = nil,
+        lang: String? = nil,
+        source: String,
+        publishedAt: String = "",
+        timeLabel: String = "",
+        tag: String = "官方公告",
+        url: String? = nil
+    ) {
+        self.id = id
+        self.headline = headline
+        self.headlineZh = headlineZh
+        self.summary = summary
+        self.summaryZh = summaryZh
+        self.lang = lang
+        self.source = source
+        self.publishedAt = publishedAt
+        self.timeLabel = timeLabel
+        self.tag = tag
+        self.url = url
+    }
+
     public var isEnglishSource: Bool {
         if let lang { return lang.lowercased() == "en" }
         return !headline.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) })
+    }
+
+    public var isBYOK: Bool {
+        tag.hasPrefix("BYOK")
     }
 }
 

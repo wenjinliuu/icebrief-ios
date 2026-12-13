@@ -15,12 +15,15 @@ struct StockHubView: View {
     @State private var loadState: LoadState = .idle
     @State private var optionWindowDays: Int = 14
 
-    // BYOK 状态
+    // BYOK 状态（K 线与端侧公司媒体新闻各自独立降级）
     @State private var selectedRange: ChartTimeRange = .threeMonths
     @State private var byokProvider: BYOKProvider?
     @State private var byokBars: [OHLCBar] = []
     @State private var byokError: String?
     @State private var byokLoading = false
+    @State private var byokNews: [StockNewsItemDTO] = []
+    @State private var byokNewsLoading = false
+    @State private var byokNewsError: String?
     @State private var showBYOKSheet = false
     @State private var activeNewsURL: IdentifiableURL?
     @State private var onDemandTranslations: [String: String] = [:]
@@ -48,9 +51,7 @@ struct StockHubView: View {
                         } else if let hub {
                             stockHeaderCard(hub)
                             chartOrSnapshotCard(hub)
-                            if let news = hub.news, !news.isEmpty {
-                                stockNewsCard(news)
-                            }
+                            stockNewsCard(mergedNews(for: hub))
                             targetPriceCard(hub.ratings, currentPrice: hub.quoteSnapshot?.price)
                             optionSeriesCard(hub.options)
                             if !hub.relatedDigests.isEmpty {
@@ -141,23 +142,71 @@ struct StockHubView: View {
         await refreshBYOKIfConfigured()
     }
 
+    private func mergedNews(for hub: StockHubResponseDTO) -> [StockNewsItemDTO] {
+        BYOKStockNewsMerger.merge(official: hub.news ?? [], byok: byokNews, limit: 10)
+    }
+
     private func refreshBYOKIfConfigured() async {
         let cfg = await BYOKMarketClient.shared.currentConfig()
         byokProvider = cfg?.provider
-        guard cfg != nil else {
+        guard let cfg else {
             byokBars = []
             byokError = nil
+            byokNews = []
+            byokNewsError = nil
             return
         }
+
+        // K 线与端侧媒体新闻并行拉取、各自独立降级（例如 Finnhub 免费档 K 线 403 不影响媒体新闻正常展示）
         byokLoading = true
         byokError = nil
-        do {
-            byokBars = try await BYOKMarketClient.shared.fetchBars(symbol: canonicalSymbol, range: selectedRange)
-        } catch {
+        byokNewsLoading = cfg.provider.supportsCompanyNews
+        byokNewsError = nil
+
+        let sym = canonicalSymbol
+        let range = selectedRange
+
+        async let barsResult = loadBYOKBarsResult(symbol: sym, range: range)
+        async let newsResult = loadBYOKNewsResult(symbol: sym, provider: cfg.provider)
+
+        switch await barsResult {
+        case .success(let bars):
+            byokBars = bars
+        case .failure(let error):
             byokBars = []
-            byokError = error.localizedDescription
+            if cfg.provider == .finnhub, case BYOKError.providerRejected(403) = error {
+                byokError = "Finnhub 免费档暂不支持历史 K 线，端侧公司媒体新闻已自动启用；如需免费 K 线可切换 Massive。"
+            } else {
+                byokError = error.localizedDescription
+            }
         }
         byokLoading = false
+
+        switch await newsResult {
+        case .success(let news):
+            byokNews = news
+        case .failure(let error):
+            byokNews = []
+            byokNewsError = error.localizedDescription
+        }
+        byokNewsLoading = false
+    }
+
+    private func loadBYOKBarsResult(symbol: String, range: ChartTimeRange) async -> Result<[OHLCBar], Error> {
+        do {
+            return .success(try await BYOKMarketClient.shared.fetchBars(symbol: symbol, range: range))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func loadBYOKNewsResult(symbol: String, provider: BYOKProvider) async -> Result<[StockNewsItemDTO], Error> {
+        guard provider.supportsCompanyNews else { return .success([]) }
+        do {
+            return .success(try await BYOKMarketClient.shared.fetchCompanyNews(symbol: symbol))
+        } catch {
+            return .failure(error)
+        }
     }
 
     private func errorCard(_ message: String) -> some View {
@@ -343,10 +392,10 @@ struct StockHubView: View {
                         .font(.title3)
                         .foregroundStyle(IcePalette.sky)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("可选开启 BYOK 原生 K 线与事件打点")
+                        Text("可选开启 BYOK 原生 K 线与媒体新闻")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(IcePalette.ink)
-                        Text("填入个人免费 Massive / Finnhub / Twelve Data Key（仅存本机 Keychain），自动叠加期权异动与目标价调整标记。")
+                        Text("填入个人免费 Massive / Finnhub / Twelve Data Key（仅存本机 Keychain），手机端直连拉取 K 线与扩展媒体要闻。")
                             .font(.caption2)
                             .foregroundStyle(IcePalette.inkSecondary)
                     }
@@ -647,10 +696,44 @@ struct StockHubView: View {
                     .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.75))
                     .accessibilityIdentifier("news_language_switcher")
                 } else {
-                    Text("公开财经源 · \(news.count) 条")
+                    Text(news.isEmpty ? "官方一手源监听中" : "官方公开源 · \(news.count) 条")
                         .font(.caption2)
                         .foregroundStyle(IcePalette.inkSecondary)
                 }
+            }
+
+            HStack(spacing: 6) {
+                if let provider = byokProvider, provider.supportsCompanyNews {
+                    IcePillBadge("已接 BYOK · \(provider.rawValue.uppercased())", color: IcePalette.aqua)
+                } else {
+                    Text("默认展示官方一手公告（SEC / 通讯社）与盘前期权催化")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    showBYOKSheet = true
+                } label: {
+                    Text(byokProvider?.supportsCompanyNews == true ? "切换 Key" : "+ 个人媒体源")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(IcePalette.sky)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if byokNewsLoading {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .scaleEffect(0.75)
+                    Text("端侧直连拉取 BYOK 媒体要闻…")
+                        .font(.caption2)
+                        .foregroundStyle(IcePalette.aqua)
+                }
+            } else if let byokNewsError {
+                Text("端侧媒体源提示：\(byokNewsError)")
+                    .font(.caption2)
+                    .foregroundStyle(IcePalette.amber)
             }
 
             if isTranslatingNews {
@@ -663,13 +746,25 @@ struct StockHubView: View {
                 }
             }
 
+            if news.isEmpty {
+                Text("该标的近期暂无新增官方公告或催化记录；可按需配置个人 Finnhub / Massive Key 端侧直连扩展财经媒体报道。")
+                    .font(.caption)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+
             VStack(spacing: 0) {
-                ForEach(Array(news.prefix(6).enumerated()), id: \.element.id) { idx, item in
+                ForEach(Array(news.prefix(8).enumerated()), id: \.element.id) { idx, item in
                     let tagColor: Color = {
                         switch item.tag {
                         case "盘前催化", "盘前要闻": return IcePalette.sky
-                        case "期权催化": return IcePalette.aqua
-                        default: return IcePalette.indigo
+                        case "期权催化": return IcePalette.wisteria
+                        case "SEC 公告": return IcePalette.indigo
+                        case "宏观官方": return IcePalette.amber
+                        case "BYOK 媒体": return IcePalette.aqua
+                        default: return IcePalette.sky
                         }
                     }()
 
@@ -777,7 +872,7 @@ struct StockHubView: View {
                     }
                     .padding(.vertical, 9)
 
-                    if idx < min(news.count, 6) - 1 {
+                    if idx < min(news.count, 8) - 1 {
                         Divider().overlay(IcePalette.hairline.opacity(0.65))
                     }
                 }
@@ -795,7 +890,8 @@ struct StockHubView: View {
 
     private func translateMissingNewsIfNeeded(_ news: [StockNewsItemDTO]) async {
         var missing: [String] = []
-        for item in news.prefix(6) where item.isEnglishSource {
+        // 仅对官方公开源缺失译文走后端翻译缓存；BYOK 端侧媒体新闻严格留在本机（点「译」调用 iOS 原生端侧翻译）
+        for item in news.prefix(8) where item.isEnglishSource && !item.isBYOK {
             if item.headlineZh == nil && onDemandTranslations[item.headline] == nil {
                 missing.append(item.headline)
             }
@@ -956,8 +1052,8 @@ struct BYOKConfigSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("个人行情源（BYOK · 端侧直连）") {
-                    Picker("行情商", selection: $provider) {
+                Section("个人行情与新闻源（BYOK · 端侧直连）") {
+                    Picker("数据商", selection: $provider) {
                         ForEach(BYOKProvider.allCases) { p in
                             Text(p.displayName).tag(p)
                         }
@@ -965,10 +1061,13 @@ struct BYOKConfigSheet: View {
                     SecureField(provider.placeholderHint, text: $apiKeyInput)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    Text(provider.capabilityHint)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.sky)
                 }
 
                 Section {
-                    Text("您的个人免费 API Key 仅加密保存在本机 iOS Keychain，由本机直接向所选行情商请求 OHLCV 数据，绝不会上传或经由冰块简报服务器转发。")
+                    Text("您的个人免费 API Key 仅加密保存在本机 iOS Keychain，由本机直接向所选数据商请求 OHLCV K 线与公司媒体新闻，绝不会上传或经由冰块简报服务器转发。")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

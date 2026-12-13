@@ -1,8 +1,38 @@
 import SwiftUI
 
+private enum FlashFilter: String, CaseIterable, Identifiable {
+    case all = "全部"
+    case watchlist = "自选"
+    case p0 = "重要 P0"
+
+    var id: String { rawValue }
+}
+
 struct TodayRadarView: View {
     @Bindable var store: AppStore
     @State private var showPushSheet = false
+    @State private var flashFilter: FlashFilter = .all
+    @State private var showFlashSheet = false
+    @State private var activeFlashURL: IdentifiableURL?
+
+    private var allFlashes: [FlashItemDTO] {
+        if !store.flashes.isEmpty {
+            return store.flashes
+        }
+        return store.today?.flashes ?? []
+    }
+
+    private var filteredFlashes: [FlashItemDTO] {
+        let watchSet = Set(store.watchlist.map { $0.uppercased() })
+        switch flashFilter {
+        case .all:
+            return allFlashes
+        case .watchlist:
+            return allFlashes.filter { $0.inWatchlist || $0.tickers.contains(where: { watchSet.contains($0.uppercased()) }) }
+        case .p0:
+            return allFlashes.filter { $0.tier == "P0" }
+        }
+    }
 
     private var snapshot: IceIndexSnapshot {
         store.currentIceSnapshot
@@ -42,6 +72,8 @@ struct TodayRadarView: View {
 
                         watchlistRadarCard
 
+                        flashFeedCard
+
                         if let focus = store.today?.premarketFocus {
                             premarketFocusCard(focus)
                         }
@@ -71,12 +103,16 @@ struct TodayRadarView: View {
                 .scrollIndicators(.hidden)
                 .refreshable {
                     await store.loadToday(forceRefresh: true)
+                    await store.loadFlashes(forceRefresh: true)
                     await store.loadReports(forceRefresh: true)
                 }
             }
             .task {
                 if store.today == nil {
                     await store.loadToday()
+                }
+                if store.flashes.isEmpty {
+                    await store.loadFlashes()
                 }
                 if store.dailyReports.isEmpty {
                     await store.loadReports()
@@ -86,6 +122,13 @@ struct TodayRadarView: View {
             .sheet(isPresented: $showPushSheet) {
                 PushQuickSheet(store: store)
                     .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showFlashSheet) {
+                FlashFeedSheet(store: store)
+            }
+            .sheet(item: $activeFlashURL) { item in
+                SafariSheetView(url: item.url)
+                    .ignoresSafeArea()
             }
         }
     }
@@ -424,6 +467,103 @@ struct TodayRadarView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .iceGlassCard()
         .accessibilityIdentifier("watchlist_radar_card")
+    }
+
+    // MARK: - 4.5 Official Primary-Source Flash Stream (冰脉冲 · 官方一手快讯)
+
+    private var flashFeedCard: some View {
+        let items = filteredFlashes
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle().fill(IcePalette.aqua).frame(width: 7, height: 7)
+                    Text("冰脉冲 · 官方快讯")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(IcePalette.ink)
+                }
+
+                Spacer()
+
+                Button {
+                    showFlashSheet = true
+                } label: {
+                    Text(allFlashes.isEmpty ? "展开列表 →" : "全部 \(allFlashes.count) 条 →")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(IcePalette.sky)
+                }
+                .buttonStyle(.plain)
+            }
+
+            HStack(spacing: 6) {
+                ForEach(FlashFilter.allCases) { f in
+                    let selected = flashFilter == f
+                    Button {
+                        flashFilter = f
+                    } label: {
+                        Text(f.rawValue)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(selected ? Color.white : IcePalette.inkSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4.5)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(selected ? IcePalette.sky : IcePalette.subSurface)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(selected ? Color.clear : IcePalette.hairline, lineWidth: 0.75)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Spacer()
+
+                Text("SEC · 通讯社 · 宏观")
+                    .font(.system(size: 10))
+                    .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+            }
+
+            if items.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(flashEmptyMessage)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .lineSpacing(2)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(items.prefix(5).enumerated()), id: \.element.id) { idx, item in
+                        FlashItemRow(
+                            item: item,
+                            mode: store.newsLanguageMode,
+                            onSelectTicker: { sym in store.openStock(sym) },
+                            onOpenURL: { url in activeFlashURL = IdentifiableURL(url) }
+                        )
+                        if idx < min(items.count, 5) - 1 {
+                            Divider().overlay(IcePalette.hairline.opacity(0.65))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .iceGlassCard()
+        .accessibilityIdentifier("today_flash_card")
+    }
+
+    private var flashEmptyMessage: String {
+        switch flashFilter {
+        case .watchlist:
+            return "近期待关注标的暂无新官方披露，已持续监听 SEC 8-K 与通讯社公告。"
+        case .p0:
+            return "近期暂无 P0 级重大官方事件，切回「全部」可查看常规公司与宏观公告。"
+        case .all:
+            return "官方一手快讯流已就绪（仅保留 SEC 8-K/6-K、美股官方通讯社与美联储/BLS/BEA/FDA 重要披露，拒绝杂讯刷屏）。"
+        }
     }
 
     // MARK: - 5. Premarket Focus
@@ -868,6 +1008,237 @@ private struct PushQuickSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                 }
+            }
+        }
+    }
+}
+
+private struct FlashItemRow: View {
+    let item: FlashItemDTO
+    let mode: NewsLanguageMode
+    let onSelectTicker: (String) -> Void
+    let onOpenURL: (URL) -> Void
+
+    private var badgeColor: Color {
+        if item.tier == "P0" { return IcePalette.coral }
+        switch item.sourceKind {
+        case "sec": return IcePalette.indigo
+        case "macro": return IcePalette.amber
+        default: return IcePalette.sky
+        }
+    }
+
+    private var badgeTitle: String {
+        if item.tier == "P0" { return "P0 · \(item.sourceKindLabel)" }
+        return item.sourceKindLabel
+    }
+
+    private var primaryHeadline: String {
+        if !item.isEnglishSource || mode == .original { return item.headline }
+        return item.headlineZh ?? item.headline
+    }
+
+    private var secondaryHeadline: String? {
+        guard item.isEnglishSource, mode == .bilingual,
+              let zh = item.headlineZh, !zh.isEmpty, zh != item.headline else { return nil }
+        return item.headline
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                IcePillBadge(badgeTitle, color: badgeColor)
+                Text(item.source)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .lineLimit(1)
+                if item.inWatchlist {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 9))
+                        .foregroundStyle(IcePalette.amber)
+                }
+                Spacer(minLength: 4)
+                if !item.timeLabel.isEmpty {
+                    Text(item.timeLabel)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                }
+                if item.url != nil {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(IcePalette.sky)
+                }
+            }
+
+            Button {
+                if let raw = item.url, let u = URL(string: raw) {
+                    onOpenURL(u)
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(primaryHeadline)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(IcePalette.ink)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+
+                    if let secondaryHeadline {
+                        Text(secondaryHeadline)
+                            .font(.caption2)
+                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.9))
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .disabled(item.url == nil)
+
+            if !item.tickers.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(item.tickers.prefix(4), id: \.self) { sym in
+                            Button {
+                                onSelectTicker(sym)
+                            } label: {
+                                Text("$\(sym)")
+                                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(IcePalette.sky)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(IcePalette.sky.opacity(0.10), in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 9)
+    }
+}
+
+private struct FlashFeedSheet: View {
+    @Bindable var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var filter: FlashFilter = .all
+    @State private var activeURL: IdentifiableURL?
+
+    private var items: [FlashItemDTO] {
+        let base = !store.flashes.isEmpty ? store.flashes : (store.today?.flashes ?? [])
+        let watchSet = Set(store.watchlist.map { $0.uppercased() })
+        switch filter {
+        case .all:
+            return base
+        case .watchlist:
+            return base.filter { $0.inWatchlist || $0.tickers.contains(where: { watchSet.contains($0.uppercased()) }) }
+        case .p0:
+            return base.filter { $0.tier == "P0" }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                IceFrostBackground()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 6) {
+                            ForEach(FlashFilter.allCases) { f in
+                                let sel = filter == f
+                                Button {
+                                    filter = f
+                                } label: {
+                                    Text(f.rawValue)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule(style: .continuous).fill(sel ? IcePalette.sky : Color.white))
+                                        .overlay(Capsule(style: .continuous).strokeBorder(sel ? Color.clear : IcePalette.hairline, lineWidth: 0.75))
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            Spacer()
+
+                            HStack(spacing: 2) {
+                                ForEach(NewsLanguageMode.allCases) { m in
+                                    let sel = store.newsLanguageMode == m
+                                    Button {
+                                        store.newsLanguageMode = m
+                                    } label: {
+                                        Text(m.label)
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                            .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
+                                            .padding(.horizontal, 7)
+                                            .padding(.vertical, 4)
+                                            .background(Capsule(style: .continuous).fill(sel ? IcePalette.sky : Color.clear))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(2)
+                            .background(Color.white, in: Capsule(style: .continuous))
+                            .overlay(Capsule(style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.75))
+                        }
+
+                        if items.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("暂无匹配的官方快讯")
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(IcePalette.ink)
+                                Text("仅聚合 SEC 8-K/6-K、美股官方通讯社与美联储/BLS/BEA/FDA 重要一手披露，下拉可手动同步。")
+                                    .font(.caption)
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .iceGlassCard()
+                        } else {
+                            VStack(spacing: 0) {
+                                ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                    FlashItemRow(
+                                        item: item,
+                                        mode: store.newsLanguageMode,
+                                        onSelectTicker: { sym in
+                                            dismiss()
+                                            store.openStock(sym)
+                                        },
+                                        onOpenURL: { url in activeURL = IdentifiableURL(url) }
+                                    )
+                                    if idx < items.count - 1 {
+                                        Divider().overlay(IcePalette.hairline.opacity(0.65))
+                                    }
+                                }
+                            }
+                            .iceGlassCard()
+                        }
+
+                        Text(AppConfig.complianceDisclaimer)
+                            .font(.caption2)
+                            .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
+                            .padding(.horizontal, 4)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                }
+                .refreshable {
+                    await store.loadFlashes(forceRefresh: true)
+                }
+            }
+            .navigationTitle("冰脉冲 · 官方快讯")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                }
+            }
+            .sheet(item: $activeURL) { item in
+                SafariSheetView(url: item.url)
+                    .ignoresSafeArea()
             }
         }
     }
