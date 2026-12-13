@@ -25,7 +25,7 @@ struct RootTabView: View {
                 ExploreView(store: store)
             }
 
-            Tab("冰析", systemImage: "text.book.closed", value: AppTab.digest) {
+            Tab("冰析", systemImage: "square.stack.3d.up", value: AppTab.digest) {
                 DigestListView(store: store)
             }
 

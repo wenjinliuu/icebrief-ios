@@ -362,20 +362,21 @@ struct TodayRadarView: View {
 
                 IceHairline()
 
-                // 6 维无框精密读数矩阵（3×2，告别套娃小方盒）
-                let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
-                LazyVGrid(columns: columns, spacing: 10) {
+                // 6 维无框精密读数矩阵（3×2，宽列槽瑞士网格对齐）
+                let columns = Array(repeating: GridItem(.flexible(), spacing: 18), count: 3)
+                LazyVGrid(columns: columns, spacing: 11) {
                     ForEach(snapshot.facets) { facet in
                         let c = IcePalette.thermalColor(for: facet.temperature)
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4.5) {
                             Circle()
                                 .fill(c)
-                                .frame(width: 5.5, height: 5.5)
+                                .frame(width: 5, height: 5)
                             Text(facet.kind.rawValue)
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineLimit(1)
-                            Spacer(minLength: 2)
+                                .minimumScaleFactor(0.9)
+                            Spacer(minLength: 4)
                             Text("\(Int(facet.temperature.rounded()))°")
                                 .font(.footnote.weight(.bold))
                                 .monospacedDigit()
