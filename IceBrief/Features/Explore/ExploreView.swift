@@ -37,9 +37,12 @@ struct ExploreView: View {
                                 )
                                 LazyVGrid(columns: segmentGridCols, spacing: 10) {
                                     ForEach(visibleSegs) { seg in
-                                        ExploreSegmentCardView(segment: seg) {
-                                            selectedSegment = seg
-                                        }
+                                        ExploreSegmentCardView(
+                                            segment: seg,
+                                            isFollowed: store.isFollowingSegment(seg.segment),
+                                            onTap: { selectedSegment = seg },
+                                            onToggleFollow: { store.toggleFollowSegment(seg.segment) }
+                                        )
                                     }
                                 }
 
@@ -139,6 +142,9 @@ struct ExploreView: View {
                 IcePillBadge("AI 8 层产业链真源", color: IcePalette.sky)
             }
             Spacer()
+            if !store.followedSegments.isEmpty {
+                IcePillBadge("已关注 \(store.followedSegments.count) 环节", color: IcePalette.amber)
+            }
             if store.exploreState.isStale {
                 IcePillBadge("离线缓存", color: IcePalette.amber)
             }
@@ -357,7 +363,9 @@ struct ExploreView: View {
 
 private struct ExploreSegmentCardView: View {
     let segment: ExploreSegmentDTO
+    let isFollowed: Bool
     let onTap: () -> Void
+    let onToggleFollow: () -> Void
 
     private var previewTickers: [SegmentTickerDTO] {
         let core = segment.members.filter { $0.tier == "core" }.prefix(3)
@@ -367,68 +375,79 @@ private struct ExploreSegmentCardView: View {
     var body: some View {
         let tempColor = IcePalette.thermalColor(for: segment.temperature)
 
-        Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 9) {
-                HStack(alignment: .top, spacing: 4) {
-                    Text(segment.segment)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(IcePalette.ink)
-                        .lineLimit(1)
-                    Spacer(minLength: 2)
-                    IcePillBadge("\(Int(segment.temperature.rounded()))°", color: tempColor)
-                }
-
-                // 真实公司 Logo 组合（对齐设计稿，零 WebKit、纯内存命中）
-                HStack(spacing: 6) {
-                    ForEach(previewTickers) { m in
-                        StockLogoView(symbol: m.symbol, size: 24)
+        VStack(alignment: .leading, spacing: 9) {
+            Button(action: onTap) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(alignment: .top, spacing: 4) {
+                        Text(segment.segment)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(IcePalette.ink)
+                            .lineLimit(1)
+                        Spacer(minLength: 2)
+                        IcePillBadge("\(Int(segment.temperature.rounded()))°", color: tempColor)
                     }
-                    if previewTickers.count <= 2, let first = previewTickers.first {
-                        Text(first.symbol)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(IcePalette.inkSecondary)
-                    }
-                }
 
-                if let view = segment.researchView, !view.isEmpty {
-                    Text(view)
-                        .font(.caption2)
-                        .foregroundStyle(IcePalette.inkSecondary)
-                        .lineSpacing(1.5)
-                        .lineLimit(2)
-                } else {
+                    // 真实公司 Logo 组合（对齐设计稿，零 WebKit、纯内存命中）
                     HStack(spacing: 6) {
-                        if let med = segment.premarketMedPct {
-                            Text("盘前 \(IceFormat.signedPercent(med))")
-                                .font(.caption2.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(med >= 0 ? IcePalette.sage : IcePalette.coral)
+                        ForEach(previewTickers) { m in
+                            StockLogoView(symbol: m.symbol, size: 24)
                         }
-                        if let lean = segment.optionLeanLabel {
-                            Text(lean)
-                                .font(.caption2)
-                                .foregroundStyle(IcePalette.optionLeanColor(lean))
+                        if previewTickers.count <= 2, let first = previewTickers.first {
+                            Text(first.symbol)
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .foregroundStyle(IcePalette.inkSecondary)
+                        }
+                    }
+
+                    if let view = segment.researchView, !view.isEmpty {
+                        Text(view)
+                            .font(.caption2)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .lineSpacing(1.5)
+                            .lineLimit(2)
+                    } else {
+                        HStack(spacing: 6) {
+                            if let med = segment.premarketMedPct {
+                                Text("盘前 \(IceFormat.signedPercent(med))")
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(med >= 0 ? IcePalette.sage : IcePalette.coral)
+                            }
+                            if let lean = segment.optionLeanLabel {
+                                Text(lean)
+                                    .font(.caption2)
+                                    .foregroundStyle(IcePalette.optionLeanColor(lean))
+                            }
                         }
                     }
                 }
-
-                Spacer(minLength: 0)
-
-                HStack {
-                    Text("核心 \(segment.coreCount) · 关联 \(segment.edgeCount)")
-                        .font(.system(size: 10))
-                        .monospacedDigit()
-                        .foregroundStyle(IcePalette.inkSecondary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(IcePalette.inkSecondary)
-                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
-            .iceGlassCard(cornerRadius: 18, padding: 12)
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+
+            HStack(spacing: 6) {
+                Text("核心 \(segment.coreCount) · 关联 \(segment.edgeCount)")
+                    .font(.system(size: 10))
+                    .monospacedDigit()
+                    .foregroundStyle(IcePalette.inkSecondary)
+                Spacer()
+                Button(action: onToggleFollow) {
+                    Image(systemName: isFollowed ? "star.fill" : "star")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isFollowed ? IcePalette.amber : IcePalette.inkSecondary.opacity(0.65))
+                        .padding(4)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFollowed ? "取消关注 \(segment.segment)" : "关注 \(segment.segment)")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(IcePalette.inkSecondary)
+            }
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, minHeight: 126, alignment: .topLeading)
+        .iceGlassCard(cornerRadius: 18, padding: 12)
     }
 }
 
@@ -569,9 +588,15 @@ struct SegmentDetailView: View {
     let segment: ExploreSegmentDTO
     @Bindable var store: AppStore
     @State private var tierFilter: ExploreTierFilter = .all
+    @State private var activeFlashURL: IdentifiableURL?
 
     private var filteredMembers: [SegmentTickerDTO] {
         ExploreFilterEngine.filterMembers(segment.members, tier: tierFilter)
+    }
+
+    private var relatedFlashes: [FlashItemDTO] {
+        let pool = !store.flashes.isEmpty ? store.flashes : (store.today?.flashes ?? [])
+        return pool.filter { $0.resolvedSegments.contains(segment.segment) }
     }
 
     var body: some View {
@@ -617,6 +642,51 @@ struct SegmentDetailView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .iceGlassCard()
+
+                    if !relatedFlashes.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Circle().fill(IcePalette.aqua).frame(width: 7, height: 7)
+                                Text("本环节实时资讯（\(relatedFlashes.count) 条）")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(IcePalette.ink)
+                                Spacer()
+                            }
+                            ForEach(relatedFlashes.prefix(4)) { fl in
+                                Button {
+                                    if let raw = fl.url, let u = URL(string: raw) {
+                                        activeFlashURL = IdentifiableURL(u)
+                                    }
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            IcePillBadge(fl.resolvedSourceCount > 1 ? "\(fl.resolvedSourceCount)源共振" : fl.sourceKindLabel, color: fl.tier == "P0" ? IcePalette.coral : IcePalette.sky)
+                                            Text(fl.source)
+                                                .font(.caption2)
+                                                .foregroundStyle(IcePalette.inkSecondary)
+                                            Spacer()
+                                            Text(fl.timeLabel)
+                                                .font(.caption2)
+                                                .monospacedDigit()
+                                                .foregroundStyle(IcePalette.inkSecondary)
+                                        }
+                                        Text(fl.headlineZh ?? fl.headline)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(IcePalette.ink)
+                                            .multilineTextAlignment(.leading)
+                                            .lineLimit(2)
+                                    }
+                                    .padding(9)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .iceSubTile(cornerRadius: 11)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(fl.url == nil)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .iceGlassCard()
+                    }
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -718,6 +788,25 @@ struct SegmentDetailView: View {
         }
         .navigationTitle(segment.segment)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                let followed = store.isFollowingSegment(segment.segment)
+                Button {
+                    store.toggleFollowSegment(segment.segment)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: followed ? "star.fill" : "star")
+                        Text(followed ? "已关注" : "关注环节")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(followed ? IcePalette.amber : IcePalette.sky)
+                }
+            }
+        }
+        .sheet(item: $activeFlashURL) { item in
+            SafariSheetView(url: item.url)
+                .ignoresSafeArea()
+        }
     }
 
     private func filterTitle(_ f: ExploreTierFilter) -> String {

@@ -125,13 +125,21 @@ public actor APIClient {
 
     // MARK: - Instant Disk Cache Reads (Stale-While-Revalidate 秒开)
 
-    public func cachedToday(watch: [String] = []) -> TodayResponseDTO? {
+    public func cachedToday(watch: [String] = [], segments: [String] = []) -> TodayResponseDTO? {
+        cachedValue(for: "today", queryItems: todayQueryItems(watch: watch, segments: segments))
+    }
+
+    private func todayQueryItems(watch: [String], segments: [String]) -> [URLQueryItem] {
         var queryItems: [URLQueryItem] = []
         let cleaned = watch.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }
         if !cleaned.isEmpty {
             queryItems.append(URLQueryItem(name: "watch", value: cleaned.joined(separator: ",")))
         }
-        return cachedValue(for: "today", queryItems: queryItems)
+        let cleanedSegs = segments.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !cleanedSegs.isEmpty {
+            queryItems.append(URLQueryItem(name: "segments", value: cleanedSegs.joined(separator: ",")))
+        }
+        return queryItems
     }
 
     public func cachedIceLab() -> IceLabResponseDTO? {
@@ -156,18 +164,39 @@ public actor APIClient {
         cachedValue(for: "reports")
     }
 
-    public func cachedFlashes(watch: [String] = [], tier: String = "all", onlyWatch: Bool = false, limit: Int = 30) -> FlashesResponseDTO? {
-        cachedValue(for: "flashes", queryItems: flashQueryItems(watch: watch, tier: tier, onlyWatch: onlyWatch, limit: limit))
+    public func cachedFlashes(
+        watch: [String] = [],
+        segments: [String] = [],
+        tier: String = "all",
+        scope: String = "all",
+        onlyWatch: Bool = false,
+        limit: Int = 30
+    ) -> FlashesResponseDTO? {
+        cachedValue(for: "flashes", queryItems: flashQueryItems(watch: watch, segments: segments, tier: tier, scope: scope, onlyWatch: onlyWatch, limit: limit))
     }
 
-    private func flashQueryItems(watch: [String], tier: String, onlyWatch: Bool, limit: Int) -> [URLQueryItem] {
+    private func flashQueryItems(
+        watch: [String],
+        segments: [String],
+        tier: String,
+        scope: String,
+        onlyWatch: Bool,
+        limit: Int
+    ) -> [URLQueryItem] {
         var items: [URLQueryItem] = []
         let cleaned = watch.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }
         if !cleaned.isEmpty {
             items.append(URLQueryItem(name: "watch", value: cleaned.joined(separator: ",")))
         }
+        let cleanedSegs = segments.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !cleanedSegs.isEmpty {
+            items.append(URLQueryItem(name: "segments", value: cleanedSegs.joined(separator: ",")))
+        }
         if tier != "all" && !tier.isEmpty {
             items.append(URLQueryItem(name: "tier", value: tier))
+        }
+        if scope != "all" && !scope.isEmpty {
+            items.append(URLQueryItem(name: "scope", value: scope))
         }
         if onlyWatch {
             items.append(URLQueryItem(name: "only_watch", value: "1"))
@@ -188,13 +217,8 @@ public actor APIClient {
 
     // MARK: - Typed Endpoint Methods
 
-    public func fetchToday(watch: [String] = [], forceRefresh: Bool = false) async throws -> CachedResponse<TodayResponseDTO> {
-        var queryItems: [URLQueryItem] = []
-        let cleaned = watch.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }
-        if !cleaned.isEmpty {
-            queryItems.append(URLQueryItem(name: "watch", value: cleaned.joined(separator: ",")))
-        }
-        return try await get("today", queryItems: queryItems, forceRefresh: forceRefresh)
+    public func fetchToday(watch: [String] = [], segments: [String] = [], forceRefresh: Bool = false) async throws -> CachedResponse<TodayResponseDTO> {
+        return try await get("today", queryItems: todayQueryItems(watch: watch, segments: segments), forceRefresh: forceRefresh)
     }
 
     public func fetchIceLab(forceRefresh: Bool = false) async throws -> CachedResponse<IceLabResponseDTO> {
@@ -236,12 +260,14 @@ public actor APIClient {
 
     public func fetchFlashes(
         watch: [String] = [],
+        segments: [String] = [],
         tier: String = "all",
+        scope: String = "all",
         onlyWatch: Bool = false,
         limit: Int = 30,
         forceRefresh: Bool = false
     ) async throws -> CachedResponse<FlashesResponseDTO> {
-        let items = flashQueryItems(watch: watch, tier: tier, onlyWatch: onlyWatch, limit: limit)
+        let items = flashQueryItems(watch: watch, segments: segments, tier: tier, scope: scope, onlyWatch: onlyWatch, limit: limit)
         return try await get("flashes", queryItems: items, forceRefresh: forceRefresh)
     }
 
@@ -257,11 +283,13 @@ public actor APIClient {
         idToken: String,
         nickname: String? = nil,
         mergeWatchlist: [String]? = nil,
-        mergeBookmarks: [String]? = nil
+        mergeBookmarks: [String]? = nil,
+        mergeFollowedSegments: [String]? = nil
     ) async throws -> AuthSessionResponseDTO {
         struct MergeStateBody: Encodable {
             let watchlist: [String]
             let bookmarks: [String]
+            let followedSegments: [String]
         }
         struct RequestBody: Encodable {
             let provider: String
@@ -269,8 +297,12 @@ public actor APIClient {
             let nickname: String?
             let mergeState: MergeStateBody?
         }
-        let merge: MergeStateBody? = (mergeWatchlist != nil || mergeBookmarks != nil)
-            ? MergeStateBody(watchlist: mergeWatchlist ?? [], bookmarks: mergeBookmarks ?? [])
+        let merge: MergeStateBody? = (mergeWatchlist != nil || mergeBookmarks != nil || mergeFollowedSegments != nil)
+            ? MergeStateBody(
+                watchlist: mergeWatchlist ?? [],
+                bookmarks: mergeBookmarks ?? [],
+                followedSegments: mergeFollowedSegments ?? []
+            )
             : nil
         return try await sendJSON(
             method: "POST",
@@ -296,17 +328,30 @@ public actor APIClient {
         return res.value
     }
 
-    public func saveUserState(watchlist: [String], bookmarks: [String], pushRules: PushRulesDTO, merge: Bool = false) async throws -> UserStateResponseDTO {
+    public func saveUserState(
+        watchlist: [String],
+        bookmarks: [String],
+        followedSegments: [String] = [],
+        pushRules: PushRulesDTO,
+        merge: Bool = false
+    ) async throws -> UserStateResponseDTO {
         struct Body: Encodable {
             let watchlist: [String]
             let bookmarks: [String]
+            let followedSegments: [String]
             let pushRules: PushRulesDTO
             let merge: Bool
         }
         return try await sendJSON(
             method: "PUT",
             path: "user/state",
-            body: Body(watchlist: watchlist, bookmarks: bookmarks, pushRules: pushRules, merge: merge)
+            body: Body(
+                watchlist: watchlist,
+                bookmarks: bookmarks,
+                followedSegments: followedSegments,
+                pushRules: pushRules,
+                merge: merge
+            )
         )
     }
 
@@ -321,10 +366,17 @@ public actor APIClient {
         return res.entitlement
     }
 
-    public func registerPushDevice(deviceToken: String, watchlist: [String], rules: PushRulesDTO, environment: String = "production") async throws {
+    public func registerPushDevice(
+        deviceToken: String,
+        watchlist: [String],
+        followedSegments: [String] = [],
+        rules: PushRulesDTO,
+        environment: String = "production"
+    ) async throws {
         struct Body: Encodable {
             let deviceToken: String
             let watchlist: [String]
+            let followedSegments: [String]
             let rules: PushRulesDTO
             let environment: String
         }
@@ -332,7 +384,13 @@ public actor APIClient {
         let _: Ack = try await sendJSON(
             method: "PUT",
             path: "push/device",
-            body: Body(deviceToken: deviceToken, watchlist: watchlist, rules: rules, environment: environment)
+            body: Body(
+                deviceToken: deviceToken,
+                watchlist: watchlist,
+                followedSegments: followedSegments,
+                rules: rules,
+                environment: environment
+            )
         )
     }
 

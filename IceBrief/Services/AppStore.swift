@@ -86,6 +86,16 @@ public final class AppStore {
         }
     }
 
+    public var followedSegments: [String] {
+        didSet {
+            UserDefaults.standard.set(followedSegments, forKey: Self.followedSegmentsDefaultsKey)
+            if let ctx = modelContext {
+                IceBriefPersistence.saveFollowedSegments(followedSegments, in: ctx)
+            }
+            syncRemoteStateIfNeeded()
+        }
+    }
+
     public var pushRules: PushRulesDTO {
         didSet {
             if let data = try? JSONEncoder().encode(pushRules) {
@@ -100,6 +110,7 @@ public final class AppStore {
 
     private static let watchlistDefaultsKey = "icebrief.watchlist.v1"
     private static let bookmarksDefaultsKey = "icebrief.bookmarks.v1"
+    private static let followedSegmentsDefaultsKey = "icebrief.followed_segments.v1"
     private static let pushRulesDefaultsKey = "icebrief.push_rules.v1"
     private static let newsLanguageDefaultsKey = "icebrief.news_lang.v1"
 
@@ -117,6 +128,8 @@ public final class AppStore {
         let savedWatch = UserDefaults.standard.stringArray(forKey: Self.watchlistDefaultsKey)
         self.watchlist = savedWatch ?? ["NVDA", "TSM", "DELL", "MU"]
         self.bookmarkedSlugs = UserDefaults.standard.stringArray(forKey: Self.bookmarksDefaultsKey) ?? []
+        let savedSegs = UserDefaults.standard.stringArray(forKey: Self.followedSegmentsDefaultsKey)
+        self.followedSegments = savedSegs ?? ["GPU/加速器", "存储", "光模块"]
         if let raw = UserDefaults.standard.data(forKey: Self.pushRulesDefaultsKey),
            let decoded = try? JSONDecoder().decode(PushRulesDTO.self, from: raw) {
             self.pushRules = decoded
@@ -150,6 +163,13 @@ public final class AppStore {
         } else if !bookmarkedSlugs.isEmpty {
             IceBriefPersistence.saveBookmarks(bookmarkedSlugs, in: context)
         }
+
+        let persistedSegs = IceBriefPersistence.fetchFollowedSegments(from: context)
+        if !persistedSegs.isEmpty {
+            followedSegments = persistedSegs
+        } else if !followedSegments.isEmpty {
+            IceBriefPersistence.saveFollowedSegments(followedSegments, in: context)
+        }
     }
 
     public func bootstrap() async {
@@ -173,8 +193,14 @@ public final class AppStore {
             watchlist = state.watchlist
         }
         bookmarkedSlugs = state.bookmarks
+        if let segs = state.followedSegments, !segs.isEmpty {
+            followedSegments = segs
+        }
         pushRules = state.pushRules
-        Task { await loadToday(forceRefresh: true) }
+        Task {
+            await loadToday(forceRefresh: true)
+            await loadFlashes(forceRefresh: true)
+        }
     }
 
     public var currentIceSnapshot: IceIndexSnapshot {
@@ -232,6 +258,43 @@ public final class AppStore {
         bookmarkedSlugs.contains(slug)
     }
 
+    public func isFollowingSegment(_ segment: String) -> Bool {
+        followedSegments.contains(segment)
+    }
+
+    public func toggleFollowSegment(_ segment: String) {
+        let clean = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        if let idx = followedSegments.firstIndex(of: clean) {
+            followedSegments.remove(at: idx)
+        } else {
+            followedSegments.insert(clean, at: 0)
+        }
+        Task {
+            await loadToday(forceRefresh: true)
+            await loadFlashes(forceRefresh: true)
+        }
+    }
+
+    public func removeFollowedSegments(at offsets: IndexSet) {
+        var next = followedSegments
+        for idx in offsets.sorted(by: >) where idx < next.count {
+            next.remove(at: idx)
+        }
+        followedSegments = next
+        Task {
+            await loadToday(forceRefresh: true)
+            await loadFlashes(forceRefresh: true)
+        }
+    }
+
+    public func openSegment(_ segment: String) {
+        activeExploreTab = 0
+        activeExploreSegment = segment
+        activeExploreLayer = nil
+        selectedTab = .explore
+    }
+
     public func openStock(_ symbol: String) {
         activeStockSymbol = LocalSymbolResolver.resolve(symbol) ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
@@ -255,7 +318,7 @@ public final class AppStore {
 
     public func loadFlashes(forceRefresh: Bool = false) async {
         if flashes.isEmpty {
-            if let cached = await api.cachedFlashes(watch: watchlist) {
+            if let cached = await api.cachedFlashes(watch: watchlist, segments: followedSegments) {
                 flashes = cached.items
                 flashesState = .loaded(isStale: false)
             } else if let fromToday = today?.flashes, !fromToday.isEmpty {
@@ -266,7 +329,7 @@ public final class AppStore {
             }
         }
         do {
-            let res = try await api.fetchFlashes(watch: watchlist, forceRefresh: forceRefresh)
+            let res = try await api.fetchFlashes(watch: watchlist, segments: followedSegments, forceRefresh: forceRefresh)
             flashes = res.value.items
             flashesState = .loaded(isStale: res.isStale)
         } catch {
@@ -301,7 +364,7 @@ public final class AppStore {
 
     public func loadToday(forceRefresh: Bool = false) async {
         if today == nil {
-            if let cached = await api.cachedToday(watch: watchlist) {
+            if let cached = await api.cachedToday(watch: watchlist, segments: followedSegments) {
                 today = cached
                 todayState = .loaded(isStale: false)
             } else {
@@ -309,7 +372,7 @@ public final class AppStore {
             }
         }
         do {
-            let res = try await api.fetchToday(watch: watchlist, forceRefresh: forceRefresh)
+            let res = try await api.fetchToday(watch: watchlist, segments: followedSegments, forceRefresh: forceRefresh)
             today = res.value
             if let reports = res.value.dailyReports, !reports.isEmpty, dailyReports.isEmpty {
                 dailyReports = reports
@@ -370,10 +433,11 @@ public final class AppStore {
         guard !suppressRemoteSync else { return }
         let wl = watchlist
         let bm = bookmarkedSlugs
+        let fs = followedSegments
         let pr = pushRules
         Task {
-            await auth.pushState(watchlist: wl, bookmarks: bm, pushRules: pr)
-            await push.syncDevice(api: api, watchlist: wl, rules: pr)
+            await auth.pushState(watchlist: wl, bookmarks: bm, followedSegments: fs, pushRules: pr)
+            await push.syncDevice(api: api, watchlist: wl, followedSegments: fs, rules: pr)
         }
     }
 }

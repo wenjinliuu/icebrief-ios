@@ -53,7 +53,8 @@ public final class AuthService {
     public func handleAppleAuthorization(
         _ result: Result<ASAuthorization, Error>,
         mergeWatchlist: [String],
-        mergeBookmarks: [String]
+        mergeBookmarks: [String],
+        mergeFollowedSegments: [String] = []
     ) async -> UserStateDTO? {
         errorMessage = nil
         switch result {
@@ -78,7 +79,8 @@ public final class AuthService {
                 idToken: idToken,
                 nickname: fullName.isEmpty ? nil : fullName,
                 mergeWatchlist: mergeWatchlist,
-                mergeBookmarks: mergeBookmarks
+                mergeBookmarks: mergeBookmarks,
+                mergeFollowedSegments: mergeFollowedSegments
             )
         }
     }
@@ -87,7 +89,8 @@ public final class AuthService {
 
     public func signInWithGoogle(
         mergeWatchlist: [String],
-        mergeBookmarks: [String]
+        mergeBookmarks: [String],
+        mergeFollowedSegments: [String] = []
     ) async -> UserStateDTO? {
         errorMessage = nil
         #if canImport(GoogleSignIn)
@@ -123,7 +126,8 @@ public final class AuthService {
                 idToken: idToken,
                 nickname: result.user.profile?.name,
                 mergeWatchlist: mergeWatchlist,
-                mergeBookmarks: mergeBookmarks
+                mergeBookmarks: mergeBookmarks,
+                mergeFollowedSegments: mergeFollowedSegments
             )
         } catch {
             if (error as? GIDSignInError)?.code != .canceled {
@@ -144,7 +148,8 @@ public final class AuthService {
         idToken: String,
         nickname: String?,
         mergeWatchlist: [String],
-        mergeBookmarks: [String]
+        mergeBookmarks: [String],
+        mergeFollowedSegments: [String] = []
     ) async -> UserStateDTO? {
         isBusy = true
         errorMessage = nil
@@ -155,7 +160,8 @@ public final class AuthService {
                 idToken: idToken,
                 nickname: nickname,
                 mergeWatchlist: mergeWatchlist,
-                mergeBookmarks: mergeBookmarks
+                mergeBookmarks: mergeBookmarks,
+                mergeFollowedSegments: mergeFollowedSegments
             )
             persistSession(resp)
             return resp.state
@@ -165,9 +171,20 @@ public final class AuthService {
         }
     }
 
-    public func pushState(watchlist: [String], bookmarks: [String], pushRules: PushRulesDTO) async {
+    public func pushState(
+        watchlist: [String],
+        bookmarks: [String],
+        followedSegments: [String] = [],
+        pushRules: PushRulesDTO
+    ) async {
         guard isSignedIn else { return }
-        _ = try? await api.saveUserState(watchlist: watchlist, bookmarks: bookmarks, pushRules: pushRules, merge: false)
+        _ = try? await api.saveUserState(
+            watchlist: watchlist,
+            bookmarks: bookmarks,
+            followedSegments: followedSegments,
+            pushRules: pushRules,
+            merge: false
+        )
     }
 
     public func signOut() {

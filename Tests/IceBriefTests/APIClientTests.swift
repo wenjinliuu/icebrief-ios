@@ -341,4 +341,168 @@ final class APIClientTests: XCTestCase {
         let hit = await client.cachedFlashes(watch: ["NVDA", "TSM"])
         XCTAssertEqual(hit?.items.first?.id, "fl_sec_nvda_1")
     }
+
+    func testPhaseABSegmentLinkageImportantAlertsAndClusteredFlashesDecoding() async throws {
+        let todayPayload = """
+        {
+          "as_of": "2026-12-13T13:00:00Z",
+          "date": "2026-12-13",
+          "session_label": "12月13日 · 美股盘前雷达",
+          "entitlement": { "is_pro": false, "status": "free", "product_id": null, "expires_at": null, "source": "none" },
+          "cross_assets": [],
+          "ice_index": {
+            "day": "2026-12-13",
+            "composite_temperature": 16.2,
+            "band": "微融 · 清明",
+            "percentile_90d": 70,
+            "dispersion_std": 3.1,
+            "dispersion_label": "温和分化",
+            "facets": [],
+            "cracks": []
+          },
+          "watchlist_count": 1,
+          "followed_segments": ["光模块", "存储"],
+          "important_alerts": [
+            {
+              "id": "fl_cluster_1",
+              "cluster_id": "cl_cohr_800g",
+              "published_at": "2026-12-13T12:40:00Z",
+              "time_label": "20分钟前",
+              "source": "SEC EDGAR",
+              "source_kind": "sec",
+              "source_count": 3,
+              "sources": ["SEC EDGAR", "CNBC", "Bloomberg"],
+              "importance_score": 88,
+              "tier": "P0",
+              "lang": "en",
+              "headline": "Coherent expands 800G optical transceiver capacity for AI data centers",
+              "headline_zh": "Coherent 扩建面向 AI 数据中心的 800G 光模块产能",
+              "summary": "",
+              "summary_zh": "",
+              "tickers": ["COHR"],
+              "segments": ["光模块"],
+              "layers": ["网络互联"],
+              "tags": ["SEC 8-K"],
+              "url": "https://www.sec.gov/Archives/edgar/data/820318/cohr-8k.htm",
+              "in_watchlist": false,
+              "in_followed_segment": true,
+              "matched_segments": ["光模块"]
+            }
+          ],
+          "watchlist_radar": [
+            {
+              "symbol": "光模块",
+              "name": "光模块",
+              "segment": "光模块",
+              "headline": "Coherent 扩建 800G 光模块产能",
+              "detail": "关注行业 · SEC EDGAR · 3 源共振",
+              "category": "flash",
+              "match_kind": "followed_segment",
+              "segment_match": "光模块",
+              "badge": "关注行业",
+              "delta_text": "3源",
+              "tone": "bull",
+              "timestamp_label": "20分钟前",
+              "url": "https://www.sec.gov/Archives/edgar/data/820318/cohr-8k.htm",
+              "source_count": 3
+            },
+            {
+              "symbol": "NVDA",
+              "name": "英伟达",
+              "segment": "GPU/加速器",
+              "headline": "HBM4 供应紧张加剧",
+              "detail": "同链传导（GPU/加速器） · Bloomberg",
+              "category": "flash",
+              "match_kind": "chain_ripple",
+              "segment_match": "GPU/加速器",
+              "badge": "同链传导",
+              "delta_text": "2源",
+              "tone": "neutral",
+              "timestamp_label": "30分钟前",
+              "url": "https://www.bloomberg.com/news/hbm4",
+              "source_count": 2
+            }
+          ],
+          "premarket_focus": {
+            "date": "2026-12-13",
+            "headline": "",
+            "mood": "",
+            "summary": "",
+            "move_count": 0,
+            "highlights": [],
+            "news": []
+          },
+          "option_radar": {
+            "date": "2026-12-12",
+            "market_cp": 1.2,
+            "market_cp_base": 1.1,
+            "market_vol_x": 1.1,
+            "strong_count": 0,
+            "ai_strong_count": 0,
+            "top": []
+          },
+          "ratings_brief": { "day": "2026-12-13", "items": [] },
+          "macro_pulse_preview": [],
+          "featured_digests": [],
+          "flashes": [
+            {
+              "id": "fl_pulse_1",
+              "published_at": "2026-12-13T12:15:00Z",
+              "time_label": "45分钟前",
+              "source": "Polymarket",
+              "source_kind": "pulse",
+              "source_count": 1,
+              "importance_score": 56,
+              "tier": "P1",
+              "lang": "en",
+              "headline": "Fed June rate cut odds jump +11pp",
+              "headline_zh": "美联储 6 月降息概率 24 小时跃升 +11pp",
+              "summary": "",
+              "summary_zh": "",
+              "tickers": [],
+              "segments": [],
+              "layers": [],
+              "tags": ["宏观概率"],
+              "url": "https://polymarket.com/event/fed-june",
+              "in_watchlist": false,
+              "in_followed_segment": false,
+              "matched_segments": []
+            }
+          ],
+          "disclaimer": "仅提供公开市场统计、产业链结构与公开摘要，不构成任何个性化投资建议。"
+        }
+        """.data(using: .utf8)!
+
+        StubURLProtocol.handler = { req in
+            let components = URLComponents(url: req.url!, resolvingAgainstBaseURL: false)
+            let items = Dictionary(uniqueKeysWithValues: (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+            XCTAssertEqual(items["watch"], "NVDA")
+            XCTAssertEqual(items["segments"], "光模块,存储")
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, todayPayload)
+        }
+
+        let res = try await client.fetchToday(watch: ["NVDA"], segments: ["光模块", "存储"])
+        XCTAssertEqual(res.value.followedSegments, ["光模块", "存储"])
+        XCTAssertEqual(res.value.importantAlerts?.count, 1)
+
+        let alert = try XCTUnwrap(res.value.importantAlerts?.first)
+        XCTAssertEqual(alert.clusterId, "cl_cohr_800g")
+        XCTAssertEqual(alert.resolvedSourceCount, 3)
+        XCTAssertEqual(alert.sources, ["SEC EDGAR", "CNBC", "Bloomberg"])
+        XCTAssertEqual(alert.importanceScore, 88)
+        XCTAssertEqual(alert.resolvedSegments, ["光模块"])
+        XCTAssertEqual(alert.inFollowedSegment, true)
+        XCTAssertTrue(alert.isOfficialPrimary)
+
+        XCTAssertEqual(res.value.watchlistRadar.count, 2)
+        XCTAssertEqual(res.value.watchlistRadar[0].matchKind, "followed_segment")
+        XCTAssertEqual(res.value.watchlistRadar[0].segmentMatch, "光模块")
+        XCTAssertEqual(res.value.watchlistRadar[0].sourceCount, 3)
+        XCTAssertEqual(res.value.watchlistRadar[1].matchKind, "chain_ripple")
+
+        let pulse = try XCTUnwrap(res.value.flashes?.first)
+        XCTAssertEqual(pulse.sourceKindLabel, "赔率脉冲")
+        XCTAssertFalse(pulse.isOfficialPrimary)
+    }
 }

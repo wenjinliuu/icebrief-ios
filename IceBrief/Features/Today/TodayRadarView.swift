@@ -2,8 +2,9 @@ import SwiftUI
 
 private enum FlashFilter: String, CaseIterable, Identifiable {
     case all = "全部"
-    case watchlist = "自选"
+    case followed = "自选与行业"
     case p0 = "重要 P0"
+    case official = "官方源"
 
     var id: String { rawValue }
 }
@@ -22,15 +23,30 @@ struct TodayRadarView: View {
         return store.today?.flashes ?? []
     }
 
+    private var importantAlerts: [FlashItemDTO] {
+        if let alerts = store.today?.importantAlerts, !alerts.isEmpty {
+            return alerts
+        }
+        return Array(allFlashes.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }.prefix(2))
+    }
+
     private var filteredFlashes: [FlashItemDTO] {
         let watchSet = Set(store.watchlist.map { $0.uppercased() })
+        let segSet = Set(store.followedSegments)
         switch flashFilter {
         case .all:
             return allFlashes
-        case .watchlist:
-            return allFlashes.filter { $0.inWatchlist || $0.tickers.contains(where: { watchSet.contains($0.uppercased()) }) }
+        case .followed:
+            return allFlashes.filter { item in
+                item.inWatchlist
+                    || item.inFollowedSegment == true
+                    || item.tickers.contains(where: { watchSet.contains($0.uppercased()) })
+                    || item.resolvedSegments.contains(where: { segSet.contains($0) })
+            }
         case .p0:
-            return allFlashes.filter { $0.tier == "P0" }
+            return allFlashes.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }
+        case .official:
+            return allFlashes.filter { $0.isOfficialPrimary }
         }
     }
 
@@ -67,6 +83,10 @@ struct TodayRadarView: View {
                         CrossAssetTilesStrip(assets: store.today?.crossAssets)
 
                         iceIndexCard
+
+                        if !importantAlerts.isEmpty {
+                            importantAlertsBanner(importantAlerts)
+                        }
 
                         dailyReportsStrip
 
@@ -323,6 +343,87 @@ struct TodayRadarView: View {
         .accessibilityIdentifier("ice_index_card")
     }
 
+    // MARK: - 2.5 Top P0 / Multi-Source Important Alerts Banner (仅真正有重点大事时浮出)
+
+    private func importantAlertsBanner(_ alerts: [FlashItemDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Image(systemName: "bolt.circle.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(IcePalette.coral)
+                Text("重点资讯提醒 · 高确定性催化")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(IcePalette.ink)
+                Spacer()
+                Button("查看快讯 →") {
+                    flashFilter = .p0
+                    showFlashSheet = true
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(IcePalette.sky)
+                .buttonStyle(.plain)
+            }
+
+            VStack(spacing: 8) {
+                ForEach(alerts.prefix(2)) { item in
+                    let headline = (store.newsLanguageMode == .original || !item.isEnglishSource)
+                        ? item.headline
+                        : (item.headlineZh ?? item.headline)
+                    Button {
+                        if let raw = item.url, let u = URL(string: raw) {
+                            activeFlashURL = IdentifiableURL(u)
+                        } else if let firstSym = item.tickers.first {
+                            store.openStock(firstSym)
+                        } else if let firstSeg = item.resolvedSegments.first {
+                            store.openSegment(firstSeg)
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 6) {
+                                IcePillBadge(
+                                    item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount)源共振" : "P0 重点",
+                                    color: IcePalette.coral
+                                )
+                                Text(item.source)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .lineLimit(1)
+                                if let seg = item.resolvedSegments.first {
+                                    IcePillBadge(seg, color: IcePalette.indigo)
+                                }
+                                Spacer(minLength: 4)
+                                Text(item.timeLabel)
+                                    .font(.caption2)
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                            }
+
+                            Text(headline)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(IcePalette.ink)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(IcePalette.coral.opacity(0.06))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(IcePalette.coral.opacity(0.22), lineWidth: 0.85)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .iceGlassCard()
+        .accessibilityIdentifier("today_important_alerts_card")
+    }
+
     // MARK: - 3. Full Daily Reports 3-Card Hub (完整盘前 / 期权 / 研报日报)
 
     private var dailyReportsStrip: some View {
@@ -414,25 +515,25 @@ struct TodayRadarView: View {
                     Image(systemName: "dot.radiowaves.left.and.right")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(IcePalette.sky)
-                    Text(items.isEmpty ? "我的自选雷达" : "我的自选雷达 · \(items.count) 条触发")
+                    Text(items.isEmpty ? "我的自选与行业雷达" : "自选与行业雷达 · \(items.count) 条联动")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(IcePalette.ink)
                 }
                 Spacer()
                 IcePillBadge(
-                    store.pushRules.enabled ? "推送已开" : "页内聚合",
+                    "\(store.watchlist.count)股 · \(store.followedSegments.count)行业",
                     color: store.pushRules.enabled ? IcePalette.sage : IcePalette.sky
                 )
             }
 
             if items.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("关注标的触发盘前异动、期权放量、公开目标价更新或关联冰析时，将第一时间聚合于此。")
+                    Text("关注标的或 AI 行业环节触发实时快讯、多源共振、盘前异动、期权放量或公开评级变更时，将自动聚合提醒于此。")
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkSecondary)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(store.watchlist.prefix(6), id: \.self) { sym in
+                            ForEach(store.watchlist.prefix(5), id: \.self) { sym in
                                 Button {
                                     store.openStock(sym)
                                 } label: {
@@ -448,16 +549,44 @@ struct TodayRadarView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+                            ForEach(store.followedSegments.prefix(4), id: \.self) { seg in
+                                Button {
+                                    store.openSegment(seg)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "star.fill")
+                                            .font(.system(size: 9))
+                                            .foregroundStyle(IcePalette.amber)
+                                        Text(seg)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(IcePalette.ink)
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .iceSubTile(cornerRadius: 10)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
                 }
             } else {
                 VStack(spacing: 0) {
-                    ForEach(Array(items.prefix(5).enumerated()), id: \.element.id) { idx, item in
+                    ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { idx, item in
                         WatchlistRadarRow(item: item) {
-                            store.openStock(item.symbol)
+                            if item.matchKind == "followed_segment" || item.matchKind == "chain_ripple" {
+                                if let raw = item.url, let u = URL(string: raw) {
+                                    activeFlashURL = IdentifiableURL(u)
+                                } else if let seg = item.segmentMatch {
+                                    store.openSegment(seg)
+                                } else if !item.symbol.isEmpty {
+                                    store.openStock(item.symbol)
+                                }
+                            } else {
+                                store.openStock(item.symbol)
+                            }
                         }
-                        if idx < min(items.count, 5) - 1 {
+                        if idx < min(items.count, 6) - 1 {
                             Divider().overlay(IcePalette.hairline.opacity(0.65))
                         }
                     }
@@ -477,7 +606,7 @@ struct TodayRadarView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Circle().fill(IcePalette.aqua).frame(width: 7, height: 7)
-                    Text("冰脉冲 · 官方快讯")
+                    Text("冰脉冲 · 实时快讯与重点资讯")
                         .font(.subheadline.weight(.bold))
                         .foregroundStyle(IcePalette.ink)
                 }
@@ -494,34 +623,30 @@ struct TodayRadarView: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 6) {
-                ForEach(FlashFilter.allCases) { f in
-                    let selected = flashFilter == f
-                    Button {
-                        flashFilter = f
-                    } label: {
-                        Text(f.rawValue)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(selected ? Color.white : IcePalette.inkSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4.5)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(selected ? IcePalette.sky : IcePalette.subSurface)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(selected ? Color.clear : IcePalette.hairline, lineWidth: 0.75)
-                            )
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(FlashFilter.allCases) { f in
+                        let selected = flashFilter == f
+                        Button {
+                            flashFilter = f
+                        } label: {
+                            Text(f.rawValue)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(selected ? Color.white : IcePalette.inkSecondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4.5)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(selected ? IcePalette.sky : IcePalette.subSurface)
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(selected ? Color.clear : IcePalette.hairline, lineWidth: 0.75)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-
-                Spacer()
-
-                Text("SEC · 通讯社 · 宏观")
-                    .font(.system(size: 10))
-                    .foregroundStyle(IcePalette.inkSecondary.opacity(0.85))
             }
 
             if items.isEmpty {
@@ -541,6 +666,7 @@ struct TodayRadarView: View {
                             item: item,
                             mode: store.newsLanguageMode,
                             onSelectTicker: { sym in store.openStock(sym) },
+                            onSelectSegment: { seg in store.openSegment(seg) },
                             onOpenURL: { url in activeFlashURL = IdentifiableURL(url) }
                         )
                         if idx < min(items.count, 5) - 1 {
@@ -557,12 +683,14 @@ struct TodayRadarView: View {
 
     private var flashEmptyMessage: String {
         switch flashFilter {
-        case .watchlist:
-            return "近期待关注标的暂无新官方披露，已持续监听 SEC 8-K 与通讯社公告。"
+        case .followed:
+            return "近期自选股与关注行业暂无新触发事件，可在「探索」页点亮更多 AI 产业链环节。"
         case .p0:
-            return "近期暂无 P0 级重大官方事件，切回「全部」可查看常规公司与宏观公告。"
+            return "近期暂无 P0 或多源共振重磅事件，切回「全部」可查看常规官方与财经要闻。"
+        case .official:
+            return "近期暂无新增 SEC 8-K/6-K、官方通讯社或宏观政府公告，已持续 60s 监听。"
         case .all:
-            return "官方一手快讯流已就绪（仅保留 SEC 8-K/6-K、美股官方通讯社与美联储/BLS/BEA/FDA 重要披露，拒绝杂讯刷屏）。"
+            return "L1 官方一手源 + L2 一线财经聚簇流已就绪，多源共振自动合并防刷屏。"
         }
     }
 
@@ -864,10 +992,23 @@ private struct WatchlistRadarRow: View {
     let item: WatchlistRadarItemDTO
     let onTap: () -> Void
 
+    private var isSegmentRow: Bool {
+        item.matchKind == "followed_segment" || item.matchKind == "chain_ripple"
+    }
+
     var body: some View {
         Button(action: onTap) {
             HStack(alignment: .top, spacing: 10) {
-                StockLogoView(symbol: item.symbol, size: 36, accentTone: item.tone)
+                if isSegmentRow {
+                    let accent = item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo
+                    Image(systemName: item.matchKind == "chain_ripple" ? "arrow.triangle.branch" : "square.stack.3d.up.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(accent)
+                        .frame(width: 36, height: 36)
+                        .background(accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                } else {
+                    StockLogoView(symbol: item.symbol, size: 36, accentTone: item.tone)
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.headline)
                         .font(.subheadline.weight(.semibold))
@@ -880,9 +1021,14 @@ private struct WatchlistRadarRow: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 4) {
-                    IcePillBadge(item.badge, color: IcePalette.toneColor(item.tone))
+                    IcePillBadge(
+                        item.badge,
+                        color: isSegmentRow
+                            ? (item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo)
+                            : IcePalette.toneColor(item.tone)
+                    )
                     if !item.timestampLabel.isEmpty {
-                        Text(String(item.timestampLabel.suffix(5)))
+                        Text(item.timestampLabel.count > 10 ? String(item.timestampLabel.prefix(10)) : item.timestampLabel)
                             .font(.caption2)
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkSecondary.opacity(0.8))
@@ -1017,6 +1163,7 @@ private struct FlashItemRow: View {
     let item: FlashItemDTO
     let mode: NewsLanguageMode
     let onSelectTicker: (String) -> Void
+    let onSelectSegment: (String) -> Void
     let onOpenURL: (URL) -> Void
 
     private var badgeColor: Color {
@@ -1024,6 +1171,8 @@ private struct FlashItemRow: View {
         switch item.sourceKind {
         case "sec": return IcePalette.indigo
         case "macro": return IcePalette.amber
+        case "pulse": return IcePalette.wisteria
+        case "media": return IcePalette.aqua
         default: return IcePalette.sky
         }
     }
@@ -1048,11 +1197,14 @@ private struct FlashItemRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 IcePillBadge(badgeTitle, color: badgeColor)
+                if item.resolvedSourceCount >= 2 {
+                    IcePillBadge("\(item.resolvedSourceCount)源共振", color: IcePalette.amber)
+                }
                 Text(item.source)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(IcePalette.inkSecondary)
                     .lineLimit(1)
-                if item.inWatchlist {
+                if item.inWatchlist || item.inFollowedSegment == true {
                     Image(systemName: "star.fill")
                         .font(.system(size: 9))
                         .foregroundStyle(IcePalette.amber)
@@ -1096,7 +1248,7 @@ private struct FlashItemRow: View {
             .buttonStyle(.plain)
             .disabled(item.url == nil)
 
-            if !item.tickers.isEmpty {
+            if !item.tickers.isEmpty || !item.resolvedSegments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(item.tickers.prefix(4), id: \.self) { sym in
@@ -1109,6 +1261,19 @@ private struct FlashItemRow: View {
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 3)
                                     .background(IcePalette.sky.opacity(0.10), in: Capsule(style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        ForEach(item.resolvedSegments.prefix(3), id: \.self) { seg in
+                            Button {
+                                onSelectSegment(seg)
+                            } label: {
+                                Text("#\(seg)")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(IcePalette.indigo)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(IcePalette.indigo.opacity(0.10), in: Capsule(style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -1129,13 +1294,21 @@ private struct FlashFeedSheet: View {
     private var items: [FlashItemDTO] {
         let base = !store.flashes.isEmpty ? store.flashes : (store.today?.flashes ?? [])
         let watchSet = Set(store.watchlist.map { $0.uppercased() })
+        let segSet = Set(store.followedSegments)
         switch filter {
         case .all:
             return base
-        case .watchlist:
-            return base.filter { $0.inWatchlist || $0.tickers.contains(where: { watchSet.contains($0.uppercased()) }) }
+        case .followed:
+            return base.filter { item in
+                item.inWatchlist
+                    || item.inFollowedSegment == true
+                    || item.tickers.contains(where: { watchSet.contains($0.uppercased()) })
+                    || item.resolvedSegments.contains(where: { segSet.contains($0) })
+            }
         case .p0:
-            return base.filter { $0.tier == "P0" }
+            return base.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }
+        case .official:
+            return base.filter { $0.isOfficialPrimary }
         }
     }
 
@@ -1146,24 +1319,26 @@ private struct FlashFeedSheet: View {
 
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 6) {
-                            ForEach(FlashFilter.allCases) { f in
-                                let sel = filter == f
-                                Button {
-                                    filter = f
-                                } label: {
-                                    Text(f.rawValue)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                                        .padding(.horizontal, 11)
-                                        .padding(.vertical, 5)
-                                        .background(Capsule(style: .continuous).fill(sel ? IcePalette.sky : Color.white))
-                                        .overlay(Capsule(style: .continuous).strokeBorder(sel ? Color.clear : IcePalette.hairline, lineWidth: 0.75))
+                        HStack(spacing: 8) {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(FlashFilter.allCases) { f in
+                                        let sel = filter == f
+                                        Button {
+                                            filter = f
+                                        } label: {
+                                            Text(f.rawValue)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
+                                                .padding(.horizontal, 11)
+                                                .padding(.vertical, 5)
+                                                .background(Capsule(style: .continuous).fill(sel ? IcePalette.sky : Color.white))
+                                                .overlay(Capsule(style: .continuous).strokeBorder(sel ? Color.clear : IcePalette.hairline, lineWidth: 0.75))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
-                                .buttonStyle(.plain)
                             }
-
-                            Spacer()
 
                             HStack(spacing: 2) {
                                 ForEach(NewsLanguageMode.allCases) { m in
@@ -1188,10 +1363,10 @@ private struct FlashFeedSheet: View {
 
                         if items.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("暂无匹配的官方快讯")
+                                Text("暂无匹配的快讯与资讯")
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(IcePalette.ink)
-                                Text("仅聚合 SEC 8-K/6-K、美股官方通讯社与美联储/BLS/BEA/FDA 重要一手披露，下拉可手动同步。")
+                                Text("已聚合 SEC 8-K/6-K、美股官方通讯社、联邦宏观与一线权威财经媒体，多源共振自动聚簇，下拉可手动刷新。")
                                     .font(.caption)
                                     .foregroundStyle(IcePalette.inkSecondary)
                             }
@@ -1206,6 +1381,10 @@ private struct FlashFeedSheet: View {
                                         onSelectTicker: { sym in
                                             dismiss()
                                             store.openStock(sym)
+                                        },
+                                        onSelectSegment: { seg in
+                                            dismiss()
+                                            store.openSegment(seg)
                                         },
                                         onOpenURL: { url in activeURL = IdentifiableURL(url) }
                                     )
@@ -1229,7 +1408,7 @@ private struct FlashFeedSheet: View {
                     await store.loadFlashes(forceRefresh: true)
                 }
             }
-            .navigationTitle("冰脉冲 · 官方快讯")
+            .navigationTitle("冰脉冲 · 实时快讯与重点资讯")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

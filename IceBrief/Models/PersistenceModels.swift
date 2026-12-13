@@ -25,9 +25,21 @@ public final class DigestBookmarkRecord {
     }
 }
 
+/// CloudKit 兼容的 SwiftData 关注行业/环节记录
+@Model
+public final class FollowedSegmentRecord {
+    public var segment: String = ""
+    public var addedAt: Date = Date()
+
+    public init(segment: String = "", addedAt: Date = Date()) {
+        self.segment = segment
+        self.addedAt = addedAt
+    }
+}
+
 public enum IceBriefPersistence {
     public static var schema: Schema {
-        Schema([WatchlistRecord.self, DigestBookmarkRecord.self])
+        Schema([WatchlistRecord.self, DigestBookmarkRecord.self, FollowedSegmentRecord.self])
     }
 
     public static var isRunningUnitTests: Bool {
@@ -136,6 +148,37 @@ public enum IceBriefPersistence {
             let slug = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !slug.isEmpty, seen.insert(slug).inserted else { continue }
             context.insert(DigestBookmarkRecord(slug: slug, savedAt: now.addingTimeInterval(Double(-idx))))
+        }
+        try? context.save()
+    }
+
+    @MainActor
+    public static func fetchFollowedSegments(from context: ModelContext) -> [String] {
+        let descriptor = FetchDescriptor<FollowedSegmentRecord>(sortBy: [SortDescriptor(\.addedAt, order: .reverse)])
+        let rows = (try? context.fetch(descriptor)) ?? []
+        var seen = Set<String>()
+        var out: [String] = []
+        for row in rows {
+            let seg = row.segment.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !seg.isEmpty, seen.insert(seg).inserted {
+                out.append(seg)
+            }
+        }
+        return out
+    }
+
+    @MainActor
+    public static func saveFollowedSegments(_ segments: [String], in context: ModelContext) {
+        let existing = (try? context.fetch(FetchDescriptor<FollowedSegmentRecord>())) ?? []
+        for row in existing {
+            context.delete(row)
+        }
+        var seen = Set<String>()
+        let now = Date()
+        for (idx, raw) in segments.enumerated() {
+            let seg = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !seg.isEmpty, seen.insert(seg).inserted else { continue }
+            context.insert(FollowedSegmentRecord(segment: seg, addedAt: now.addingTimeInterval(Double(-idx))))
         }
         try? context.save()
     }

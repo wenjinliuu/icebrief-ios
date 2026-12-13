@@ -30,6 +30,7 @@ struct WatchlistAndSettingsView: View {
                 }
 
                 watchlistSection
+                followedSegmentsSection
                 bookmarksSection
                 subscriptionSection
                 accountSection
@@ -126,6 +127,65 @@ struct WatchlistAndSettingsView: View {
         statusBanner = "已加入自选：\(added)"
     }
 
+    // MARK: - 1.5 Followed Industry & AI Chain Segments
+
+    private var followedSegmentsSection: some View {
+        Section {
+            if store.followedSegments.isEmpty {
+                Button {
+                    store.activeExploreTab = 0
+                    store.selectedTab = .explore
+                } label: {
+                    HStack {
+                        Text("去探索页点亮关注的 AI 产业链环节（如光模块、存储、晶圆代工）")
+                            .font(.footnote)
+                            .foregroundStyle(IcePalette.sky)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                ForEach(store.followedSegments, id: \.self) { seg in
+                    Button {
+                        store.openSegment(seg)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "star.fill")
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.amber)
+                            Text(seg)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(IcePalette.ink)
+                            Spacer()
+                            Text("行业联动")
+                                .font(.caption2)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .onDelete { offsets in
+                    store.removeFollowedSegments(at: offsets)
+                }
+
+                Button("前往探索页增选更多环节 →") {
+                    store.activeExploreTab = 0
+                    store.selectedTab = .explore
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(IcePalette.sky)
+            }
+        } header: {
+            Text("关注的行业与环节（\(store.followedSegments.count)）· 实时联动今日雷达")
+        }
+    }
+
     // MARK: - 2. Bookmarked Digests
 
     private var bookmarksSection: some View {
@@ -214,6 +274,7 @@ struct WatchlistAndSettingsView: View {
                         await store.auth.pushState(
                             watchlist: store.watchlist,
                             bookmarks: store.bookmarkedSlugs,
+                            followedSegments: store.followedSegments,
                             pushRules: store.pushRules
                         )
                         statusBanner = "已同步至云端。"
@@ -241,7 +302,8 @@ struct WatchlistAndSettingsView: View {
                         if let merged = await store.auth.handleAppleAuthorization(
                             result,
                             mergeWatchlist: store.watchlist,
-                            mergeBookmarks: store.bookmarkedSlugs
+                            mergeBookmarks: store.bookmarkedSlugs,
+                            mergeFollowedSegments: store.followedSegments
                         ) {
                             store.applyMergedCloudState(merged)
                             statusBanner = "Apple 登录成功，已合并自选。"
@@ -258,7 +320,8 @@ struct WatchlistAndSettingsView: View {
                     Task {
                         if let merged = await store.auth.signInWithGoogle(
                             mergeWatchlist: store.watchlist,
-                            mergeBookmarks: store.bookmarkedSlugs
+                            mergeBookmarks: store.bookmarkedSlugs,
+                            mergeFollowedSegments: store.followedSegments
                         ) {
                             store.applyMergedCloudState(merged)
                             statusBanner = "Google 登录成功，已合并自选。"

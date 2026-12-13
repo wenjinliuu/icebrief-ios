@@ -162,8 +162,12 @@ public struct WatchlistRadarItemDTO: Codable, Equatable, Identifiable, Sendable 
     public let deltaText: String
     public let tone: String
     public let timestampLabel: String
+    public let matchKind: String?
+    public let segmentMatch: String?
+    public let url: String?
+    public let sourceCount: Int?
 
-    public var id: String { "\(symbol)-\(category)-\(headline)" }
+    public var id: String { "\(symbol)-\(segmentMatch ?? "")-\(category)-\(headline)" }
 }
 
 public struct PremarketHighlightDTO: Codable, Equatable, Identifiable, Sendable {
@@ -381,10 +385,14 @@ public enum NewsLanguageMode: String, CaseIterable, Identifiable, Codable, Senda
 
 public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let id: String
+    public let clusterId: String?
     public let publishedAt: String
     public let timeLabel: String
     public let source: String
     public let sourceKind: String
+    public let sourceCount: Int?
+    public let sources: [String]?
+    public let importanceScore: Double?
     public let tier: String
     public let lang: String?
     public let headline: String
@@ -392,16 +400,24 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let summary: String
     public let summaryZh: String?
     public let tickers: [String]
+    public let segments: [String]?
+    public let layers: [String]?
     public let tags: [String]
     public let url: String?
     public let inWatchlist: Bool
+    public let inFollowedSegment: Bool?
+    public let matchedSegments: [String]?
 
     public init(
         id: String,
+        clusterId: String? = nil,
         publishedAt: String,
         timeLabel: String,
         source: String,
         sourceKind: String,
+        sourceCount: Int? = nil,
+        sources: [String]? = nil,
+        importanceScore: Double? = nil,
         tier: String,
         lang: String? = nil,
         headline: String,
@@ -409,15 +425,23 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         summary: String = "",
         summaryZh: String? = nil,
         tickers: [String] = [],
+        segments: [String]? = nil,
+        layers: [String]? = nil,
         tags: [String] = [],
         url: String? = nil,
-        inWatchlist: Bool = false
+        inWatchlist: Bool = false,
+        inFollowedSegment: Bool? = nil,
+        matchedSegments: [String]? = nil
     ) {
         self.id = id
+        self.clusterId = clusterId
         self.publishedAt = publishedAt
         self.timeLabel = timeLabel
         self.source = source
         self.sourceKind = sourceKind
+        self.sourceCount = sourceCount
+        self.sources = sources
+        self.importanceScore = importanceScore
         self.tier = tier
         self.lang = lang
         self.headline = headline
@@ -425,9 +449,13 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         self.summary = summary
         self.summaryZh = summaryZh
         self.tickers = tickers
+        self.segments = segments
+        self.layers = layers
         self.tags = tags
         self.url = url
         self.inWatchlist = inWatchlist
+        self.inFollowedSegment = inFollowedSegment
+        self.matchedSegments = matchedSegments
     }
 
     public var isEnglishSource: Bool {
@@ -435,10 +463,24 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         return !headline.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) })
     }
 
+    public var resolvedSourceCount: Int {
+        max(sourceCount ?? 1, sources?.count ?? 1)
+    }
+
+    public var resolvedSegments: [String] {
+        segments ?? []
+    }
+
+    public var isOfficialPrimary: Bool {
+        sourceKind == "sec" || sourceKind == "wire" || sourceKind == "macro"
+    }
+
     public var sourceKindLabel: String {
         switch sourceKind {
         case "sec": return "SEC 公告"
         case "macro": return "宏观官方"
+        case "media": return "主流财经"
+        case "pulse": return "赔率脉冲"
         default: return "官方通讯社"
         }
     }
@@ -459,6 +501,8 @@ public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let crossAssets: [CrossAssetDTO]
     public let iceIndex: IceIndexDTO
     public let watchlistCount: Int
+    public let followedSegments: [String]?
+    public let importantAlerts: [FlashItemDTO]?
     public let watchlistRadar: [WatchlistRadarItemDTO]
     public let flashes: [FlashItemDTO]?
     public let premarketFocus: PremarketFocusDTO
@@ -916,6 +960,7 @@ public struct PushRulesDTO: Codable, Equatable, Sendable {
 public struct UserStateDTO: Codable, Equatable, Sendable {
     public let watchlist: [String]
     public let bookmarks: [String]
+    public let followedSegments: [String]?
     public let pushRules: PushRulesDTO
     public let updatedAt: String?
 }

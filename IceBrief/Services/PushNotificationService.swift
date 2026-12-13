@@ -33,15 +33,26 @@ public final class PushNotificationService {
         }
     }
 
-    public func didRegisterForRemoteNotifications(deviceToken: Data, api: APIClient, watchlist: [String], rules: PushRulesDTO) {
+    public func didRegisterForRemoteNotifications(
+        deviceToken: Data,
+        api: APIClient,
+        watchlist: [String],
+        followedSegments: [String] = [],
+        rules: PushRulesDTO
+    ) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         deviceTokenHex = hex
         Task {
-            await syncDevice(api: api, watchlist: watchlist, rules: rules)
+            await syncDevice(api: api, watchlist: watchlist, followedSegments: followedSegments, rules: rules)
         }
     }
 
-    public func syncDevice(api: APIClient, watchlist: [String], rules: PushRulesDTO) async {
+    public func syncDevice(
+        api: APIClient,
+        watchlist: [String],
+        followedSegments: [String] = [],
+        rules: PushRulesDTO
+    ) async {
         guard let token = deviceTokenHex, !token.isEmpty else { return }
         #if DEBUG
         let env = "sandbox"
@@ -49,7 +60,13 @@ public final class PushNotificationService {
         let env = "production"
         #endif
         do {
-            try await api.registerPushDevice(deviceToken: token, watchlist: watchlist, rules: rules, environment: env)
+            try await api.registerPushDevice(
+                deviceToken: token,
+                watchlist: watchlist,
+                followedSegments: followedSegments,
+                rules: rules,
+                environment: env
+            )
             lastSyncError = nil
         } catch {
             lastSyncError = error.localizedDescription

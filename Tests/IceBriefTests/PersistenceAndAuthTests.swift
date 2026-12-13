@@ -48,6 +48,10 @@ final class PersistenceAndAuthTests: XCTestCase {
         IceBriefPersistence.saveBookmarks(["digest-a", "DIGEST-A", "digest-b"], in: ctx)
         let loadedMarks = IceBriefPersistence.fetchBookmarks(from: ctx)
         XCTAssertEqual(loadedMarks, ["digest-a", "digest-b"])
+
+        IceBriefPersistence.saveFollowedSegments(["GPU/加速器", " 存储 ", "GPU/加速器", "光模块"], in: ctx)
+        let loadedSegments = IceBriefPersistence.fetchFollowedSegments(from: ctx)
+        XCTAssertEqual(loadedSegments, ["GPU/加速器", "存储", "光模块"])
     }
 
     @MainActor
@@ -75,6 +79,7 @@ final class PersistenceAndAuthTests: XCTestCase {
                   "state": {
                     "watchlist": ["NVDA", "TSM", "MU"],
                     "bookmarks": ["pub-digest-1"],
+                    "followed_segments": ["GPU/加速器", "光模块"],
                     "push_rules": { "enabled": true, "premarket_digest": true, "option_surge": true, "rating_change": true, "quiet_hours_start": "23:00", "quiet_hours_end": "07:00" },
                     "updated_at": "2026-12-12T13:00:00Z"
                   }
@@ -95,11 +100,13 @@ final class PersistenceAndAuthTests: XCTestCase {
             idToken: "mock-apple-jwt",
             nickname: "Wen",
             mergeWatchlist: ["NVDA", "TSM"],
-            mergeBookmarks: ["pub-digest-1"]
+            mergeBookmarks: ["pub-digest-1"],
+            mergeFollowedSegments: ["GPU/加速器"]
         )
         XCTAssertTrue(auth.isSignedIn)
         XCTAssertEqual(auth.currentUser?.userId, "usr_1")
         XCTAssertEqual(merged?.watchlist, ["NVDA", "TSM", "MU"])
+        XCTAssertEqual(merged?.followedSegments, ["GPU/加速器", "光模块"])
         XCTAssertEqual(secrets.get(KeychainKeys.sessionAccessToken), "jwt-access-123")
 
         let deleted = await auth.deleteAccount()

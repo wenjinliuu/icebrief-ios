@@ -45,6 +45,7 @@ struct RootTabView: View {
                         deviceToken: tokenData,
                         api: store.api,
                         watchlist: store.watchlist,
+                        followedSegments: store.followedSegments,
                         rules: store.pushRules
                     )
                 }
