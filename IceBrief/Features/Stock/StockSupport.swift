@@ -34,4 +34,38 @@ public enum TargetPriceGeometry {
         guard high > low else { return 0.5 }
         return min(max((value - low) / (high - low), 0.0), 1.0)
     }
+
+    /// 计算目标价相对当前价的客观空间百分比
+    public static func impliedDeltaPct(target: Double, current: Double) -> Double? {
+        guard current > 0, target > 0, target.isFinite, current.isFinite else { return nil }
+        return ((target - current) / current) * 100.0
+    }
+
+    /// 结合 K 线价格区间与目标价中位，计算不压扁蜡烛图的智能 Y 轴范围
+    /// - 当中位目标价位于当前 K 线区间 ±55% 以内时，直接纳入 Y 轴在图内绘出水平参考线
+    /// - 超出 ±55% 时返回 `inChart == false`，保持 K 线最佳可读比例并在图边角展示空间徽标
+    public static func chartYDomain(
+        candleLow: Double,
+        candleHigh: Double,
+        targetMedian: Double?,
+        includeTargetOverlay: Bool
+    ) -> (domain: ClosedRange<Double>, targetFitsInChart: Bool) {
+        let safeLow = max(0.01, min(candleLow, candleHigh))
+        let safeHigh = max(safeLow + 0.01, max(candleLow, candleHigh))
+        let span = max(safeHigh - safeLow, safeHigh * 0.03)
+        var minY = max(0, safeLow - span * 0.08)
+        var maxY = safeHigh + span * 0.10
+        var fits = false
+
+        if includeTargetOverlay, let targetMedian, targetMedian > 0 {
+            let maxReasonableHigh = safeHigh * 1.55
+            let minReasonableLow = safeLow * 0.45
+            if targetMedian >= minReasonableLow && targetMedian <= maxReasonableHigh {
+                fits = true
+                minY = max(0, min(minY, targetMedian - span * 0.08))
+                maxY = max(maxY, targetMedian + span * 0.10)
+            }
+        }
+        return (minY...maxY, fits)
+    }
 }

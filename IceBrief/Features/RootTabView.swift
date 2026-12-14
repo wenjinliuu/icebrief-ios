@@ -6,7 +6,7 @@ public enum AppTab: Hashable {
     case explore
     case digest
     case watchlist
-    case search
+    case settings
 }
 
 struct RootTabView: View {
@@ -33,11 +33,11 @@ struct RootTabView: View {
                 WatchlistAndSettingsView(store: store)
             }
 
-            Tab(value: AppTab.search, role: .search) {
-                GlobalSearchView(store: store)
+            Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
+                SettingsView(store: store)
             }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .tint(IcePalette.sky)
         .task {
             store.attachPersistence(modelContext)
@@ -54,28 +54,17 @@ struct RootTabView: View {
             }
             await store.bootstrap()
         }
+        .sheet(isPresented: $store.showSearch) {
+            GlobalSearchView(store: store)
+                .presentationCornerRadius(24)
+        }
         .sheet(isPresented: $store.showIceLab) {
             IceLabView(store: store)
                 .navigationTransition(.zoom(sourceID: "living_ice_core", in: iceZoomNamespace))
         }
         .sheet(item: $store.activeDailyReport) { route in
             DailyReportReaderView(route: route, store: store)
-                .presentationCornerRadius(28)
-        }
-        .sheet(
-            isPresented: Binding(
-                get: { store.activeStockSymbol != nil },
-                set: { if !$0 { store.activeStockSymbol = nil } }
-            )
-        ) {
-            if let sym = store.activeStockSymbol {
-                StockHubView(symbol: sym, store: store) { slug in
-                    store.activeStockSymbol = nil
-                    store.activeDigestSlug = slug
-                    store.selectedTab = .digest
-                }
-                .presentationCornerRadius(28)
-            }
+                .presentationCornerRadius(24)
         }
     }
 }

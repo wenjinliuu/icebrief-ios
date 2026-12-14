@@ -1,95 +1,148 @@
 import Charts
 import SwiftUI
 
-// MARK: - 1. Company Objective Profile Card (零 Key 云端 SEC + AI 产业链档案)
+// MARK: - 1. Company Objective Profile Section (纯白券商级公司简况，零卡片框)
 
 struct StockCompanyProfileCard: View {
     let profile: StockCompanyProfileDTO
     let sourceLabel: String
     let byokProfile: BYOKCompanyProfile?
+    var insiderSentiment: BYOKInsiderSentiment? = nil
     let onOpenURL: (URL) -> Void
 
-    private var metaItems: [(String, String)] {
+    private var metaRows: [(String, String)] {
         var list: [(String, String)] = []
         if let ind = profile.industryZh, !ind.isEmpty {
-            list.append(("行业", ind))
+            list.append(("所属行业", ind))
         } else if let ind = byokProfile?.industry, !ind.isEmpty {
-            list.append(("行业", ind))
+            list.append(("所属行业", ind))
         }
         if let ex = byokProfile?.exchange ?? profile.exchange, !ex.isEmpty {
             let shortEx = ex.replacingOccurrences(of: "NASDAQ NMS - GLOBAL MARKET", with: "NASDAQ")
                 .replacingOccurrences(of: "NEW YORK STOCK EXCHANGE, INC.", with: "NYSE")
-            list.append(("交易所", shortEx))
+            list.append(("上市交易所", shortEx))
         }
         if let mc = byokProfile?.marketCapM, mc > 0 {
             list.append(("总市值", formatMillionsUSD(mc)))
         }
+        if let shares = byokProfile?.shareOutstandingM, shares > 0 {
+            list.append(("总股本", String(format: "%.2fB 股", shares / 1000.0)))
+        }
         if let hq = profile.headquarters, !hq.isEmpty {
-            list.append(("总部", hq))
+            list.append(("公司总部", hq))
         }
         if let fy = profile.fiscalYearEnd, !fy.isEmpty {
             list.append(("财年截止", fy))
         }
         if let ipo = byokProfile?.ipo, !ipo.isEmpty {
-            list.append(("上市日", ipo))
+            list.append(("上市日期", ipo))
         }
         return list
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            IceSectionHeader("公司档案与简介", trailingTitle: sourceLabel)
-
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
+                IceSectionHeader("公司简介", trailingTitle: sourceLabel)
+
                 if let summary = profile.summaryZh, !summary.isEmpty {
                     Text(summary)
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(IcePalette.ink)
-                        .lineSpacing(4)
-                }
-
-                if !metaItems.isEmpty {
-                    IceHairline()
-                    LazyVGrid(
-                        columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-                        alignment: .leading,
-                        spacing: 9
-                    ) {
-                        ForEach(metaItems, id: \.0) { label, val in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(label)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                                Text(val)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(IcePalette.ink)
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                }
-
-                if let rawURL = byokProfile?.webUrl ?? profile.wikipediaUrl, let url = URL(string: rawURL) {
-                    IceHairline()
-                    Button {
-                        onOpenURL(url)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(byokProfile?.webUrl != nil ? "访问公司官网" : "查看公开百科参考")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.sky)
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(IcePalette.sky)
-                            Spacer()
-                        }
-                    }
-                    .buttonStyle(.plain)
+                        .lineSpacing(5)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .iceGlassCard(cornerRadius: 20, padding: 16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
+
+            if !metaRows.isEmpty {
+                IceHairline(insetLeading: 16)
+                VStack(spacing: 0) {
+                    ForEach(Array(metaRows.enumerated()), id: \.element.0) { idx, row in
+                        HStack {
+                            Text(row.0)
+                                .font(.footnote)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                            Spacer()
+                            Text(row.1)
+                                .font(.footnote.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.ink)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+
+                        if idx < metaRows.count - 1 {
+                            IceHairline(insetLeading: 16)
+                        }
+                    }
+                }
+            }
+
+            if let ins = insiderSentiment {
+                IceSectionBand()
+                VStack(alignment: .leading, spacing: 10) {
+                    IceSectionHeader("高管内部人交易情绪", trailingTitle: "近 \(ins.monthsCount) 个月")
+                    HStack(spacing: 0) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("平均 MSPR")
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkTertiary)
+                            Text(String(format: "%+.1f", ins.avgMspr))
+                                .font(.title3.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(ins.avgMspr >= 0 ? IcePalette.sage : IcePalette.coral)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("期间净变动方向")
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkTertiary)
+                            Text(ins.netChangeShares >= 0 ? "净增持" : "净减持")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(ins.netChangeShares >= 0 ? IcePalette.sage : IcePalette.coral)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        VStack(alignment: .trailing, spacing: 3) {
+                            Text("最新统计期")
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkTertiary)
+                            Text(ins.latestPeriod)
+                                .font(.subheadline.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.ink)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+            }
+
+            if let rawURL = byokProfile?.webUrl ?? profile.wikipediaUrl, let url = URL(string: rawURL) {
+                IceHairline(insetLeading: 16)
+                Button {
+                    onOpenURL(url)
+                } label: {
+                    HStack {
+                        Text(byokProfile?.webUrl != nil ? "访问公司官方网站" : "查看公开百科档案")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.sky)
+                        Spacer()
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(IcePalette.sky)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 14)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
+        .background(Color.white)
     }
 
     private func formatMillionsUSD(_ millions: Double) -> String {
@@ -103,7 +156,7 @@ struct StockCompanyProfileCard: View {
     }
 }
 
-// MARK: - 2. SEC EDGAR Official GAAP / IFRS Financials Chart Card
+// MARK: - 2. SEC EDGAR Official GAAP / IFRS Financials Section (直铺纯白画布)
 
 private enum FinancialsChartTab: String, CaseIterable, Identifiable {
     case revenueNet = "营收与净利"
@@ -116,6 +169,7 @@ private enum FinancialsChartTab: String, CaseIterable, Identifiable {
 struct StockSecFinancialsCard: View {
     let financials: StockFinancialsDTO
     let filings: [StockSecFilingDTO]
+    var upcomingEarnings: BYOKUpcomingEarnings? = nil
     let onOpenURL: (URL) -> Void
 
     @State private var chartTab: FinancialsChartTab = .revenueNet
@@ -148,13 +202,40 @@ struct StockSecFinancialsCard: View {
     var body: some View {
         let periods = financials.periods
         let subtitle = financials.periodType == "annual"
-            ? "SEC 年度财报 · \(financials.currency)"
+            ? "SEC 年度 · \(financials.currency)"
             : "SEC 季度 GAAP · \(financials.currency)"
 
-        VStack(alignment: .leading, spacing: 11) {
-            IceSectionHeader("官方财报趋势", trailingTitle: subtitle)
+        VStack(alignment: .leading, spacing: 0) {
+            // 下次财报日历条（若有）
+            if let earn = upcomingEarnings {
+                HStack(spacing: 10) {
+                    Image(systemName: "calendar.badge.clock")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(IcePalette.sky)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("下次财报发布 · \(earn.date)（\(earn.sessionLabel)）")
+                            .font(.footnote.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.ink)
+                        if let eps = earn.epsEstimate {
+                            Text(String(format: "市场一致预期 EPS $%.2f", eps))
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkSecondary)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 13)
+                .background(IcePalette.subSurface.opacity(0.6))
+
+                IceHairline()
+            }
 
             VStack(alignment: .leading, spacing: 14) {
+                IceSectionHeader("官方财报趋势", trailingTitle: subtitle)
+
                 IceLiquidSegmentedBar(selection: $chartTab, options: tabOptions)
                     .onChange(of: chartTab) { _, _ in
                         selectedPeriodIndex = nil
@@ -172,27 +253,28 @@ struct StockSecFinancialsCard: View {
                 case .rdAndCash:
                     rdAndCashFlowChart(periods)
                 }
-
-                if let bs = financials.balanceSheet {
-                    IceHairline()
-                    balanceSheetSummaryRow(bs)
-                }
-
-                if !filings.isEmpty {
-                    IceHairline()
-                    secFilingsInlineList
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .iceGlassCard(cornerRadius: 20, padding: 16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 16)
+
+            if let bs = financials.balanceSheet {
+                IceSectionBand()
+                balanceSheetSection(bs)
+            }
+
+            if !filings.isEmpty {
+                IceSectionBand()
+                secFilingsSection
+            }
         }
+        .background(Color.white)
         .accessibilityIdentifier("stock_sec_financials_card")
     }
 
     private func activePeriodMetricsHeader(_ p: StockFinancialPeriodDTO) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("\(p.label)（截至 \(p.periodEnd)）")
+                Text("\(p.label) · 截至 \(p.periodEnd)")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(IcePalette.inkSecondary)
@@ -208,7 +290,7 @@ struct StockSecFinancialsCard: View {
             HStack(spacing: 0) {
                 switch chartTab {
                 case .revenueNet:
-                    metricMiniCol("营收", formatCompact(p.revenue), color: IcePalette.sky)
+                    metricMiniCol("营业收入", formatCompact(p.revenue), color: IcePalette.sky)
                     metricMiniCol("净利润", formatCompact(p.netIncome), color: IcePalette.sage)
                     metricMiniCol("摊薄 EPS", p.epsDiluted.map { String(format: "%@%.2f", currencySymbol, $0) } ?? "—", color: IcePalette.ink)
                 case .margins:
@@ -225,15 +307,16 @@ struct StockSecFinancialsCard: View {
     }
 
     private func metricMiniCol(_ title: String, _ value: String, color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: 11))
+                .font(.caption)
                 .foregroundStyle(IcePalette.inkTertiary)
             Text(value)
-                .font(.subheadline.weight(.bold))
+                .font(.headline.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -248,7 +331,7 @@ struct StockSecFinancialsCard: View {
                     )
                     .position(by: .value("口径", "营收"))
                     .foregroundStyle(selectedPeriodIndex == idx ? IcePalette.ink : IcePalette.sky)
-                    .cornerRadius(4)
+                    .cornerRadius(3)
                 }
                 if let ni = p.netIncome {
                     BarMark(
@@ -257,7 +340,7 @@ struct StockSecFinancialsCard: View {
                     )
                     .position(by: .value("口径", "净利润"))
                     .foregroundStyle(ni >= 0 ? IcePalette.sage : IcePalette.coral)
-                    .cornerRadius(4)
+                    .cornerRadius(3)
                 }
             }
         }
@@ -267,7 +350,7 @@ struct StockSecFinancialsCard: View {
                 if let idx = val.as(Int.self), idx >= 0, idx < periods.count {
                     AxisValueLabel {
                         Text(periods[idx].label)
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
@@ -281,14 +364,14 @@ struct StockSecFinancialsCard: View {
                 AxisValueLabel {
                     if let d = val.as(Double.self) {
                         Text(String(format: "%.0fB", d))
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
                 }
             }
         }
-        .frame(height: 156)
+        .frame(height: 178)
         .sensoryFeedback(.selection, trigger: selectedPeriodIndex)
     }
 
@@ -304,7 +387,7 @@ struct StockSecFinancialsCard: View {
                     .foregroundStyle(IcePalette.aqua)
                     .lineStyle(StrokeStyle(lineWidth: 2.2))
                     .symbol(.circle)
-                    .symbolSize(26)
+                    .symbolSize(28)
                 }
                 if let om = p.operatingMarginPct {
                     LineMark(
@@ -324,7 +407,7 @@ struct StockSecFinancialsCard: View {
                     .foregroundStyle(IcePalette.sage)
                     .lineStyle(StrokeStyle(lineWidth: 2.2))
                     .symbol(.circle)
-                    .symbolSize(24)
+                    .symbolSize(26)
                 }
             }
         }
@@ -334,7 +417,7 @@ struct StockSecFinancialsCard: View {
                 if let idx = val.as(Int.self), idx >= 0, idx < periods.count {
                     AxisValueLabel {
                         Text(periods[idx].label)
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
@@ -348,14 +431,14 @@ struct StockSecFinancialsCard: View {
                 AxisValueLabel {
                     if let d = val.as(Double.self) {
                         Text(String(format: "%.0f%%", d))
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
                 }
             }
         }
-        .frame(height: 156)
+        .frame(height: 178)
         .sensoryFeedback(.selection, trigger: selectedPeriodIndex)
     }
 
@@ -369,7 +452,7 @@ struct StockSecFinancialsCard: View {
                     )
                     .position(by: .value("口径", "研发"))
                     .foregroundStyle(IcePalette.wisteria)
-                    .cornerRadius(4)
+                    .cornerRadius(3)
                 }
                 if let fcf = p.freeCashFlow {
                     BarMark(
@@ -378,7 +461,7 @@ struct StockSecFinancialsCard: View {
                     )
                     .position(by: .value("口径", "自由现金流"))
                     .foregroundStyle(fcf >= 0 ? IcePalette.sage : IcePalette.coral)
-                    .cornerRadius(4)
+                    .cornerRadius(3)
                 }
             }
         }
@@ -388,7 +471,7 @@ struct StockSecFinancialsCard: View {
                 if let idx = val.as(Int.self), idx >= 0, idx < periods.count {
                     AxisValueLabel {
                         Text(periods[idx].label)
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
@@ -402,60 +485,56 @@ struct StockSecFinancialsCard: View {
                 AxisValueLabel {
                     if let d = val.as(Double.self) {
                         Text(String(format: "%.0fB", d))
-                            .font(.system(size: 10))
+                            .font(.system(size: 10.5))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
                 }
             }
         }
-        .frame(height: 156)
+        .frame(height: 178)
         .sensoryFeedback(.selection, trigger: selectedPeriodIndex)
     }
 
-    private func balanceSheetSummaryRow(_ bs: StockBalanceSheetDTO) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("资产负债快照")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(IcePalette.inkSecondary)
-                Spacer()
-                Text("截至 \(bs.asOf)")
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-                    .foregroundStyle(IcePalette.inkTertiary)
-            }
+    private func balanceSheetSection(_ bs: StockBalanceSheetDTO) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            IceSectionHeader("资产负债快照", trailingTitle: "截至 \(bs.asOf)")
             HStack(spacing: 0) {
                 metricMiniCol("现金及短投", formatCompact(bs.cashAndShortTerm), color: IcePalette.sage)
                 metricMiniCol("有息债务", formatCompact(bs.totalDebt), color: IcePalette.amber)
                 metricMiniCol("股东权益", formatCompact(bs.stockholdersEquity), color: IcePalette.ink)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
-    private var secFilingsInlineList: some View {
-        let visible = showAllFilings ? filings : Array(filings.prefix(4))
-        return VStack(alignment: .leading, spacing: 8) {
+    private var secFilingsSection: some View {
+        let visible = showAllFilings ? filings : Array(filings.prefix(5))
+        return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("SEC 官方公告原件")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(IcePalette.inkSecondary)
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(IcePalette.ink)
                 Spacer()
-                if filings.count > 4 {
+                if filings.count > 5 {
                     Button(showAllFilings ? "收起" : "全部 \(filings.count) 份") {
                         withAnimation(IceSpring.crisp) { showAllFilings.toggle() }
                     }
-                    .font(.caption.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
                     .buttonStyle(.plain)
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 6)
 
-            ForEach(visible) { f in
+            ForEach(Array(visible.enumerated()), id: \.element.id) { idx, f in
                 Button {
                     if let url = URL(string: f.url) { onOpenURL(url) }
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 10) {
                         IcePillBadge(
                             f.form,
                             color: (f.form.hasPrefix("10-K") || f.form.hasPrefix("20-F"))
@@ -463,24 +542,30 @@ struct StockSecFinancialsCard: View {
                                 : (f.form.hasPrefix("10-Q") ? IcePalette.sky : IcePalette.aqua)
                         )
                         Text(f.label)
-                            .font(.caption.weight(.semibold))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(IcePalette.ink)
                             .lineLimit(1)
                         Spacer()
                         Text(f.filingDate)
-                            .font(.system(size: 11))
+                            .font(.caption)
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .foregroundStyle(IcePalette.sky)
                     }
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+
+                if idx < visible.count - 1 {
+                    IceHairline(insetLeading: 16)
+                }
             }
         }
+        .padding(.bottom, 8)
     }
 
     private func formatCompact(_ raw: Double?) -> String {
@@ -499,7 +584,7 @@ struct StockSecFinancialsCard: View {
     }
 }
 
-// MARK: - 3. Finnhub BYOK Commercial Valuation, Consensus, Insider & Earnings Card
+// MARK: - 3. Finnhub BYOK Valuation & Street Consensus (直铺纯白券商矩阵)
 
 struct StockBYOKFundamentalsCard: View {
     let enrichment: BYOKStockEnrichment
@@ -508,6 +593,10 @@ struct StockBYOKFundamentalsCard: View {
     private var metricCells: [(String, String)] {
         guard let m = enrichment.metrics else { return [] }
         var cells: [(String, String)] = []
+        if let mc = enrichment.profile?.marketCapM, mc > 0 {
+            let text = mc >= 1_000_000 ? String(format: "$%.2fT", mc / 1_000_000) : String(format: "$%.1fB", mc / 1_000)
+            cells.append(("总市值", text))
+        }
         if let v = m.peTTM { cells.append(("市盈率 PE", String(format: "%.1fx", v))) }
         if let v = m.forwardPE { cells.append(("远期 PE", String(format: "%.1fx", v))) }
         if let v = m.psTTM { cells.append(("市销率 PS", String(format: "%.1fx", v))) }
@@ -515,171 +604,121 @@ struct StockBYOKFundamentalsCard: View {
         if let v = m.roeTTM { cells.append(("ROE (TTM)", String(format: "%.1f%%", v))) }
         if let v = m.grossMarginTTM { cells.append(("毛利率", String(format: "%.1f%%", v))) }
         if let v = m.revenueGrowthYoy { cells.append(("营收增速", IceFormat.signedPercent(v, digits: 1))) }
-        if let v = m.beta { cells.append(("Beta 波动", String(format: "%.2f", v))) }
+        if let v = m.beta { cells.append(("Beta", String(format: "%.2f", v))) }
         if let v = m.dividendYield, v > 0 { cells.append(("股息率", String(format: "%.2f%%", v))) }
-        return Array(cells.prefix(6))
+        return Array(cells.prefix(9))
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            IceSectionHeader("BYOK 估值与市场共识", trailingTitle: "Finnhub 端侧直连")
+        VStack(alignment: .leading, spacing: 16) {
+            IceSectionHeader("关键估值与共识", trailingTitle: "Finnhub 端侧直连")
 
-            VStack(alignment: .leading, spacing: 14) {
-                if !metricCells.isEmpty {
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                        alignment: .leading,
-                        spacing: 10
-                    ) {
-                        ForEach(metricCells, id: \.0) { title, val in
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(title)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                                Text(val)
-                                    .font(.subheadline.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.ink)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .iceSubTile(cornerRadius: 11)
-                        }
-                    }
-                }
-
-                // 52 周区间游标
-                if let hi = enrichment.metrics?.week52High,
-                   let lo = enrichment.metrics?.week52Low,
-                   hi > lo {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("52 周价格区间")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                            Spacer()
-                            if let cur = currentPrice {
-                                let posPct = min(max((cur - lo) / (hi - lo), 0), 1) * 100
-                                Text(String(format: "当前位于 %.0f%% 分位", posPct))
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.sky)
-                            }
-                        }
-                        let curPos = currentPrice.map { TargetPriceGeometry.normalizedPosition(value: $0, low: lo, high: hi) }
-                        IceRangeGaugeView(medianPosition: 0.5, currentPosition: curPos)
-                        HStack {
-                            Text(String(format: "低 $%.2f", lo))
+            if !metricCells.isEmpty {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3),
+                    alignment: .leading,
+                    spacing: 14
+                ) {
+                    ForEach(metricCells, id: \.0) { title, val in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title)
                                 .font(.caption)
-                                .monospacedDigit()
                                 .foregroundStyle(IcePalette.inkTertiary)
-                            Spacer()
-                            Text(String(format: "高 $%.2f", hi))
-                                .font(.caption)
+                            Text(val)
+                                .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
-                        }
-                    }
-                }
-
-                // 华尔街卖方评级分布（纯客观人数统计）
-                if let rec = enrichment.recommendation, rec.total > 0 {
-                    IceHairline()
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack {
-                            Text("卖方评级分布统计（\(rec.total) 位分析师）")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                            Spacer()
-                            Text(rec.period)
-                                .font(.system(size: 11))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
-                        }
-                        Canvas { ctx, size in
-                            let w = size.width
-                            let h = size.height
-                            let tot = Double(max(rec.total, 1))
-                            let segments: [(Int, Color)] = [
-                                (rec.bullishCount, IcePalette.sage),
-                                (rec.hold, IcePalette.amber),
-                                (rec.bearishCount, IcePalette.coral),
-                            ].filter { $0.0 > 0 }
-                            let gap: CGFloat = 2
-                            let usableW = max(1, w - gap * CGFloat(max(0, segments.count - 1)))
-                            var x: CGFloat = 0
-                            for (count, color) in segments {
-                                let segW = max(4, usableW * CGFloat(Double(count) / tot))
-                                let rect = CGRect(x: x, y: 0, width: min(segW, max(0, w - x)), height: h)
-                                ctx.fill(Path(roundedRect: rect, cornerRadius: h / 2), with: .color(color))
-                                x += segW + gap
-                            }
-                        }
-                        .frame(height: 8)
-
-                        HStack(spacing: 12) {
-                            Text("偏多 \(rec.bullishCount)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.sage)
-                            Text("中性持有 \(rec.hold)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.amber)
-                            Text("偏谨慎 \(rec.bearishCount)")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.coral)
-                            Spacer()
-                        }
-                    }
-                }
-
-                // 高管内部人买卖情绪 + 下次财报日历
-                if enrichment.insiderSentiment != nil || enrichment.upcomingEarnings != nil {
-                    IceHairline()
-                    HStack(alignment: .top, spacing: 10) {
-                        if let ins = enrichment.insiderSentiment {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("近 \(ins.monthsCount) 月内部人情绪")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                                Text(String(format: "MSPR %+.1f", ins.avgMspr))
-                                    .font(.subheadline.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(ins.avgMspr >= 0 ? IcePalette.sage : IcePalette.coral)
-                                Text(ins.netChangeShares >= 0 ? "期间净增持" : "期间净减持")
-                                    .font(.caption2)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .iceSubTile(cornerRadius: 12)
-                        }
-
-                        if let earn = enrichment.upcomingEarnings {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("下次财报日历")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                                Text(earn.date)
-                                    .font(.subheadline.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.sky)
-                                let epsPart = earn.epsEstimate.map { String(format: "预期 EPS $%.2f", $0) } ?? earn.sessionLabel
-                                Text("\(earn.sessionLabel) · \(epsPart)")
-                                    .font(.caption2)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(1)
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .iceSubTile(cornerRadius: 12)
+                                .foregroundStyle(IcePalette.ink)
                         }
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .iceGlassCard(cornerRadius: 20, padding: 16)
+
+            if let hi = enrichment.metrics?.week52High,
+               let lo = enrichment.metrics?.week52Low,
+               hi > lo {
+                IceHairline()
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Text("52 周价格区间")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
+                        Spacer()
+                        if let cur = currentPrice {
+                            let posPct = min(max((cur - lo) / (hi - lo), 0), 1) * 100
+                            Text(String(format: "当前 %.0f%% 分位", posPct))
+                                .font(.caption.weight(.semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.sky)
+                        }
+                    }
+                    let curPos = currentPrice.map { TargetPriceGeometry.normalizedPosition(value: $0, low: lo, high: hi) }
+                    IceRangeGaugeView(medianPosition: 0.5, currentPosition: curPos)
+                    HStack {
+                        Text(String(format: "52W 低 $%.2f", lo))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.inkTertiary)
+                        Spacer()
+                        Text(String(format: "52W 高 $%.2f", hi))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.inkTertiary)
+                    }
+                }
+            }
+
+            if let rec = enrichment.recommendation, rec.total > 0 {
+                IceHairline()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("卖方机构分布（\(rec.total) 位分析师）")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
+                        Spacer()
+                        Text(rec.period)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.inkTertiary)
+                    }
+                    Canvas { ctx, size in
+                        let w = size.width
+                        let h = size.height
+                        let tot = Double(max(rec.total, 1))
+                        let segments: [(Int, Color)] = [
+                            (rec.bullishCount, IcePalette.sage),
+                            (rec.hold, IcePalette.amber),
+                            (rec.bearishCount, IcePalette.coral),
+                        ].filter { $0.0 > 0 }
+                        let gap: CGFloat = 2
+                        let usableW = max(1, w - gap * CGFloat(max(0, segments.count - 1)))
+                        var x: CGFloat = 0
+                        for (count, color) in segments {
+                            let segW = max(4, usableW * CGFloat(Double(count) / tot))
+                            let rect = CGRect(x: x, y: 0, width: min(segW, max(0, w - x)), height: h)
+                            ctx.fill(Path(roundedRect: rect, cornerRadius: h / 2), with: .color(color))
+                            x += segW + gap
+                        }
+                    }
+                    .frame(height: 8)
+
+                    HStack(spacing: 14) {
+                        Text("偏多 \(rec.bullishCount)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(IcePalette.sage)
+                        Text("持有 \(rec.hold)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(IcePalette.amber)
+                        Text("偏谨慎 \(rec.bearishCount)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(IcePalette.coral)
+                        Spacer()
+                    }
+                }
+            }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .background(Color.white)
         .accessibilityIdentifier("stock_byok_fundamentals_card")
     }
 }

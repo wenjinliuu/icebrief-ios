@@ -1,0 +1,461 @@
+import AuthenticationServices
+import StoreKit
+import SwiftUI
+
+/// 独立「设置」Tab：集中承载 IceBrief Pro 订阅、Multi-BYOK 双核数据源、账号云同步、双语/推送偏好与合规支持
+struct SettingsView: View {
+    @Bindable var store: AppStore
+
+    @State private var showBYOKSheet = false
+    @State private var showPaywall = false
+    @State private var showDeleteConfirm = false
+    @State private var activeLegalURL: IdentifiableURL?
+    @State private var statusBanner: String?
+    @State private var byokConfig = BYOKMultiConfig()
+
+    private let languageOptions: [IceLiquidSegmentedBar<NewsLanguageMode>.Option] =
+        NewsLanguageMode.allCases.map { .init(id: $0, title: $0.label) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let statusBanner {
+                        HStack(spacing: 10) {
+                            Image(systemName: "info.circle.fill")
+                                .foregroundStyle(IcePalette.sky)
+                            Text(statusBanner)
+                                .font(.footnote)
+                                .foregroundStyle(IcePalette.ink)
+                            Spacer()
+                            Button("知道了") {
+                                withAnimation(IceSpring.crisp) { self.statusBanner = nil }
+                            }
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(IcePalette.sky)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(IcePalette.glacier)
+                    }
+
+                    // 1. IceBrief Pro 光学权益横幅
+                    subscriptionBanner
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+
+                    IceSectionBand()
+
+                    // 2. Multi-BYOK 双核数据源
+                    byokDataSourceSection
+
+                    IceSectionBand()
+
+                    // 3. 账号与云端同步（游客免登 + 可选 Apple / Google + 一键删号）
+                    accountSection
+
+                    IceSectionBand()
+
+                    // 4. 阅读语言与雷达推送
+                    preferencesSection
+
+                    IceSectionBand()
+
+                    // 5. 合规与支持
+                    complianceSection
+
+                    Text(AppConfig.complianceDisclaimer)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkTertiary)
+                        .lineSpacing(3)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 18)
+                }
+            }
+            .background(Color.white.ignoresSafeArea())
+            .scrollIndicators(.hidden)
+            .navigationTitle("设置")
+            .toolbarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    IceFloatingSearchButton(inSystemToolbar: true) {
+                        store.showSearch = true
+                    }
+                }
+            }
+            .task {
+                byokConfig = await BYOKMarketClient.shared.multiConfig()
+            }
+            .sheet(isPresented: $showBYOKSheet) {
+                BYOKConfigSheet {
+                    Task {
+                        byokConfig = await BYOKMarketClient.shared.multiConfig()
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationCornerRadius(24)
+            }
+            .sheet(isPresented: $showPaywall) {
+                ProSubscriptionSheet(storeKit: store.storeKit) { url in
+                    showPaywall = false
+                    activeLegalURL = IdentifiableURL(url)
+                }
+                .presentationCornerRadius(24)
+            }
+            .sheet(item: $activeLegalURL) { item in
+                SafariSheetView(url: item.url)
+                    .ignoresSafeArea()
+            }
+            .alert("确认彻底删除云端账号？", isPresented: $showDeleteConfirm) {
+                Button("取消", role: .cancel) {}
+                Button("永久删除账号", role: .destructive) {
+                    Task {
+                        let ok = await store.auth.deleteAccount()
+                        withAnimation(IceSpring.crisp) {
+                            statusBanner = ok
+                                ? "已彻底删除云端账号与同步数据，当前已切换为游客模式。"
+                                : (store.auth.errorMessage ?? "删除账号失败，请稍后重试")
+                        }
+                    }
+                }
+            } message: {
+                Text("将立即清除 Cloudflare D1 中的账号档案、云端自选、收藏与推送绑定记录，操作不可恢复。您的本机自选数据可继续以游客模式使用。")
+            }
+        }
+    }
+
+    // MARK: - 1. Pro Banner
+
+    private var subscriptionBanner: some View {
+        Button {
+            showPaywall = true
+        } label: {
+            HStack(spacing: 14) {
+                LivingIceCoreView(
+                    temperature: store.storeKit.isProActive ? 7.5 : 11.5,
+                    iceDepth: 88,
+                    crackCount: 0,
+                    size: 54,
+                    animated: false
+                )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(store.storeKit.isProActive ? "IceBrief Pro 生效中" : "升级 IceBrief Pro")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(IcePalette.ink)
+                        IcePillBadge(
+                            store.storeKit.isProActive ? "已解锁" : "7 天试用",
+                            color: store.storeKit.isProActive ? IcePalette.sage : IcePalette.sky
+                        )
+                    }
+                    Text(
+                        store.storeKit.isProActive
+                            ? "已解锁全部个股全息、30 日冰层剖面与完整冰析长图"
+                            : "月付 / 年付灵活订阅 · 随时可在 Apple ID 设置取消"
+                    )
+                    .font(.caption)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 4)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(IcePalette.sky)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .iceHeroCard(cornerRadius: 16, padding: 14)
+        }
+        .iceCrystallinePress()
+    }
+
+    // MARK: - 2. Multi-BYOK Dual-Core Data Sources
+
+    private var byokDataSourceSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            IceSectionHeader("个人行情与新闻数据源（BYOK）", trailingTitle: "仅存本机 Keychain")
+
+            Button {
+                showBYOKSheet = true
+            } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("Multi-BYOK 双核配置", systemImage: "key.fill")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
+                        Spacer()
+                        IcePillBadge(
+                            byokConfig.hasAnyKey ? byokConfig.statusSummary : "未配置",
+                            color: byokConfig.hasAnyKey ? IcePalette.sage : IcePalette.inkSecondary
+                        )
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(IcePalette.inkTertiary)
+                    }
+
+                    HStack(spacing: 8) {
+                        providerStatusChip("Finnhub 实时/估值/新闻", active: byokConfig.hasFinnhub)
+                        providerStatusChip("Twelve Data 日 K 线", active: byokConfig.hasTwelveData)
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .background(Color.white)
+    }
+
+    private func providerStatusChip(_ title: String, active: Bool) -> some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(active ? IcePalette.sage : IcePalette.inkTertiary.opacity(0.45))
+                .frame(width: 6, height: 6)
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(active ? IcePalette.ink : IcePalette.inkTertiary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .iceSubTile(cornerRadius: 8)
+    }
+
+    // MARK: - 3. Account & Cloud Sync
+
+    private var accountSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            IceSectionHeader("账号与云端同步", trailingTitle: "可选")
+
+            if let user = store.auth.currentUser {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(user.nickname ?? user.email ?? "已登录用户")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(IcePalette.ink)
+                        Text("登录方式：\(user.provider == "apple" ? "Sign in with Apple" : "Google Sign-In")")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                    }
+                    Spacer()
+                    IcePillBadge("云端已同步", color: IcePalette.sage)
+                }
+
+                HStack(spacing: 10) {
+                    Button("立即同步") {
+                        Task {
+                            await store.auth.pushState(
+                                watchlist: store.watchlist,
+                                bookmarks: store.bookmarkedSlugs,
+                                followedSegments: store.followedSegments,
+                                pushRules: store.pushRules
+                            )
+                            withAnimation(IceSpring.crisp) {
+                                statusBanner = "已同步至云端。"
+                            }
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(IcePalette.sky)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .iceSubTile(cornerRadius: 10)
+                    .buttonStyle(.plain)
+
+                    Button("退出登录") {
+                        store.auth.signOut()
+                        withAnimation(IceSpring.crisp) {
+                            statusBanner = "已退出账号，切换为本地/iCloud 游客模式。"
+                        }
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 38)
+                    .iceSubTile(cornerRadius: 10)
+                    .buttonStyle(.plain)
+                }
+
+                Button(role: .destructive) {
+                    showDeleteConfirm = true
+                } label: {
+                    Text("删除账号（清除全部云端数据）")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(IcePalette.coral)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(IcePalette.coral.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("delete_account_button")
+            } else {
+                Text("游客免登录即可浏览公开首页、探索与精选冰析。可选登录 Apple 或 Google 账号，自动合并本机自选并开启跨设备云同步。")
+                    .font(.footnote)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .lineSpacing(3)
+
+                SignInWithAppleButton(.signIn) { request in
+                    request.requestedScopes = [.fullName, .email]
+                } onCompletion: { result in
+                    Task {
+                        if let merged = await store.auth.handleAppleAuthorization(
+                            result,
+                            mergeWatchlist: store.watchlist,
+                            mergeBookmarks: store.bookmarkedSlugs,
+                            mergeFollowedSegments: store.followedSegments
+                        ) {
+                            store.applyMergedCloudState(merged)
+                            withAnimation(IceSpring.crisp) {
+                                statusBanner = "Apple 登录成功，已合并自选。"
+                            }
+                        } else if let err = store.auth.errorMessage {
+                            withAnimation(IceSpring.crisp) {
+                                statusBanner = err
+                            }
+                        }
+                    }
+                }
+                .signInWithAppleButtonStyle(.black)
+                .frame(height: 46)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                Button {
+                    Task {
+                        if let merged = await store.auth.signInWithGoogle(
+                            mergeWatchlist: store.watchlist,
+                            mergeBookmarks: store.bookmarkedSlugs,
+                            mergeFollowedSegments: store.followedSegments
+                        ) {
+                            store.applyMergedCloudState(merged)
+                            withAnimation(IceSpring.crisp) {
+                                statusBanner = "Google 登录成功，已合并自选。"
+                            }
+                        } else if let err = store.auth.errorMessage {
+                            withAnimation(IceSpring.crisp) {
+                                statusBanner = err
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "g.circle.fill")
+                            .font(.body.weight(.bold))
+                        Text("使用 Google 登录")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .foregroundStyle(IcePalette.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .iceCrystallinePress()
+                .disabled(store.auth.isBusy)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .background(Color.white)
+    }
+
+    // MARK: - 4. Reading Language & Push Notifications
+
+    private var preferencesSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            IceSectionHeader("阅读偏好与雷达提醒")
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("重要新闻显示语言")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(IcePalette.inkSecondary)
+                IceLiquidSegmentedBar(
+                    selection: $store.newsLanguageMode,
+                    options: languageOptions
+                )
+            }
+
+            IceHairline()
+
+            VStack(spacing: 12) {
+                Toggle("自选雷达推送提醒", isOn: $store.pushRules.enabled)
+                    .font(.subheadline.weight(.medium))
+                    .tint(IcePalette.sky)
+                    .onChange(of: store.pushRules.enabled) { _, enabled in
+                        if enabled {
+                            Task {
+                                let ok = await store.push.requestAuthorizationAndRegister()
+                                if !ok {
+                                    withAnimation(IceSpring.crisp) {
+                                        statusBanner = "系统未授予通知权限，可在 iOS 设置中开启。"
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                if store.pushRules.enabled {
+                    Toggle("盘前焦点异动", isOn: $store.pushRules.premarketDigest)
+                        .font(.subheadline)
+                        .tint(IcePalette.sky)
+                    Toggle("期权强异动放量", isOn: $store.pushRules.optionSurge)
+                        .font(.subheadline)
+                        .tint(IcePalette.sky)
+                    Toggle("外资公开目标价调整", isOn: $store.pushRules.ratingChange)
+                        .font(.subheadline)
+                        .tint(IcePalette.sky)
+                    HStack {
+                        Text("免打扰时段")
+                            .font(.subheadline)
+                            .foregroundStyle(IcePalette.ink)
+                        Spacer()
+                        Text("\(store.pushRules.quietHoursStart) – \(store.pushRules.quietHoursEnd)")
+                            .font(.footnote.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.inkSecondary)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .background(Color.white)
+    }
+
+    // MARK: - 5. Compliance & Support
+
+    private var complianceSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            IceSectionHeader("合规与支持")
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
+
+            legalRow("隐私政策（Privacy Policy）", url: AppConfig.privacyPolicyURL)
+            IceHairline(insetLeading: 16)
+            legalRow("服务条款（Terms of Service）", url: AppConfig.termsOfServiceURL)
+            IceHairline(insetLeading: 16)
+            legalRow("技术支持与联系我们", url: AppConfig.supportURL)
+        }
+        .padding(.bottom, 4)
+        .background(Color.white)
+    }
+
+    private func legalRow(_ title: String, url: URL) -> some View {
+        Button {
+            activeLegalURL = IdentifiableURL(url)
+        } label: {
+            HStack {
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(IcePalette.ink)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(IcePalette.inkTertiary)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

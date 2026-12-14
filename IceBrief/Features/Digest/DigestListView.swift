@@ -5,8 +5,6 @@ struct DigestListView: View {
     @State private var selectedCategory = "all"
     @State private var listData: DigestListResponseDTO?
     @State private var loadState: LoadState = .idle
-    @State private var activeSlug: String?
-    @Namespace private var categoryNS
 
     private let defaultCategories: [DigestCategoryDTO] = [
         DigestCategoryDTO(id: "all", label: "全部"),
@@ -17,90 +15,92 @@ struct DigestListView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                IceFrostBackground()
+        NavigationStack(path: $store.digestPath) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    dailyReportsQuickRail
 
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 20) {
-                        dailyReportsQuickRail
+                    IceSectionBand()
 
-                        liquidCategoryStrip
+                    categoryStrip
 
-                        if loadState.isLoading && listData == nil {
-                            ProgressView("正在同步冰析刊物…")
-                                .font(.footnote)
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 44)
-                        } else if let err = loadState.errorMessage, listData == nil {
-                            errorCard(err)
-                        } else if let items = listData?.items, !items.isEmpty {
-                            // 杂志头版主推（第一篇）
-                            if let lead = items.first {
-                                Button {
-                                    activeSlug = lead.slug
-                                } label: {
-                                    leadCoverCard(lead)
-                                }
-                                .iceCrystallinePress()
+                    IceHairline()
+
+                    if loadState.isLoading && listData == nil {
+                        ProgressView("正在同步冰析刊物…")
+                            .font(.footnote)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 56)
+                    } else if let err = loadState.errorMessage, listData == nil {
+                        errorView(err)
+                    } else if let items = listData?.items, !items.isEmpty {
+                        if let lead = items.first {
+                            Button {
+                                store.digestPath.append(DigestRoute(lead.slug))
+                            } label: {
+                                leadEditorialCover(lead)
                             }
+                            .buttonStyle(.plain)
 
-                            // 其余刊物开放式精排流（告别厚重堆叠卡片）
-                            if items.count > 1 {
-                                VStack(alignment: .leading, spacing: 11) {
-                                    IceSectionHeader(
-                                        "近期冰析",
-                                        trailingTitle: listData.map { "共 \($0.total) 篇" }
-                                    )
-
-                                    VStack(spacing: 0) {
-                                        let rest = Array(items.dropFirst())
-                                        ForEach(Array(rest.enumerated()), id: \.element.id) { idx, item in
-                                            Button {
-                                                activeSlug = item.slug
-                                            } label: {
-                                                editorialDigestRow(item)
-                                            }
-                                            .buttonStyle(.plain)
-
-                                            if idx < rest.count - 1 {
-                                                IceHairline()
-                                            }
-                                        }
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 4)
-                                    .background(Color.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                            .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
-                                    )
-                                }
-                            }
-                        } else {
-                            emptyPublicWhitelistCard
+                            IceSectionBand()
                         }
 
-                        Text(listData?.disclaimer ?? AppConfig.complianceDisclaimer)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkTertiary)
-                            .lineSpacing(3)
-                            .padding(.horizontal, 2)
-                            .padding(.bottom, 18)
+                        if items.count > 1 {
+                            IceSectionHeader(
+                                "近期冰析",
+                                trailingTitle: listData.map { "共 \($0.total) 篇" }
+                            )
+                            .padding(.horizontal, 16)
+                            .padding(.top, 16)
+                            .padding(.bottom, 6)
+
+                            let rest = Array(items.dropFirst())
+                            ForEach(Array(rest.enumerated()), id: \.element.id) { idx, item in
+                                Button {
+                                    store.digestPath.append(DigestRoute(item.slug))
+                                } label: {
+                                    editorialDigestRow(item)
+                                }
+                                .buttonStyle(.plain)
+
+                                if idx < rest.count - 1 {
+                                    IceHairline(insetLeading: 16)
+                                }
+                            }
+                        }
+                    } else {
+                        ContentUnavailableView(
+                            "公开白名单刊物待发布",
+                            systemImage: "checkmark.shield",
+                            description: Text("冰块简报严格执行公开内容白名单机制，仅展示显式标记为公开授权的原创观点与合规编译专题。")
+                        )
+                        .padding(.vertical, 48)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
+
+                    Text(listData?.disclaimer ?? AppConfig.complianceDisclaimer)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkTertiary)
+                        .lineSpacing(3)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 18)
                 }
-                .scrollIndicators(.hidden)
-                .scrollEdgeEffectStyle(.soft, for: .all)
-                .refreshable {
-                    await load(forceRefresh: true)
-                    await store.loadReports(forceRefresh: true)
-                }
+            }
+            .background(Color.white.ignoresSafeArea())
+            .scrollIndicators(.hidden)
+            .refreshable {
+                await load(forceRefresh: true)
+                await store.loadReports(forceRefresh: true)
             }
             .navigationTitle("冰析")
             .toolbarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    IceFloatingSearchButton(inSystemToolbar: true) {
+                        store.showSearch = true
+                    }
+                }
+            }
             .task(id: selectedCategory) {
                 await load(forceRefresh: false)
                 if store.dailyReports.isEmpty {
@@ -110,19 +110,22 @@ struct DigestListView: View {
             .onChange(of: store.activeDigestSlug) { _, slug in
                 if let slug {
                     store.activeDigestSlug = nil
-                    activeSlug = slug
+                    store.digestPath.append(DigestRoute(slug))
                 }
             }
-            .navigationDestination(item: $activeSlug) { slug in
-                DigestReaderView(slug: slug, store: store)
+            .navigationDestination(for: DigestRoute.self) { route in
+                DigestReaderView(slug: route.slug, store: store)
+            }
+            .navigationDestination(for: StockRoute.self) { route in
+                StockHubView(symbol: route.symbol, store: store)
             }
         }
     }
 
-    // MARK: - Daily Reports Strip
+    // MARK: - Daily Reports Quick Rail
 
     private var dailyReportsQuickRail: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 11) {
             IceSectionHeader("每日完整报告", trailingTitle: "支持 2× 导出")
 
             HStack(spacing: 9) {
@@ -153,54 +156,45 @@ struct DigestListView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 10)
-                        .background {
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .fill(Color.white)
-                                .shadow(color: Color(red: 13 / 255, green: 48 / 255, blue: 88 / 255).opacity(0.035), radius: 6, x: 0, y: 2)
-                        }
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                .strokeBorder(accent.opacity(0.22), lineWidth: 0.75)
-                        )
+                        .iceSubTile(cornerRadius: 12)
                     }
                     .iceCrystallinePress()
                 }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(Color.white)
     }
 
-    // MARK: - iOS 26 Liquid Glass Category Rail
+    // MARK: - Clean Category Strip
 
-    private var liquidCategoryStrip: some View {
+    private var categoryStrip: some View {
         let categories = listData?.categories ?? defaultCategories
         return ScrollView(.horizontal) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(categories) { cat in
-                        let isSel = selectedCategory == cat.id
-                        Button {
-                            withAnimation(IceSpring.liquid) {
-                                selectedCategory = cat.id
-                            }
-                        } label: {
-                            Text(cat.label)
-                                .font(.footnote.weight(isSel ? .bold : .medium))
-                                .foregroundStyle(isSel ? Color.white : IcePalette.inkSecondary)
-                                .padding(.horizontal, 15)
-                                .frame(minHeight: 35)
-                                .glassEffect(
-                                    isSel
-                                        ? .regular.tint(IcePalette.sky).interactive()
-                                        : .regular.interactive(),
-                                    in: .capsule
-                                )
-                                .glassEffectID(cat.id, in: categoryNS)
+            HStack(spacing: 8) {
+                ForEach(categories) { cat in
+                    let isSel = selectedCategory == cat.id
+                    Button {
+                        withAnimation(IceSpring.crisp) {
+                            selectedCategory = cat.id
                         }
-                        .buttonStyle(.plain)
+                    } label: {
+                        Text(cat.label)
+                            .font(.footnote.weight(isSel ? .bold : .medium))
+                            .foregroundStyle(isSel ? Color.white : IcePalette.inkSecondary)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 33)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(isSel ? IcePalette.ink : IcePalette.subSurface)
+                            )
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.vertical, 2)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
         .scrollIndicators(.hidden)
         .sensoryFeedback(.selection, trigger: selectedCategory)
@@ -208,9 +202,9 @@ struct DigestListView: View {
 
     // MARK: - Editorial Lead Cover & Stream Rows
 
-    private func leadCoverCard(_ item: DigestSummaryDTO) -> some View {
+    private func leadEditorialCover(_ item: DigestSummaryDTO) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 6) {
                     IcePillBadge(item.categoryLabel, color: IcePalette.sky)
                     Text(item.date)
@@ -248,8 +242,8 @@ struct DigestListView: View {
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(IcePalette.inkSecondary)
                             .padding(.horizontal, 7)
-                            .padding(.vertical, 3.5)
-                            .iceSubTile(cornerRadius: 7)
+                            .padding(.vertical, 3)
+                            .iceSubTile(cornerRadius: 6)
                     }
                 }
             }
@@ -258,8 +252,11 @@ struct DigestListView: View {
                 posterThumbnail(url: thumbURL, width: 88, height: 118)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceHeroCard(cornerRadius: 24, padding: 18)
+        .background(Color.white)
+        .contentShape(Rectangle())
     }
 
     private func editorialDigestRow(_ item: DigestSummaryDTO) -> some View {
@@ -315,8 +312,11 @@ struct DigestListView: View {
                 posterThumbnail(url: thumbURL, width: 72, height: 94)
             }
         }
-        .padding(.vertical, 13)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white)
+        .contentShape(Rectangle())
     }
 
     private func posterThumbnail(url: URL, width: CGFloat, height: CGFloat) -> some View {
@@ -336,38 +336,27 @@ struct DigestListView: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
         )
     }
 
-    private var emptyPublicWhitelistCard: some View {
-        ContentUnavailableView(
-            "公开白名单刊物待发布",
-            systemImage: "checkmark.shield",
-            description: Text("冰块简报严格执行公开内容白名单机制，仅展示显式标记为公开授权的原创观点与合规编译专题。")
-        )
-        .padding(.vertical, 28)
-    }
-
-    private func errorCard(_ message: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("冰析列表加载失败")
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(IcePalette.coral)
-            Text(message)
-                .font(.footnote)
-                .foregroundStyle(IcePalette.inkSecondary)
+    private func errorView(_ message: String) -> some View {
+        VStack(spacing: 12) {
+            ContentUnavailableView(
+                "冰析列表加载失败",
+                systemImage: "wifi.exclamationmark",
+                description: Text(message)
+            )
             Button("重试") {
                 Task { await load(forceRefresh: true) }
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.borderedProminent)
             .tint(IcePalette.sky)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .iceGlassCard()
+        .padding(.vertical, 44)
     }
 
     private func load(forceRefresh: Bool) async {

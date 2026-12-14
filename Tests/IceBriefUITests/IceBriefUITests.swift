@@ -9,12 +9,15 @@ final class IceBriefUITests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
 
-        // 1. 验证首页聚合雷达（跨资产条 + 今日冰度卡）
+        // 1. 验证首页纯白聚合雷达（活体冰核 + 跨资产条 + 右上角浮动搜索钮）
         let iceCard = app.buttons["ice_index_card"]
-        XCTAssertTrue(iceCard.waitForExistence(timeout: 10), "首页今日冰度卡片未出现")
+        XCTAssertTrue(iceCard.waitForExistence(timeout: 10), "首页今日冰度主舞台未出现")
 
         let crossStrip = app.descendants(matching: .any)["cross_asset_strip"]
         XCTAssertTrue(crossStrip.waitForExistence(timeout: 5), "跨资产参考条未出现")
+
+        let floatingSearch = app.buttons["global_floating_search_button"]
+        XCTAssertTrue(floatingSearch.waitForExistence(timeout: 5), "右上角浮动搜索按钮未出现")
 
         // 2. 打开冰度全景页（Ice Lab）并验证六面雷达与完成按钮
         iceCard.tap()
@@ -46,11 +49,18 @@ final class IceBriefUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["冰析"].waitForExistence(timeout: 5))
         }
 
-        // 5. 切换「自选」Tab（验证游客免登直接可见自选与设置）
+        // 5. 切换「自选」Tab（纯粹自选列表）
         let watchlistTab = tabButton(named: "自选", in: app)
         if watchlistTab.waitForExistence(timeout: 4) {
             watchlistTab.tap()
             XCTAssertTrue(app.navigationBars["自选"].waitForExistence(timeout: 5))
+        }
+
+        // 6. 切换独立「设置」Tab（验证游客免登即可进入完整设置页）
+        let settingsTab = tabButton(named: "设置", in: app)
+        if settingsTab.waitForExistence(timeout: 4) {
+            settingsTab.tap()
+            XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         }
     }
 

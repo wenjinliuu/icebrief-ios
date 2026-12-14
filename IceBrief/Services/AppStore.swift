@@ -1,6 +1,23 @@
 import Foundation
 import Observation
 import SwiftData
+import SwiftUI
+
+public struct StockRoute: Hashable, Sendable {
+    public let symbol: String
+
+    public init(_ symbol: String) {
+        self.symbol = symbol
+    }
+}
+
+public struct DigestRoute: Hashable, Sendable {
+    public let slug: String
+
+    public init(_ slug: String) {
+        self.slug = slug
+    }
+}
 
 public enum LoadState: Equatable {
     case idle
@@ -33,10 +50,14 @@ public final class AppStore {
     public let push: PushNotificationService
     private var modelContext: ModelContext?
 
-    // Tab 导航与跨页路由
+    // Tab 导航、全屏 Push 路由栈与右上角浮动搜索
     public var selectedTab: AppTab = .today
+    public var todayPath = NavigationPath()
+    public var explorePath = NavigationPath()
+    public var digestPath = NavigationPath()
+    public var watchlistPath = NavigationPath()
+    public var showSearch = false
     public var showIceLab = false
-    public var activeStockSymbol: String?
     public var activeDigestSlug: String?
     public var activeDailyReport: DailyReportRoute?
     public var activeExploreSegment: String?
@@ -289,17 +310,42 @@ public final class AppStore {
     }
 
     public func openSegment(_ segment: String) {
+        showSearch = false
         activeExploreTab = 0
         activeExploreSegment = segment
         activeExploreLayer = nil
         selectedTab = .explore
     }
 
+    /// 全屏证券详情推入：告别抽屉弹窗，直接压入当前 Tab 的原生 NavigationStack（支持左滑返回与同链连续跳转）
     public func openStock(_ symbol: String) {
-        activeStockSymbol = LocalSymbolResolver.resolve(symbol) ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let clean = LocalSymbolResolver.resolve(symbol) ?? symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !clean.isEmpty else { return }
+        showSearch = false
+        let route = StockRoute(clean)
+        switch selectedTab {
+        case .today:
+            todayPath.append(route)
+        case .explore:
+            explorePath.append(route)
+        case .digest:
+            digestPath.append(route)
+        case .watchlist:
+            watchlistPath.append(route)
+        case .settings:
+            selectedTab = .today
+            todayPath.append(route)
+        }
+    }
+
+    public func openDigest(_ slug: String) {
+        showSearch = false
+        selectedTab = .digest
+        digestPath.append(DigestRoute(slug))
     }
 
     public func openDailyReport(kind: DailyReportKind, date: String? = nil) {
+        showSearch = false
         activeDailyReport = DailyReportRoute(kind: kind, date: date)
     }
 
