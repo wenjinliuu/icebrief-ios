@@ -9,6 +9,21 @@ private final class InMemorySecretStore: SecretStoring, @unchecked Sendable {
     func remove(_ account: String) -> Bool { dict.removeValue(forKey: account); return true }
 }
 
+private final class DiskCacheCounterURLProtocol: URLProtocol {
+    nonisolated(unsafe) static var requestCount = 0
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.requestCount += 1
+        let json = #"{"values":[{"datetime":"2026-12-11","open":"180.0","high":"189.0","low":"179.0","close":"188.5","volume":"50000000"}]}"#.data(using: .utf8)!
+        let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: json)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 final class StockAndBYOKTests: XCTestCase {
     func testDualListingAndChineseAliasResolution() {
         XCTAssertEqual(LocalSymbolResolver.resolve("2330"), "TSM")
@@ -172,5 +187,106 @@ final class StockAndBYOKTests: XCTestCase {
         XCTAssertEqual(merged.count, 2)
         XCTAssertEqual(merged[0].id, "sec-1")
         XCTAssertEqual(merged[1].id, "byok-unique")
+    }
+
+    func testMultiBYOKDualCoreRoutingAndLegacyMigration() async {
+        let store = InMemorySecretStore()
+        // 模拟老用户单 Key（Massive）平滑迁移
+        store.set("massive", for: KeychainKeys.byokProvider)
+        store.set("legacy_ms_key", for: KeychainKeys.byokAPIKey)
+
+        let client = BYOKMarketClient(session: .shared, secrets: store)
+        let migrated = await client.multiConfig()
+        XCTAssertEqual(migrated.massiveKey, "legacy_ms_key")
+        XCTAssertEqual(migrated.primaryChartProvider, .massive)
+        XCTAssertEqual(migrated.newsProvider?.provider, .massive)
+        XCTAssertNil(migrated.quoteProvider)
+
+        // 升级到推荐双核（Finnhub + Twelve Data），校验各能力零浪费分工
+        await client.saveMultiConfig(BYOKMultiConfig(
+            finnhubKey: "fh_key_1",
+            twelveDataKey: "td_key_1",
+            massiveKey: "ms_key_1"
+        ))
+        let dual = await client.multiConfig()
+        XCTAssertEqual(dual.primaryChartProvider, .twelveData, "日 K 线应优先走 Twelve Data（800/天）")
+        XCTAssertEqual(dual.chartProvidersOrdered.map(\.provider), [.twelveData, .massive], "Twelve Data 失败时应回退 Massive")
+        XCTAssertEqual(dual.quoteProvider?.provider, .finnhub, "实时价应优先走 Finnhub（60/分），节省 Twelve Data 额度")
+        XCTAssertEqual(dual.newsProvider?.provider, .finnhub, "公司新闻应优先走 Finnhub")
+        XCTAssertEqual(dual.statusSummary, "Finnhub + Twelve Data 双核")
+
+        // 仅配 Twelve Data 时，实时价应兜底切到 Twelve Data
+        await client.saveMultiConfig(BYOKMultiConfig(twelveDataKey: "td_only"))
+        let tdOnly = await client.multiConfig()
+        XCTAssertEqual(tdOnly.quoteProvider?.provider, .twelveData)
+        XCTAssertNil(tdOnly.newsProvider)
+    }
+
+    func testFinnhubFreeEndpointsParsers() throws {
+        // 1. Live Quote
+        let qData = #"{"c":188.63,"d":3.21,"dp":1.73,"h":190.1,"l":184.5,"o":185.0,"pc":185.42}"#.data(using: .utf8)!
+        let q = try XCTUnwrap(BYOKMarketClient.parseFinnhubQuote(qData))
+        XCTAssertEqual(q.price, 188.63, accuracy: 0.01)
+        XCTAssertEqual(q.changePct ?? 0, 1.73, accuracy: 0.01)
+        XCTAssertEqual(q.source, "Finnhub 实时")
+
+        // 2. Company Profile 2
+        let pData = #"{"name":"NVIDIA Corp","exchange":"NASDAQ NMS - GLOBAL MARKET","finnhubIndustry":"Semiconductors","ipo":"1999-01-22","marketCapitalization":3450000,"shareOutstanding":24500,"weburl":"https://www.nvidia.com/","country":"US"}"#.data(using: .utf8)!
+        let prof = try XCTUnwrap(BYOKMarketClient.parseFinnhubProfile(pData))
+        XCTAssertEqual(prof.marketCapM ?? 0, 3450000, accuracy: 1)
+        XCTAssertEqual(prof.webUrl, "https://www.nvidia.com/")
+
+        // 3. Key Metrics
+        let mData = #"{"metric":{"peTTM":42.5,"forwardPE":31.2,"psTTM":24.8,"pbQuarterly":48.1,"grossMarginTTM":75.2,"netProfitMarginTTM":55.6,"roeTTM":118.4,"revenueGrowthTTMYoy":94.3,"52WeekHigh":212.0,"52WeekLow":96.4,"beta":1.65}}"#.data(using: .utf8)!
+        let met = try XCTUnwrap(BYOKMarketClient.parseFinnhubMetrics(mData))
+        XCTAssertEqual(met.peTTM ?? 0, 42.5, accuracy: 0.01)
+        XCTAssertEqual(met.week52High ?? 0, 212.0, accuracy: 0.01)
+        XCTAssertEqual(met.roeTTM ?? 0, 118.4, accuracy: 0.01)
+
+        // 4. Recommendation Trends
+        let rData = #"[{"period":"2026-11-01","strongBuy":20,"buy":25,"hold":5,"sell":1,"strongSell":0},{"period":"2026-12-01","strongBuy":24,"buy":26,"hold":4,"sell":0,"strongSell":0}]"#.data(using: .utf8)!
+        let rec = try XCTUnwrap(BYOKMarketClient.parseFinnhubRecommendation(rData))
+        XCTAssertEqual(rec.period, "2026-12-01")
+        XCTAssertEqual(rec.bullishCount, 50)
+        XCTAssertEqual(rec.total, 54)
+
+        // 5. Insider Sentiment
+        let insData = #"{"data":[{"year":2026,"month":10,"change":-12000,"mspr":-18.5},{"year":2026,"month":11,"change":30000,"mspr":42.5}]}"#.data(using: .utf8)!
+        let ins = try XCTUnwrap(BYOKMarketClient.parseFinnhubInsiderSentiment(insData))
+        XCTAssertEqual(ins.latestPeriod, "2026-11")
+        XCTAssertEqual(ins.netChangeShares, 18000, accuracy: 1)
+        XCTAssertEqual(ins.avgMspr, 12.0, accuracy: 0.01)
+
+        // 6. Earnings Calendar
+        let earnData = #"{"earningsCalendar":[{"date":"2027-02-24","hour":"amc","epsEstimate":2.85,"revenueEstimate":122000000000,"quarter":4,"year":2027}]}"#.data(using: .utf8)!
+        let earn = try XCTUnwrap(BYOKMarketClient.parseFinnhubUpcomingEarnings(earnData))
+        XCTAssertEqual(earn.date, "2027-02-24")
+        XCTAssertEqual(earn.sessionLabel, "盘后发布")
+        XCTAssertEqual(earn.epsEstimate ?? 0, 2.85, accuracy: 0.01)
+    }
+
+    func testTwelveDataDailyBarsTradingDayDiskCachePreventsDuplicateFetch() async throws {
+        DiskCacheCounterURLProtocol.requestCount = 0
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [DiskCacheCounterURLProtocol.self]
+        let session = URLSession(configuration: cfg)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("BYOKDiskCache-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let secrets = InMemorySecretStore()
+        let fixedNow = Date(timeIntervalSince1970: 1797254400) // 2026-12-14
+
+        // 第一个实例拉取并落盘
+        let c1 = BYOKMarketClient(session: session, secrets: secrets, cacheDirectory: dir)
+        await c1.saveMultiConfig(BYOKMultiConfig(twelveDataKey: "td_demo_key"))
+        let bars1 = try await c1.fetchBars(symbol: "NVDA", range: .threeMonths, now: fixedNow)
+        XCTAssertEqual(bars1.count, 1)
+        XCTAssertEqual(DiskCacheCounterURLProtocol.requestCount, 1)
+
+        // 模拟 App 重启：全新实例无内存缓存，应直接命中当日磁盘缓存，0 次网络请求
+        let c2 = BYOKMarketClient(session: session, secrets: secrets, cacheDirectory: dir)
+        let bars2 = try await c2.fetchBars(symbol: "NVDA", range: .threeMonths, now: fixedNow.addingTimeInterval(3600))
+        XCTAssertEqual(bars2.first?.close ?? 0, 188.5, accuracy: 0.01)
+        XCTAssertEqual(DiskCacheCounterURLProtocol.requestCount, 1, "同交易日重启后必须命中磁盘缓存，不再消耗 Twelve Data 额度")
     }
 }

@@ -631,6 +631,63 @@ public struct MacroRatesDTO: Codable, Equatable, Sendable {
     public let t10yie: RatePoint?
 }
 
+public struct OfficialMacroValueDTO: Codable, Equatable, Sendable {
+    public let date: String?
+    public let value: Double?
+    public let delta: Double?
+}
+
+public struct OfficialMacroSeriesPointDTO: Codable, Equatable, Identifiable, Sendable {
+    public let date: String
+    public let value: Double
+
+    public var id: String { date }
+}
+
+public struct OfficialYieldCurveDTO: Codable, Equatable, Sendable {
+    public let effr: OfficialMacroValueDTO?
+    public let sofr: OfficialMacroValueDTO?
+    public let us2y: OfficialMacroValueDTO?
+    public let us10y: OfficialMacroValueDTO?
+    public let spread10y2y: OfficialMacroValueDTO?
+    public let real10y: OfficialMacroValueDTO?
+    public let spreadSeries30d: [OfficialMacroSeriesPointDTO]?
+}
+
+public struct OfficialLiquidityPointDTO: Codable, Equatable, Identifiable, Sendable {
+    public let date: String
+    public let netT: Double?
+    public let fedAssetsT: Double?
+    public let tgaB: Double?
+    public let rrpB: Double?
+
+    public var id: String { date }
+}
+
+public struct OfficialLiquidityDTO: Codable, Equatable, Sendable {
+    public let asOf: String?
+    public let fedAssetsT: Double?
+    public let tgaB: Double?
+    public let onRrpB: Double?
+    public let netLiquidityT: Double?
+    public let netDelta4wB: Double?
+    public let series12w: [OfficialLiquidityPointDTO]?
+}
+
+public struct OfficialMacroFundamentalsDTO: Codable, Equatable, Sendable {
+    public let cpiYoy: OfficialMacroValueDTO?
+    public let corePceYoy: OfficialMacroValueDTO?
+    public let unemploymentRate: OfficialMacroValueDTO?
+}
+
+public struct OfficialMacroDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let attribution: String
+    public let yieldCurve: OfficialYieldCurveDTO?
+    public let liquidity: OfficialLiquidityDTO?
+    public let fundamentals: OfficialMacroFundamentalsDTO?
+}
+
 public struct MacroPulseDTO: Codable, Equatable, Sendable {
     public let crossAssets: [CrossAssetDTO]
     public let rates: MacroRatesDTO?
@@ -639,6 +696,7 @@ public struct MacroPulseDTO: Codable, Equatable, Sendable {
     public let macroAlerts: [MacroAlertDTO]
     public let asiaSummary: String
     public let asiaIndices: [AsiaIndexDTO]
+    public let officialMacro: OfficialMacroDTO?
 }
 
 public struct SectorTopicDTO: Codable, Equatable, Identifiable, Sendable {
@@ -807,6 +865,74 @@ public struct StockPeerDTO: Codable, Equatable, Identifiable, Sendable {
     public var id: String { symbol }
 }
 
+public struct StockCompanyProfileDTO: Codable, Equatable, Sendable {
+    public let cik: String?
+    public let entityName: String
+    public let industryZh: String?
+    public let sicDescription: String?
+    public let exchange: String?
+    public let fiscalYearEnd: String?
+    public let headquarters: String?
+    public let summaryZh: String?
+    public let wikipediaUrl: String?
+}
+
+public struct StockFinancialPeriodDTO: Codable, Equatable, Identifiable, Sendable {
+    public let periodEnd: String
+    public let label: String
+    public let revenue: Double?
+    public let grossProfit: Double?
+    public let grossMarginPct: Double?
+    public let rdExpense: Double?
+    public let rdRatioPct: Double?
+    public let operatingIncome: Double?
+    public let operatingMarginPct: Double?
+    public let netIncome: Double?
+    public let netMarginPct: Double?
+    public let epsDiluted: Double?
+    public let operatingCashFlow: Double?
+    public let capex: Double?
+    public let freeCashFlow: Double?
+    public let revenueYoyPct: Double?
+    public let netIncomeYoyPct: Double?
+
+    public var id: String { periodEnd }
+}
+
+public struct StockBalanceSheetDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let cashAndShortTerm: Double?
+    public let totalDebt: Double?
+    public let totalLiabilities: Double?
+    public let stockholdersEquity: Double?
+}
+
+public struct StockFinancialsDTO: Codable, Equatable, Sendable {
+    public let currency: String
+    public let periodType: String
+    public let periods: [StockFinancialPeriodDTO]
+    public let balanceSheet: StockBalanceSheetDTO?
+}
+
+public struct StockSecFilingDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let form: String
+    public let label: String
+    public let filingDate: String
+    public let reportDate: String?
+    public let description: String
+    public let url: String
+}
+
+public struct StockFundamentalsDTO: Codable, Equatable, Sendable {
+    public let hasSecData: Bool
+    public let asOf: String
+    public let source: String
+    public let profile: StockCompanyProfileDTO?
+    public let financials: StockFinancialsDTO?
+    public let recentFilings: [StockSecFilingDTO]?
+}
+
 public struct StockHubResponseDTO: Codable, Equatable, Sendable {
     public let asOf: String
     public let symbol: String
@@ -824,6 +950,7 @@ public struct StockHubResponseDTO: Codable, Equatable, Sendable {
     public let ratings: StockRatingsDTO
     public let options: StockOptionsDTO
     public let news: [StockNewsItemDTO]?
+    public let fundamentals: StockFundamentalsDTO?
     public let relatedDigests: [DigestSummaryDTO]
     public let peers: [StockPeerDTO]
     public let disclaimer: String

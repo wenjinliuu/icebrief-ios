@@ -81,6 +81,9 @@ struct ExploreView: View {
                                     }
                                 }
                                 macroAssetsSection(pulse)
+                                if let officialMacro = pulse.officialMacro {
+                                    OfficialMacroDashboardSection(macro: officialMacro)
+                                }
                                 if !pulse.asiaIndices.isEmpty || !pulse.asiaSummary.isEmpty {
                                     asiaIndicesSection(pulse)
                                 }

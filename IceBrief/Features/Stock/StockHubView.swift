@@ -17,15 +17,16 @@ struct StockHubView: View {
     @State private var selectedBarIndex: Int?
     @State private var selectedOptionIndex: Int?
 
-    // BYOK 状态（K 线与端侧公司媒体新闻各自独立降级）
+    // Multi-BYOK 状态（K 线、实时价/估值与公司媒体新闻各自按能力分工、独立降级）
     @State private var selectedRange: ChartTimeRange = .threeMonths
-    @State private var byokProvider: BYOKProvider?
+    @State private var byokConfig: BYOKMultiConfig = BYOKMultiConfig()
     @State private var byokBars: [OHLCBar] = []
     @State private var byokError: String?
     @State private var byokLoading = false
     @State private var byokNews: [StockNewsItemDTO] = []
     @State private var byokNewsLoading = false
     @State private var byokNewsError: String?
+    @State private var byokEnrichment = BYOKStockEnrichment()
     @State private var showBYOKSheet = false
     @State private var activeNewsURL: IdentifiableURL?
     @State private var onDemandTranslations: [String: String] = [:]
@@ -58,9 +59,35 @@ struct StockHubView: View {
                         } else if let err = loadState.errorMessage, hub == nil {
                             errorCard(err)
                         } else if let hub {
+                            let effectivePrice = byokEnrichment.quote?.price ?? byokBars.last?.close ?? hub.quoteSnapshot?.price
                             stockHeroAndChartStage(hub)
+                            if let fundamentals = hub.fundamentals, let profile = fundamentals.profile {
+                                StockCompanyProfileCard(
+                                    profile: profile,
+                                    sourceLabel: fundamentals.source,
+                                    byokProfile: byokEnrichment.profile
+                                ) { url in
+                                    activeNewsURL = IdentifiableURL(url)
+                                }
+                            }
+                            if let fundamentals = hub.fundamentals,
+                               let fin = fundamentals.financials,
+                               !fin.periods.isEmpty {
+                                StockSecFinancialsCard(
+                                    financials: fin,
+                                    filings: fundamentals.recentFilings ?? []
+                                ) { url in
+                                    activeNewsURL = IdentifiableURL(url)
+                                }
+                            }
+                            if byokEnrichment.hasFundamentals {
+                                StockBYOKFundamentalsCard(
+                                    enrichment: byokEnrichment,
+                                    currentPrice: effectivePrice
+                                )
+                            }
                             stockNewsSection(mergedNews(for: hub))
-                            targetPriceSection(hub.ratings, currentPrice: hub.quoteSnapshot?.price)
+                            targetPriceSection(hub.ratings, currentPrice: effectivePrice)
                             optionSeriesSection(hub.options)
                             if !hub.relatedDigests.isEmpty {
                                 relatedDigestsSection(hub.relatedDigests)
@@ -123,7 +150,7 @@ struct StockHubView: View {
                 BYOKConfigSheet {
                     Task { await refreshBYOKIfConfigured() }
                 }
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationCornerRadius(28)
             }
             .sheet(item: $activeNewsURL) { item in
@@ -161,38 +188,42 @@ struct StockHubView: View {
     }
 
     private func refreshBYOKIfConfigured() async {
-        let cfg = await BYOKMarketClient.shared.currentConfig()
-        byokProvider = cfg?.provider
-        guard let cfg else {
+        let cfg = await BYOKMarketClient.shared.multiConfig()
+        byokConfig = cfg
+        guard cfg.hasAnyKey else {
             byokBars = []
             byokError = nil
             byokNews = []
             byokNewsError = nil
+            byokEnrichment = BYOKStockEnrichment()
             return
         }
 
-        byokLoading = true
+        let hasFreeChartProvider = cfg.hasTwelveData || cfg.hasMassive
+        byokLoading = hasFreeChartProvider
         byokError = nil
-        byokNewsLoading = cfg.provider.supportsCompanyNews
+        byokNewsLoading = cfg.newsProvider != nil
         byokNewsError = nil
 
         let sym = canonicalSymbol
         let range = selectedRange
 
-        async let barsResult = loadBYOKBarsResult(symbol: sym, range: range)
-        async let newsResult = loadBYOKNewsResult(symbol: sym, provider: cfg.provider)
+        async let barsResult = loadOptionalBYOKBarsResult(symbol: sym, range: range, enabled: hasFreeChartProvider)
+        async let newsResult = loadBYOKNewsResult(symbol: sym, hasNewsProvider: cfg.newsProvider != nil)
+        async let enrichTask = BYOKMarketClient.shared.fetchStockEnrichment(symbol: sym)
 
-        switch await barsResult {
-        case .success(let bars):
-            byokBars = bars
-            selectedBarIndex = nil
-        case .failure(let error):
-            byokBars = []
-            if cfg.provider == .finnhub, case BYOKError.providerRejected(403) = error {
-                byokError = "Finnhub 免费档暂不支持历史 K 线，端侧公司媒体新闻已自动启用；如需免费 K 线可切换 Massive。"
-            } else {
+        if let res = await barsResult {
+            switch res {
+            case .success(let bars):
+                byokBars = bars
+                selectedBarIndex = nil
+            case .failure(let error):
+                byokBars = []
                 byokError = error.localizedDescription
             }
+        } else {
+            byokBars = []
+            byokError = nil
         }
         byokLoading = false
 
@@ -204,9 +235,12 @@ struct StockHubView: View {
             byokNewsError = error.localizedDescription
         }
         byokNewsLoading = false
+
+        byokEnrichment = await enrichTask
     }
 
-    private func loadBYOKBarsResult(symbol: String, range: ChartTimeRange) async -> Result<[OHLCBar], Error> {
+    private func loadOptionalBYOKBarsResult(symbol: String, range: ChartTimeRange, enabled: Bool) async -> Result<[OHLCBar], Error>? {
+        guard enabled else { return nil }
         do {
             return .success(try await BYOKMarketClient.shared.fetchBars(symbol: symbol, range: range))
         } catch {
@@ -214,8 +248,8 @@ struct StockHubView: View {
         }
     }
 
-    private func loadBYOKNewsResult(symbol: String, provider: BYOKProvider) async -> Result<[StockNewsItemDTO], Error> {
-        guard provider.supportsCompanyNews else { return .success([]) }
+    private func loadBYOKNewsResult(symbol: String, hasNewsProvider: Bool) async -> Result<[StockNewsItemDTO], Error> {
+        guard hasNewsProvider else { return .success([]) }
         do {
             return .success(try await BYOKMarketClient.shared.fetchCompanyNews(symbol: symbol))
         } catch {
@@ -249,10 +283,14 @@ struct StockHubView: View {
             return byokBars[idx]
         }()
         let latestBar = byokBars.last
-        let displayPrice = activeBar?.close ?? latestBar?.close ?? hub.quoteSnapshot?.price
+        let liveQuote = byokEnrichment.quote
+        let displayPrice = activeBar?.close ?? liveQuote?.price ?? latestBar?.close ?? hub.quoteSnapshot?.price
         let displayChg: Double? = {
             if let activeBar, activeBar.open > 0 {
                 return ((activeBar.close - activeBar.open) / activeBar.open) * 100.0
+            }
+            if let liveChg = liveQuote?.changePct {
+                return liveChg
             }
             if byokBars.count >= 2, let last = byokBars.last, let prev = byokBars.dropLast().last, prev.close > 0 {
                 return ((last.close - prev.close) / prev.close) * 100.0
@@ -343,8 +381,19 @@ struct StockHubView: View {
                             .font(.caption.weight(.medium))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.sky)
+                    } else if let q = liveQuote {
+                        let rangeTxt: String = {
+                            if let hi = q.high, let lo = q.low, hi > 0, lo > 0 {
+                                return " · 日内 $\(String(format: "%.2f", lo))–$\(String(format: "%.2f", hi))"
+                            }
+                            return ""
+                        }()
+                        Text("\(q.source)\(rangeTxt)")
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.sage)
                     } else {
-                        Text(byokProvider != nil ? "BYOK 端侧直连 · 拖动 K 线查价" : "公开延迟参考快照 · 零行情月费")
+                        Text(byokConfig.hasAnyKey ? "BYOK 端侧直连 · 拖动 K 线查价" : "公开延迟参考快照 · 零行情月费")
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
@@ -355,15 +404,24 @@ struct StockHubView: View {
                 Button {
                     showBYOKSheet = true
                 } label: {
+                    let badgeText: String = {
+                        if byokConfig.hasFinnhub && (byokConfig.hasTwelveData || byokConfig.hasMassive) {
+                            return "BYOK 双核"
+                        }
+                        if let p = byokConfig.configuredProviders.first {
+                            return "BYOK · \(p.displayName.prefix(8))"
+                        }
+                        return "配置 BYOK"
+                    }()
                     IcePillBadge(
-                        byokProvider.map { "BYOK · \($0.rawValue.uppercased())" } ?? "配置 BYOK",
-                        color: byokProvider != nil ? IcePalette.aqua : IcePalette.sky
+                        badgeText,
+                        color: byokConfig.hasAnyKey ? IcePalette.aqua : IcePalette.sky
                     )
                 }
                 .buttonStyle(.plain)
             }
 
-            if byokProvider != nil {
+            if byokConfig.hasTwelveData || byokConfig.hasMassive {
                 if byokLoading {
                     ProgressView("端侧直连拉取 OHLCV…")
                         .font(.footnote)
@@ -406,6 +464,32 @@ struct StockHubView: View {
                 .onChange(of: selectedRange) { _, _ in
                     Task { await refreshBYOKIfConfigured() }
                 }
+            } else if byokConfig.hasFinnhub {
+                Button {
+                    showBYOKSheet = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.sky)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Finnhub 实时价 · 估值 · 新闻已启用")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(IcePalette.ink)
+                            Text("补充免费 Twelve Data Key 即可同时解锁日 K 线（交易日缓存防限流）")
+                                .font(.caption2)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(IcePalette.sky)
+                    }
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .iceSubTile(cornerRadius: 13)
+                }
+                .iceCrystallinePress()
             } else {
                 Button {
                     showBYOKSheet = true
@@ -415,10 +499,10 @@ struct StockHubView: View {
                             .font(.title3)
                             .foregroundStyle(IcePalette.sky)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("可选开启 BYOK 原生 K 线与扩展媒体源")
+                            Text("可选开启 Multi-BYOK 实时行情、日 K 与估值")
                                 .font(.footnote.weight(.semibold))
                                 .foregroundStyle(IcePalette.ink)
-                            Text("填入个人免费 Massive / Finnhub / Twelve Data Key（仅存本机 Keychain）")
+                            Text("支持同时配置免费 Finnhub + Twelve Data Key（仅存本机 Keychain）")
                                 .font(.caption)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineLimit(2)
@@ -554,8 +638,8 @@ struct StockHubView: View {
 
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 6) {
-                    if let provider = byokProvider, provider.supportsCompanyNews {
-                        IcePillBadge("BYOK · \(provider.rawValue.uppercased())", color: IcePalette.aqua)
+                    if let newsProv = byokConfig.newsProvider?.provider {
+                        IcePillBadge("BYOK · \(newsProv.displayName.uppercased())", color: IcePalette.aqua)
                     } else {
                         Text("官方一手公告（SEC / 通讯社）与盘前期权催化")
                             .font(.caption)
@@ -566,7 +650,7 @@ struct StockHubView: View {
                     Button {
                         showBYOKSheet = true
                     } label: {
-                        Text(byokProvider?.supportsCompanyNews == true ? "切换 Key" : "+ 媒体源")
+                        Text(byokConfig.newsProvider != nil ? "管理 Key" : "+ Finnhub 媒体源")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(IcePalette.sky)
                     }
@@ -1101,79 +1185,6 @@ struct StockHubView: View {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .strokeBorder(IcePalette.hairline.opacity(0.9), lineWidth: 0.75)
             )
-        }
-    }
-}
-
-// MARK: - BYOK Keychain Configuration Sheet
-
-struct BYOKConfigSheet: View {
-    var onSaved: (() -> Void)?
-    @Environment(\.dismiss) private var dismiss
-    @State private var provider: BYOKProvider = .massive
-    @State private var apiKeyInput: String = ""
-    @State private var hasExistingKey = false
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("个人行情与新闻源（BYOK · 端侧直连）") {
-                    Picker("数据商", selection: $provider) {
-                        ForEach(BYOKProvider.allCases) { p in
-                            Text(p.displayName).tag(p)
-                        }
-                    }
-                    SecureField(provider.placeholderHint, text: $apiKeyInput)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Text(provider.capabilityHint)
-                        .font(.caption)
-                        .foregroundStyle(IcePalette.sky)
-                }
-
-                Section {
-                    Text("您的个人免费 API Key 仅加密保存在本机 iOS Keychain，由本机直接向所选数据商请求 OHLCV K 线与公司媒体新闻，绝不会上传或经由冰块简报服务器转发。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                if hasExistingKey {
-                    Section {
-                        Button("清除已保存的个人 Key", role: .destructive) {
-                            Task {
-                                await BYOKMarketClient.shared.clearConfig()
-                                apiKeyInput = ""
-                                hasExistingKey = false
-                                onSaved?()
-                                dismiss()
-                            }
-                        }
-                    }
-                }
-            }
-            .navigationTitle("BYOK 行情配置")
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") {
-                        Task {
-                            await BYOKMarketClient.shared.saveConfig(provider: provider, apiKey: apiKeyInput)
-                            onSaved?()
-                            dismiss()
-                        }
-                    }
-                }
-            }
-            .task {
-                if let cfg = await BYOKMarketClient.shared.currentConfig() {
-                    provider = cfg.provider
-                    apiKeyInput = cfg.apiKey
-                    hasExistingKey = true
-                }
-            }
         }
     }
 }

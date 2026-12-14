@@ -68,8 +68,13 @@ public final class KeychainStore: SecretStoring, @unchecked Sendable {
 }
 
 public enum KeychainKeys {
+    // 兼容旧版单 Key 槽（读取时自动迁移到对应多 Key 槽）
     public static let byokProvider = "byok.market.provider"
     public static let byokAPIKey = "byok.market.api_key"
+    // Multi-BYOK 独立多数据商 Key 槽（仅存本机 Keychain，绝不上传服务端）
+    public static let byokFinnhubKey = "byok.market.finnhub.api_key"
+    public static let byokTwelveDataKey = "byok.market.twelvedata.api_key"
+    public static let byokMassiveKey = "byok.market.massive.api_key"
     public static let sessionAccessToken = "auth.session.access_token"
     public static let sessionRefreshToken = "auth.session.refresh_token"
     public static let sessionUserJSON = "auth.session.user_json"

@@ -505,4 +505,122 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(pulse.sourceKindLabel, "赔率脉冲")
         XCTAssertFalse(pulse.isOfficialPrimary)
     }
+
+    func testSECFundamentalsAndOfficialMacroDTODecoding() throws {
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .custom { path in
+            let raw = path.last?.stringValue ?? ""
+            struct K: CodingKey {
+                var stringValue: String
+                var intValue: Int? { nil }
+                init(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+            }
+            return K(stringValue: APIClient.camelCaseKey(fromSnakeCase: raw))
+        }
+
+        let secJSON = """
+        {
+          "has_sec_data": true,
+          "as_of": "2026-12-14T12:00:00Z",
+          "source": "SEC EDGAR 官方财报 · Wikipedia",
+          "profile": {
+            "cik": "0001045810",
+            "entity_name": "NVIDIA CORP",
+            "industry_zh": "半导体与集成电路",
+            "sic_description": "Semiconductors & Related Devices",
+            "exchange": "Nasdaq",
+            "fiscal_year_end": "1月31日",
+            "headquarters": "Santa Clara, CA",
+            "summary_zh": "英伟达总部位于加州，主营 GPU 与 AI 加速计算平台。",
+            "wikipedia_url": "https://en.wikipedia.org/wiki/Nvidia"
+          },
+          "financials": {
+            "currency": "USD",
+            "period_type": "quarterly",
+            "periods": [
+              {
+                "period_end": "2026-10-25",
+                "label": "26 Q3",
+                "revenue": 115840000000,
+                "gross_profit": 86650000000,
+                "gross_margin_pct": 74.8,
+                "rd_expense": 7450000000,
+                "rd_ratio_pct": 6.4,
+                "operating_income": 76000000000,
+                "operating_margin_pct": 65.6,
+                "net_income": 65290000000,
+                "net_margin_pct": 56.4,
+                "eps_diluted": 2.7,
+                "operating_cash_flow": 45000000000,
+                "capex": 1170000000,
+                "free_cash_flow": 43830000000,
+                "revenue_yoy_pct": 103.2,
+                "net_income_yoy_pct": 98.5
+              }
+            ],
+            "balance_sheet": {
+              "as_of": "2026-10-25",
+              "cash_and_short_term": 78211000000,
+              "total_debt": 32371000000,
+              "total_liabilities": 105522000000,
+              "stockholders_equity": 266666000000
+            }
+          },
+          "recent_filings": [
+            {
+              "id": "10-Q-000104581026000101",
+              "form": "10-Q",
+              "label": "季度财报 10-Q",
+              "filing_date": "2026-12-09",
+              "report_date": "2026-10-25",
+              "description": "10-Q",
+              "url": "https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/nvda-10q.htm"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let funds = try dec.decode(StockFundamentalsDTO.self, from: secJSON)
+        XCTAssertTrue(funds.hasSecData)
+        XCTAssertEqual(funds.profile?.industryZh, "半导体与集成电路")
+        XCTAssertEqual(funds.financials?.periods.first?.freeCashFlow, 43_830_000_000)
+        XCTAssertEqual(funds.financials?.balanceSheet?.cashAndShortTerm, 78_211_000_000)
+        XCTAssertEqual(funds.recentFilings?.first?.form, "10-Q")
+
+        let macroJSON = """
+        {
+          "as_of": "2026-12-14T12:00:00Z",
+          "attribution": "数据来源：纽约联储 Markets API、美联储/财政部/劳工统计局公开序列",
+          "yield_curve": {
+            "effr": { "date": "2026-12-10", "value": 4.14 },
+            "sofr": { "date": "2026-12-11", "value": 4.13 },
+            "us2y": { "date": "2026-12-10", "value": 4.78, "delta": 0.0 },
+            "us10y": { "date": "2026-12-10", "value": 4.93, "delta": 0.01 },
+            "spread_10y2y": { "date": "2026-12-11", "value": 0.14, "delta": -0.01 },
+            "real_10y": { "date": "2026-12-10", "value": 2.80, "delta": -0.01 },
+            "spread_series_30d": [{ "date": "2026-12-11", "value": 0.14 }]
+          },
+          "liquidity": {
+            "as_of": "2026-12-09",
+            "fed_assets_t": 6.743,
+            "tga_b": 867.52,
+            "on_rrp_b": 0.38,
+            "net_liquidity_t": 5.875,
+            "net_delta_4w_b": 31.0,
+            "series_12w": [{ "date": "2026-12-09", "net_t": 5.875, "fed_assets_t": 6.743, "tga_b": 867.52, "rrp_b": 0.28 }]
+          },
+          "fundamentals": {
+            "cpi_yoy": { "date": "2026-11-01", "value": 3.73, "delta": null },
+            "core_pce_yoy": { "date": "2026-10-01", "value": 3.26, "delta": 0.12 },
+            "unemployment_rate": { "date": "2026-11-01", "value": 4.0, "delta": -0.1 }
+          }
+        }
+        """.data(using: .utf8)!
+        let macro = try dec.decode(OfficialMacroDTO.self, from: macroJSON)
+        XCTAssertEqual(macro.yieldCurve?.sofr?.value ?? 0, 4.13, accuracy: 0.001)
+        XCTAssertEqual(macro.yieldCurve?.spread10y2y?.value ?? 0, 0.14, accuracy: 0.001)
+        XCTAssertEqual(macro.liquidity?.netLiquidityT ?? 0, 5.875, accuracy: 0.001)
+        XCTAssertEqual(macro.liquidity?.netDelta4wB ?? 0, 31.0, accuracy: 0.01)
+        XCTAssertEqual(macro.fundamentals?.corePceYoy?.value ?? 0, 3.26, accuracy: 0.001)
+    }
 }

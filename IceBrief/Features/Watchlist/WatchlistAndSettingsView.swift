@@ -12,6 +12,7 @@ struct WatchlistAndSettingsView: View {
     @State private var activeLegalURL: IdentifiableURL?
     @State private var statusBanner: String?
     @State private var addTickerPulse = 0
+    @State private var byokSummary: String = "未配置"
 
     private let languageOptions: [IceLiquidSegmentedBar<NewsLanguageMode>.Option] =
         NewsLanguageMode.allCases.map { .init(id: $0, title: $0.label) }
@@ -69,9 +70,16 @@ struct WatchlistAndSettingsView: View {
             .navigationTitle("自选")
             .toolbarTitleDisplayMode(.large)
             .sheet(isPresented: $showBYOKSheet) {
-                BYOKConfigSheet()
-                    .presentationDetents([.medium])
-                    .presentationCornerRadius(28)
+                BYOKConfigSheet {
+                    Task {
+                        byokSummary = await BYOKMarketClient.shared.multiConfig().statusSummary
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationCornerRadius(28)
+            }
+            .task {
+                byokSummary = await BYOKMarketClient.shared.multiConfig().statusSummary
             }
             .sheet(isPresented: $showPaywall) {
                 ProSubscriptionSheet(storeKit: store.storeKit) { url in
@@ -606,13 +614,14 @@ struct WatchlistAndSettingsView: View {
                     showBYOKSheet = true
                 } label: {
                     HStack {
-                        Label("BYOK 个人行情 API Key", systemImage: "key.fill")
+                        Label("Multi-BYOK 个人行情 Key", systemImage: "key.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(IcePalette.ink)
                         Spacer()
-                        Text("仅存本机 Keychain")
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkTertiary)
+                        Text(byokSummary)
+                            .font(.caption.weight(byokSummary == "未配置" ? .regular : .semibold))
+                            .foregroundStyle(byokSummary == "未配置" ? IcePalette.inkTertiary : IcePalette.aqua)
+                            .lineLimit(1)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.bold))
                             .foregroundStyle(IcePalette.inkTertiary)
