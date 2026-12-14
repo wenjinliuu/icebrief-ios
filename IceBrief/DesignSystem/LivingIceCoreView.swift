@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// IceBrief 品牌灵魂组件：「活体冰核 · Living Ice Core」
@@ -45,8 +46,12 @@ public struct LivingIceCoreView: View {
         min(max(Double(iceDepth) / 100.0, 0.25), 1.0)
     }
 
+    private static var isAmbientMotionSuppressed: Bool {
+        ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
+    }
+
     public var body: some View {
-        let shouldAnimate = animated && !reduceMotion
+        let shouldAnimate = animated && !reduceMotion && !Self.isAmbientMotionSuppressed
         if shouldAnimate {
             PhaseAnimator([false, true]) { lifted in
                 ZStack {

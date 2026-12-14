@@ -7,6 +7,7 @@ final class IceBriefUITests: XCTestCase {
 
     func testLaunchTabsAndIceLabFlow() throws {
         let app = XCUIApplication()
+        app.launchArguments += ["-icebrief-static-motion"]
         app.launch()
 
         // 1. 验证首页纯白聚合雷达（活体冰核 + 跨资产条 + 右上角浮动搜索钮）
