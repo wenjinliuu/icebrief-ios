@@ -7,6 +7,7 @@ struct OfficialMacroDashboardSection: View {
 
     @State private var selectedLiquidityIdx: Int?
     @State private var selectedSpreadIdx: Int?
+    @State private var selectedCurveTenor: String?
 
     private let metricCols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
 
@@ -25,6 +26,11 @@ struct OfficialMacroDashboardSection: View {
             if let fn = macro.fundamentals,
                fn.cpiYoy != nil || fn.corePceYoy != nil || fn.unemploymentRate != nil {
                 inflationAndJobsSection(fn)
+            }
+
+            if let cal = macro.calendar, !cal.isEmpty {
+                IceSectionBand()
+                macroCalendarSection(cal)
             }
 
             Text(macro.attribution)
@@ -147,17 +153,34 @@ struct OfficialMacroDashboardSection: View {
         .background(Color.white)
     }
 
-    // MARK: - 2. Official Yield Curve & Funding Rates (Interactive 30D Scrub)
+    // MARK: - 2. Official Yield Curve & Funding Rates (7-Tenor Curve + 30D Spread)
+
+    private struct YieldCellSpec: Identifiable {
+        let title: String
+        let item: OfficialMacroValueDTO?
+        let isSigned: Bool
+        let isPercent: Bool
+
+        var id: String { title }
+    }
 
     private func yieldCurveSection(_ yc: OfficialYieldCurveDTO) -> some View {
-        let cells: [(String, OfficialMacroValueDTO?, Bool)] = [
-            ("SOFR 隔夜", yc.sofr, false),
-            ("EFFR 基准", yc.effr, false),
-            ("2Y 美债", yc.us2y, false),
-            ("10Y 美债", yc.us10y, false),
-            ("10Y-2Y 利差", yc.spread10y2y, true),
-            ("10Y 实际利率", yc.real10y, false),
+        let cells: [YieldCellSpec] = [
+            YieldCellSpec(title: "SOFR 隔夜", item: yc.sofr, isSigned: false, isPercent: true),
+            YieldCellSpec(title: "EFFR 基准", item: yc.effr, isSigned: false, isPercent: true),
+            YieldCellSpec(title: "广义美元", item: yc.usdBroad, isSigned: false, isPercent: false),
+            YieldCellSpec(title: "2Y 美债", item: yc.us2y, isSigned: false, isPercent: true),
+            YieldCellSpec(title: "5Y 美债", item: yc.us5y, isSigned: false, isPercent: true),
+            YieldCellSpec(title: "10Y 美债", item: yc.us10y, isSigned: false, isPercent: true),
+            YieldCellSpec(title: "30Y 美债", item: yc.us30y, isSigned: false, isPercent: true),
+            YieldCellSpec(title: "10Y-2Y 利差", item: yc.spread10y2y, isSigned: true, isPercent: true),
+            YieldCellSpec(title: "10Y 实际利率", item: yc.real10y, isSigned: false, isPercent: true),
         ]
+        let curvePoints = yc.curvePoints ?? []
+        let activeCurvePt: OfficialCurvePointDTO? = {
+            guard let t = selectedCurveTenor else { return nil }
+            return curvePoints.first(where: { $0.tenor == t })
+        }()
         let spreadSeries = yc.spreadSeries30d ?? []
         let activeSpread: OfficialMacroSeriesPointDTO? = {
             guard let idx = selectedSpreadIdx, idx >= 0, idx < spreadSeries.count else { return nil }
@@ -167,25 +190,34 @@ struct OfficialMacroDashboardSection: View {
         return VStack(alignment: .leading, spacing: 14) {
             IceSectionHeader("官方利率曲线与资金成本", trailingTitle: "NYFed · 美债")
 
+            if curvePoints.count >= 4 {
+                fullYieldCurveChart(curvePoints, active: activeCurvePt)
+                IceHairline()
+            }
+
             LazyVGrid(columns: metricCols, alignment: .leading, spacing: 14) {
-                ForEach(cells, id: \.0) { title, item, isSigned in
+                ForEach(cells) { spec in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
+                        Text(spec.title)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkTertiary)
                             .lineLimit(1)
-                        if let val = item?.value {
-                            Text(isSigned ? String(format: "%+.2f%%", val) : String(format: "%.2f%%", val))
+                        if let val = spec.item?.value {
+                            let formatted: String = {
+                                if !spec.isPercent { return String(format: "%.2f", val) }
+                                return spec.isSigned ? String(format: "%+.2f%%", val) : String(format: "%.2f%%", val)
+                            }()
+                            Text(formatted)
                                 .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(isSigned ? (val >= 0 ? IcePalette.sage : IcePalette.coral) : IcePalette.ink)
+                                .foregroundStyle(spec.isSigned ? (val >= 0 ? IcePalette.sage : IcePalette.coral) : IcePalette.ink)
                         } else {
                             Text("—")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(IcePalette.inkTertiary)
                         }
-                        if let d = item?.delta, abs(d) >= 0.005 {
-                            Text(String(format: "%+.2fpp", d))
+                        if let d = spec.item?.delta, abs(d) >= 0.005 {
+                            Text(spec.isPercent ? String(format: "%+.2fpp", d) : String(format: "%+.2f", d))
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(d >= 0 ? IcePalette.amber : IcePalette.aqua)
@@ -256,6 +288,122 @@ struct OfficialMacroDashboardSection: View {
         .background(Color.white)
     }
 
+    private func fullYieldCurveChart(
+        _ points: [OfficialCurvePointDTO],
+        active: OfficialCurvePointDTO?
+    ) -> some View {
+        let allValues = points.flatMap { pt -> [Double] in
+            if let prev = pt.prev1m { return [pt.current, prev] }
+            return [pt.current]
+        }
+        let minY = max(0, (allValues.min() ?? 3.0) - 0.25)
+        let maxY = (allValues.max() ?? 5.5) + 0.25
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("美债全期限收益率曲线（1M–30Y）")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(IcePalette.inkSecondary)
+                Spacer()
+                if let active {
+                    let diffBp: String = {
+                        guard let prev = active.prev1m else { return "" }
+                        let bp = Int(((active.current - prev) * 100).rounded())
+                        return String(format: " (%+dbp)", bp)
+                    }()
+                    Text("\(active.tenor) · \(String(format: "%.2f%%", active.current))\(diffBp)")
+                        .font(.caption.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(IcePalette.sky)
+                } else {
+                    HStack(spacing: 8) {
+                        HStack(spacing: 4) {
+                            Circle().fill(IcePalette.sky).frame(width: 6, height: 6)
+                            Text("今日")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(IcePalette.inkSecondary)
+                        }
+                        HStack(spacing: 4) {
+                            Rectangle()
+                                .fill(IcePalette.inkTertiary.opacity(0.6))
+                                .frame(width: 10, height: 1.5)
+                            Text("1个月前")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
+                    }
+                }
+            }
+
+            Chart {
+                ForEach(points) { pt in
+                    if let prev = pt.prev1m {
+                        LineMark(
+                            x: .value("期限", pt.tenor),
+                            y: .value("收益率", prev),
+                            series: .value("对比", "1个月前")
+                        )
+                        .foregroundStyle(IcePalette.inkTertiary.opacity(0.55))
+                        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .interpolationMethod(.catmullRom)
+                    }
+
+                    LineMark(
+                        x: .value("期限", pt.tenor),
+                        y: .value("收益率", pt.current),
+                        series: .value("对比", "今日")
+                    )
+                    .foregroundStyle(IcePalette.sky)
+                    .lineStyle(StrokeStyle(lineWidth: 2.3))
+                    .interpolationMethod(.catmullRom)
+
+                    PointMark(
+                        x: .value("期限", pt.tenor),
+                        y: .value("收益率", pt.current)
+                    )
+                    .foregroundStyle(active?.tenor == pt.tenor ? IcePalette.indigo : IcePalette.sky)
+                    .symbolSize(active?.tenor == pt.tenor ? 56 : 28)
+                }
+
+                if let active {
+                    RuleMark(x: .value("选中", active.tenor))
+                        .foregroundStyle(IcePalette.ink.opacity(0.35))
+                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
+                }
+            }
+            .chartXSelection(value: $selectedCurveTenor)
+            .chartYScale(domain: minY...maxY)
+            .chartXAxis {
+                AxisMarks { val in
+                    AxisValueLabel {
+                        if let t = val.as(String.self) {
+                            Text(t)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkSecondary)
+                        }
+                    }
+                }
+            }
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { val in
+                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
+                        .foregroundStyle(IcePalette.hairline)
+                    AxisValueLabel {
+                        if let d = val.as(Double.self) {
+                            Text(String(format: "%.2f%%", d))
+                                .font(.system(size: 10.5))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
+                    }
+                }
+            }
+            .frame(height: 148)
+            .sensoryFeedback(.selection, trigger: selectedCurveTenor)
+        }
+    }
+
     // MARK: - 3. Official US Inflation & Employment
 
     private func inflationAndJobsSection(_ fn: OfficialMacroFundamentalsDTO) -> some View {
@@ -270,6 +418,66 @@ struct OfficialMacroDashboardSection: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
+        .background(Color.white)
+    }
+
+    // MARK: - 4. Official US Macro Calendar Countdown
+
+    private func macroCalendarSection(_ events: [OfficialMacroCalendarEventDTO]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            IceSectionHeader("美国官方宏观日程", trailingTitle: "Fed · BLS · BEA")
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+
+            ForEach(Array(events.prefix(6).enumerated()), id: \.element.id) { idx, ev in
+                let accent: Color = ev.importance == "P0" ? IcePalette.coral : IcePalette.sky
+                HStack(spacing: 12) {
+                    Text(ev.countdownLabel ?? ev.date)
+                        .font(.system(size: 11, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(accent)
+                        .frame(minWidth: 56)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 5)
+                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(ev.title)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
+                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            Text(ev.date)
+                                .monospacedDigit()
+                            if let timeEt = ev.timeEt, !timeEt.isEmpty {
+                                Text("· \(timeEt)")
+                                    .monospacedDigit()
+                            }
+                            if let agency = ev.agency, !agency.isEmpty {
+                                Text("· \(agency)")
+                            }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkTertiary)
+                        .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if let cat = ev.category, !cat.isEmpty {
+                        IcePillBadge(cat, color: ev.importance == "P0" ? IcePalette.indigo : IcePalette.inkSecondary)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+
+                if idx < min(events.count, 6) - 1 {
+                    IceHairline(insetLeading: 16)
+                }
+            }
+        }
+        .padding(.bottom, 6)
         .background(Color.white)
     }
 

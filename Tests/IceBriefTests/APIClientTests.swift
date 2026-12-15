@@ -623,4 +623,113 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(macro.liquidity?.netDelta4wB ?? 0, 31.0, accuracy: 0.01)
         XCTAssertEqual(macro.fundamentals?.corePceYoy?.value ?? 0, 3.26, accuracy: 0.001)
     }
+
+    func testBilingualPolymarketSevenTenorCurveCalendarAndSixCrossAssetsDecoding() throws {
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .custom { path in
+            let raw = path.last?.stringValue ?? ""
+            struct K: CodingKey {
+                var stringValue: String
+                var intValue: Int? { nil }
+                init(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+            }
+            return K(stringValue: APIClient.camelCaseKey(fromSnakeCase: raw))
+        }
+
+        // 1. 7 期限美债收益率曲线 + 广义美元 + 官方宏观日历
+        let macroV2JSON = """
+        {
+          "as_of": "2026-12-15T12:00:00Z",
+          "attribution": "数据来源：纽约联储 Markets API、美联储/财政部/劳工统计局公开序列",
+          "yield_curve": {
+            "us2y": { "date": "2026-12-11", "value": 4.74, "delta": -0.02 },
+            "us5y": { "date": "2026-12-11", "value": 4.73, "delta": -0.03 },
+            "us10y": { "date": "2026-12-11", "value": 4.88, "delta": -0.01 },
+            "us20y": { "date": "2026-12-11", "value": 5.30, "delta": 0.01 },
+            "us30y": { "date": "2026-12-11", "value": 5.26, "delta": 0.02 },
+            "usd_broad": { "date": "2026-12-11", "value": 125.16, "delta": -0.04 },
+            "curve_points": [
+              { "tenor": "1M", "months": 1, "current": 4.29, "prev_1m": 4.10, "date": "2026-12-11" },
+              { "tenor": "3M", "months": 3, "current": 4.37, "prev_1m": 4.32, "date": "2026-12-11" },
+              { "tenor": "2Y", "months": 24, "current": 4.74, "prev_1m": 4.88, "date": "2026-12-11" },
+              { "tenor": "5Y", "months": 60, "current": 4.73, "prev_1m": 4.98, "date": "2026-12-11" },
+              { "tenor": "10Y", "months": 120, "current": 4.88, "prev_1m": 5.15, "date": "2026-12-11" },
+              { "tenor": "20Y", "months": 240, "current": 5.30, "prev_1m": 5.52, "date": "2026-12-11" },
+              { "tenor": "30Y", "months": 360, "current": 5.26, "prev_1m": 5.47, "date": "2026-12-11" }
+            ]
+          },
+          "calendar": [
+            {
+              "id": "pce-2026-12-29",
+              "date": "2026-12-29",
+              "time_et": "08:30 ET",
+              "title": "美国 11 月核心 PCE 物价指数",
+              "agency": "BEA",
+              "category": "通胀",
+              "importance": "P1",
+              "days_until": 14,
+              "countdown_label": "14 天后"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let macroV2 = try dec.decode(OfficialMacroDTO.self, from: macroV2JSON)
+        XCTAssertEqual(macroV2.yieldCurve?.curvePoints?.count, 7)
+        XCTAssertEqual(macroV2.yieldCurve?.curvePoints?[4].tenor, "10Y")
+        XCTAssertEqual(macroV2.yieldCurve?.curvePoints?[4].prev1m ?? 0, 5.15, accuracy: 0.001)
+        XCTAssertEqual(macroV2.yieldCurve?.usdBroad?.value ?? 0, 125.16, accuracy: 0.001)
+        XCTAssertEqual(macroV2.calendar?.first?.timeEt, "08:30 ET")
+        XCTAssertEqual(macroV2.calendar?.first?.daysUntil, 14)
+        XCTAssertEqual(macroV2.calendar?.first?.countdownLabel, "14 天后")
+
+        // 2. 双语 Polymarket 预测事件与多选项对比条
+        let polyJSON = """
+        {
+          "id": "fed-jan",
+          "slug": "fed-decision-in-january",
+          "tag": "美联储",
+          "symbol": null,
+          "title": "Fed decision in January?",
+          "title_zh": "美联储 1 月利率决议",
+          "summary": "Market prices 25 bps increase at 76.5%",
+          "summary_zh": "市场当前计价加息 25bp 概率 76.5%",
+          "lead_label": "25 bps increase",
+          "lead_label_zh": "加息 25bp",
+          "lead_prob": 76.5,
+          "chg_24h": 2.4,
+          "vol_24h": 1450000,
+          "alert": false,
+          "outcomes": [
+            { "label": "25 bps increase", "label_zh": "加息 25bp", "prob": 76.5, "chg_24h": 2.4 },
+            { "label": "No change", "label_zh": "维持不变", "prob": 21.5, "chg_24h": -2.1 }
+          ],
+          "url": "https://polymarket.com/event/fed-decision-in-january"
+        }
+        """.data(using: .utf8)!
+        let poly = try dec.decode(PolymarketEventDTO.self, from: polyJSON)
+        XCTAssertEqual(poly.displayTitle, "美联储 1 月利率决议")
+        XCTAssertEqual(poly.displayLeadLabel, "加息 25bp")
+        XCTAssertEqual(poly.displaySummary, "市场当前计价加息 25bp 概率 76.5%")
+        XCTAssertEqual(poly.outcomes?.count, 2)
+        XCTAssertEqual(poly.outcomes?[1].displayLabel, "维持不变")
+
+        // 3. 宏观预览中文缺省回退原文
+        let previewJSON = """
+        {
+          "slug": "oil-ath",
+          "tag": "原油",
+          "title": "Crude oil all-time high",
+          "lead_label": "December 31, 2027",
+          "lead_label_zh": "2027年12月31日",
+          "lead_prob": 19.0,
+          "chg_24h": -1.2,
+          "summary": "Lead 19%",
+          "url": "https://polymarket.com/event/oil-ath"
+        }
+        """.data(using: .utf8)!
+        let preview = try dec.decode(MacroOddsPreviewDTO.self, from: previewJSON)
+        XCTAssertEqual(preview.displayTitle, "Crude oil all-time high")
+        XCTAssertEqual(preview.displayLeadLabel, "2027年12月31日")
+    }
 }

@@ -254,17 +254,50 @@ public struct RatingsBriefDTO: Codable, Equatable, Sendable {
     public let items: [RatingBriefItemDTO]
 }
 
+public struct PolymarketOutcomeDTO: Codable, Equatable, Identifiable, Sendable {
+    public let label: String
+    public let labelZh: String?
+    public let prob: Double?
+    public let chg24h: Double?
+
+    public var id: String { label }
+
+    public var displayLabel: String {
+        if let zh = labelZh, !zh.isEmpty { return zh }
+        return label
+    }
+}
+
 public struct MacroOddsPreviewDTO: Codable, Equatable, Identifiable, Sendable {
     public let slug: String
     public let tag: String
     public let title: String
+    public let titleZh: String?
     public let leadLabel: String
+    public let leadLabelZh: String?
     public let leadProb: Double?
     public let chg24h: Double?
     public let summary: String
+    public let summaryZh: String?
+    public let outcomes: [PolymarketOutcomeDTO]?
     public let url: String?
 
     public var id: String { slug }
+
+    public var displayTitle: String {
+        if let zh = titleZh, !zh.isEmpty { return zh }
+        return title
+    }
+
+    public var displayLeadLabel: String {
+        if let zh = leadLabelZh, !zh.isEmpty { return zh }
+        return leadLabel
+    }
+
+    public var displaySummary: String {
+        if let zh = summaryZh, !zh.isEmpty { return zh }
+        return summary
+    }
 }
 
 public struct DigestSourceDTO: Codable, Equatable, Identifiable, Sendable {
@@ -499,6 +532,7 @@ public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let sessionLabel: String
     public let entitlement: EntitlementDTO
     public let crossAssets: [CrossAssetDTO]
+    public let macroCalendar: [OfficialMacroCalendarEventDTO]?
     public let iceIndex: IceIndexDTO
     public let watchlistCount: Int
     public let followedSegments: [String]?
@@ -586,13 +620,32 @@ public struct PolymarketEventDTO: Codable, Equatable, Identifiable, Sendable {
     public let tag: String
     public let symbol: String?
     public let title: String
+    public let titleZh: String?
     public let summary: String
+    public let summaryZh: String?
     public let leadLabel: String
+    public let leadLabelZh: String?
     public let leadProb: Double?
     public let chg24h: Double?
     public let vol24h: Double
     public let alert: Bool
+    public let outcomes: [PolymarketOutcomeDTO]?
     public let url: String?
+
+    public var displayTitle: String {
+        if let zh = titleZh, !zh.isEmpty { return zh }
+        return title
+    }
+
+    public var displaySummary: String {
+        if let zh = summaryZh, !zh.isEmpty { return zh }
+        return summary
+    }
+
+    public var displayLeadLabel: String {
+        if let zh = leadLabelZh, !zh.isEmpty { return zh }
+        return leadLabel
+    }
 }
 
 public struct MacroAlertDTO: Codable, Equatable, Identifiable, Sendable {
@@ -644,13 +697,40 @@ public struct OfficialMacroSeriesPointDTO: Codable, Equatable, Identifiable, Sen
     public var id: String { date }
 }
 
+public struct OfficialCurvePointDTO: Codable, Equatable, Identifiable, Sendable {
+    public let tenor: String
+    public let months: Int
+    public let current: Double
+    public let prev1m: Double?
+    public let date: String?
+
+    public var id: String { tenor }
+}
+
+public struct OfficialMacroCalendarEventDTO: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let date: String
+    public let timeEt: String?
+    public let title: String
+    public let agency: String?
+    public let category: String?
+    public let importance: String?
+    public let daysUntil: Int?
+    public let countdownLabel: String?
+}
+
 public struct OfficialYieldCurveDTO: Codable, Equatable, Sendable {
     public let effr: OfficialMacroValueDTO?
     public let sofr: OfficialMacroValueDTO?
     public let us2y: OfficialMacroValueDTO?
+    public let us5y: OfficialMacroValueDTO?
     public let us10y: OfficialMacroValueDTO?
+    public let us20y: OfficialMacroValueDTO?
+    public let us30y: OfficialMacroValueDTO?
     public let spread10y2y: OfficialMacroValueDTO?
     public let real10y: OfficialMacroValueDTO?
+    public let usdBroad: OfficialMacroValueDTO?
+    public let curvePoints: [OfficialCurvePointDTO]?
     public let spreadSeries30d: [OfficialMacroSeriesPointDTO]?
 }
 
@@ -686,6 +766,7 @@ public struct OfficialMacroDTO: Codable, Equatable, Sendable {
     public let yieldCurve: OfficialYieldCurveDTO?
     public let liquidity: OfficialLiquidityDTO?
     public let fundamentals: OfficialMacroFundamentalsDTO?
+    public let calendar: [OfficialMacroCalendarEventDTO]?
 }
 
 public struct MacroPulseDTO: Codable, Equatable, Sendable {

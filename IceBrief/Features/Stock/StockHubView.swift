@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 #if canImport(Translation)
-import Translation
+@preconcurrency import Translation
 #endif
 
 private enum StockChartStyle: String, CaseIterable, Identifiable {
@@ -48,8 +48,26 @@ struct StockHubView: View {
     @State private var activeNewsURL: IdentifiableURL?
     @State private var onDemandTranslations: [String: String] = [:]
     @State private var isTranslatingNews = false
+    @State private var isTranslatingBYOK = false
+    @State private var byokPackNeedsDownload = false
+    @State private var manualBYOKTranslateToken = 0
     @State private var nativeTranslateText: String = ""
     @State private var showNativeTranslation = false
+
+    private var pendingBYOKTexts: [String] {
+        guard store.newsLanguageMode != .original else { return [] }
+        var out: [String] = []
+        var seen = Set<String>()
+        for item in byokNews.prefix(10) where item.isEnglishSource && item.isBYOK {
+            if item.headlineZh == nil && onDemandTranslations[item.headline] == nil && seen.insert(item.headline).inserted {
+                out.append(item.headline)
+            }
+            if !item.summary.isEmpty && item.summaryZh == nil && onDemandTranslations[item.summary] == nil && seen.insert(item.summary).inserted {
+                out.append(item.summary)
+            }
+        }
+        return Array(out.prefix(16))
+    }
 
     private var canonicalSymbol: String {
         hub?.symbol ?? LocalSymbolResolver.resolve(symbol) ?? symbol.uppercased()
@@ -177,6 +195,19 @@ struct StockHubView: View {
                 .ignoresSafeArea()
         }
         .modifier(NativeNewsTranslationModifier(isPresented: $showNativeTranslation, text: nativeTranslateText))
+        .modifier(
+            OnDeviceBatchNewsTranslatorModifier(
+                pendingTexts: pendingBYOKTexts,
+                enabled: store.newsLanguageMode != .original,
+                isTranslating: $isTranslatingBYOK,
+                packNeedsDownload: $byokPackNeedsDownload,
+                manualTriggerToken: manualBYOKTranslateToken
+            ) { mapped in
+                for (k, v) in mapped {
+                    onDemandTranslations[k] = v
+                }
+            }
+        )
         .accessibilityIdentifier("stock_hub_view")
     }
 
@@ -1297,6 +1328,23 @@ struct StockHubView: View {
                             .lineLimit(1)
                     }
                     Spacer()
+                    if byokPackNeedsDownload && !pendingBYOKTexts.isEmpty && store.newsLanguageMode != .original {
+                        Button {
+                            manualBYOKTranslateToken += 1
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: "translate")
+                                    .font(.system(size: 10, weight: .semibold))
+                                Text("端侧一键译")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(IcePalette.indigo)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(IcePalette.indigo.opacity(0.10), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
                     Button(byokConfig.newsProvider != nil ? "管理 Key" : "+ 扩展媒体源") {
                         showBYOKSheet = true
                     }
@@ -1305,10 +1353,14 @@ struct StockHubView: View {
                     .buttonStyle(.plain)
                 }
 
-                if byokNewsLoading || isTranslatingNews {
+                if byokNewsLoading || isTranslatingNews || isTranslatingBYOK {
                     HStack(spacing: 6) {
                         ProgressView().scaleEffect(0.75)
-                        Text(byokNewsLoading ? "拉取 BYOK 媒体要闻…" : "同步中文双语译文…")
+                        Text(
+                            byokNewsLoading
+                                ? "拉取 BYOK 媒体要闻…"
+                                : (isTranslatingBYOK ? "设备端侧离线批量翻译 BYOK 新闻…" : "同步中文双语译文…")
+                        )
                             .font(.caption)
                             .foregroundStyle(IcePalette.sky)
                     }
@@ -1541,4 +1593,108 @@ private struct NativeNewsTranslationModifier: ViewModifier {
         content
         #endif
     }
+}
+
+/// Apple 原生端侧离线批量翻译修饰器：零服务器中转，BYOK 英文新闻在设备本地静默译为简体中文
+private struct OnDeviceBatchNewsTranslatorModifier: ViewModifier {
+    let pendingTexts: [String]
+    let enabled: Bool
+    @Binding var isTranslating: Bool
+    @Binding var packNeedsDownload: Bool
+    let manualTriggerToken: Int
+    let onTranslated: @MainActor @Sendable ([String: String]) -> Void
+
+    #if canImport(Translation)
+    @State private var configuration: TranslationSession.Configuration?
+    @State private var shouldPrepareDownload = false
+
+    private static let sourceLanguage = Locale.Language(identifier: "en")
+    private static let targetLanguage = Locale.Language(identifier: "zh-Hans")
+    #endif
+
+    func body(content: Content) -> some View {
+        #if canImport(Translation)
+        let batchKey = enabled ? pendingTexts.joined(separator: "\u{1F}") : ""
+        content
+            .task(id: batchKey) {
+                guard enabled, !pendingTexts.isEmpty else {
+                    packNeedsDownload = false
+                    return
+                }
+                let availability = LanguageAvailability()
+                let status = await availability.status(
+                    from: Self.sourceLanguage,
+                    to: Self.targetLanguage
+                )
+                switch status {
+                case .installed:
+                    packNeedsDownload = false
+                    shouldPrepareDownload = false
+                    triggerSession()
+                case .supported:
+                    packNeedsDownload = true
+                case .unsupported:
+                    packNeedsDownload = false
+                @unknown default:
+                    packNeedsDownload = false
+                }
+            }
+            .onChange(of: manualTriggerToken) { _, newValue in
+                guard newValue > 0, enabled, !pendingTexts.isEmpty else { return }
+                shouldPrepareDownload = true
+                triggerSession()
+            }
+            .translationTask(configuration) { session in
+                let (batch, needsPrepare) = await MainActor.run {
+                    (Array(pendingTexts.prefix(16)), shouldPrepareDownload)
+                }
+                guard !batch.isEmpty else { return }
+                await MainActor.run { isTranslating = true }
+                do {
+                    if needsPrepare {
+                        try await session.prepareTranslation()
+                        await MainActor.run { shouldPrepareDownload = false }
+                    }
+                    let requests = batch.enumerated().map { idx, text in
+                        TranslationSession.Request(sourceText: text, clientIdentifier: String(idx))
+                    }
+                    let responses = try await session.translations(from: requests)
+                    var mapped: [String: String] = [:]
+                    mapped.reserveCapacity(responses.count)
+                    for response in responses {
+                        if let idStr = response.clientIdentifier,
+                           let idx = Int(idStr),
+                           idx >= 0, idx < batch.count,
+                           !response.targetText.isEmpty {
+                            mapped[batch[idx]] = response.targetText
+                        }
+                    }
+                    if !mapped.isEmpty {
+                        await MainActor.run {
+                            packNeedsDownload = false
+                            onTranslated(mapped)
+                        }
+                    }
+                } catch {
+                    // 模拟器或用户取消下载离线语包时静默降级，保留单条「译」入口
+                }
+                await MainActor.run { isTranslating = false }
+            }
+        #else
+        content
+        #endif
+    }
+
+    #if canImport(Translation)
+    private func triggerSession() {
+        if configuration == nil {
+            configuration = TranslationSession.Configuration(
+                source: Self.sourceLanguage,
+                target: Self.targetLanguage
+            )
+        } else {
+            configuration?.invalidate()
+        }
+    }
+    #endif
 }
