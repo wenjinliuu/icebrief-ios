@@ -749,5 +749,38 @@ final class APIClientTests: XCTestCase {
         let preview = try dec.decode(MacroOddsPreviewDTO.self, from: previewJSON)
         XCTAssertEqual(preview.displayTitle, "Crude oil all-time high")
         XCTAssertEqual(preview.displayLeadLabel, "2027年12月31日")
+
+        // 4. 冰脉冲副标题显示与 SEC 纯元数据/异常占位过滤
+        let goodFlash = FlashItemDTO(
+            id: "fl_sub_1",
+            publishedAt: "2026-12-16T10:00:00Z",
+            timeLabel: "5分钟前",
+            source: "SEC EDGAR",
+            sourceKind: "sec",
+            tier: "P1",
+            lang: "en",
+            headline: "TSM files SEC Form 6-K",
+            headlineZh: "台积电 (TSM) 提交 6-K 外企公告",
+            summary: "Shareholders' Meeting Resolutions of TSMC Arizona Corporation",
+            summaryZh: "台积电亚利桑那子公司股东会决议公告"
+        )
+        XCTAssertEqual(goodFlash.displaySummary(mode: .bilingual), "台积电亚利桑那子公司股东会决议公告")
+        XCTAssertEqual(goodFlash.displaySummary(mode: .original), "Shareholders' Meeting Resolutions of TSMC Arizona Corporation")
+
+        let metaOnlyFlash = FlashItemDTO(
+            id: "fl_sub_2",
+            publishedAt: "2026-12-16T10:00:00Z",
+            timeLabel: "5分钟前",
+            source: "SEC EDGAR",
+            sourceKind: "sec",
+            tier: "P1",
+            lang: "en",
+            headline: "UMC files SEC Form 6-K",
+            headlineZh: "联电 (UMC) 提交 6-K 外企公告",
+            summary: "Filed: 2026-12-16 AccNo: 0001193125-26-498401 Size: 68 KB",
+            summaryZh: "无相关财经信息。"
+        )
+        XCTAssertNil(metaOnlyFlash.displaySummary(mode: .bilingual))
+        XCTAssertNil(metaOnlyFlash.displaySummary(mode: .original))
     }
 }

@@ -522,6 +522,7 @@ struct TodayRadarView: View {
                 let headline = (store.newsLanguageMode == .original || !isEng)
                     ? item.headline
                     : (item.headlineZh ?? item.headline)
+                let summaryLine = item.displaySummary(mode: store.newsLanguageMode)
                 let subline: String? = (isEng && store.newsLanguageMode == .bilingual && item.headlineZh != nil && item.headlineZh != item.headline)
                     ? item.headline
                     : nil
@@ -561,6 +562,13 @@ struct TodayRadarView: View {
                             .foregroundStyle(IcePalette.ink)
                             .multilineTextAlignment(.leading)
                             .lineLimit(2)
+                        if let summaryLine {
+                            Text(summaryLine)
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
+                        }
                         if let subline {
                             Text(subline)
                                 .font(.caption2)
@@ -1317,6 +1325,10 @@ private struct FlashItemRow: View {
         return item.headlineZh ?? item.headline
     }
 
+    private var primarySummary: String? {
+        item.displaySummary(mode: mode)
+    }
+
     private var secondaryHeadline: String? {
         guard item.isEnglishSource, mode == .bilingual,
               let zh = item.headlineZh, !zh.isEmpty, zh != item.headline else { return nil }
@@ -1365,12 +1377,21 @@ private struct FlashItemRow: View {
                         .multilineTextAlignment(.leading)
                         .lineLimit(3)
 
-                    if let secondaryHeadline {
-                        Text(secondaryHeadline)
+                    if let primarySummary {
+                        Text(primarySummary)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkSecondary)
                             .multilineTextAlignment(.leading)
+                            .lineSpacing(2)
                             .lineLimit(2)
+                    }
+
+                    if let secondaryHeadline {
+                        Text(secondaryHeadline)
+                            .font(.caption2)
+                            .foregroundStyle(IcePalette.inkTertiary)
+                            .multilineTextAlignment(.leading)
+                            .lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
