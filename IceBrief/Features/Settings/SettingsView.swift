@@ -132,7 +132,7 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: 14) {
                 LivingIceCoreView(
-                    temperature: store.storeKit.isProActive ? 7.5 : 11.5,
+                    temperature: store.storeKit.isProActive ? -18.0 : 0.0,
                     iceDepth: 88,
                     crackCount: 0,
                     size: 54,

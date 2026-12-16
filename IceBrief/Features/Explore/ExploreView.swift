@@ -163,7 +163,7 @@ struct ExploreView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
 
-                            Text("\(Int(layer.temperature.rounded()))°")
+                            Text(IceFormat.temperature(layer.temperature, decimals: 0))
                                 .font(.subheadline.weight(.bold))
                                 .monospacedDigit()
                                 .foregroundStyle(isSelected ? Color.white : color)
@@ -399,7 +399,7 @@ private struct ExploreSegmentCardView: View {
                             .foregroundStyle(IcePalette.ink)
                             .lineLimit(1)
                         Spacer(minLength: 2)
-                        Text("\(Int(segment.temperature.rounded()))°")
+                        Text(IceFormat.temperature(segment.temperature, decimals: 0))
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(tempColor)
@@ -608,7 +608,7 @@ private struct ExploreSectorRowView: View {
                     }
                     Spacer(minLength: 8)
                     IcePillBadge(
-                        "\(Int(sector.temperature.rounded()))° \(sector.band)",
+                        "\(IceFormat.temperature(sector.temperature, decimals: 0)) \(sector.band)",
                         color: IcePalette.thermalColor(for: sector.temperature)
                     )
                 }
@@ -680,7 +680,7 @@ struct SegmentDetailView: View {
                     HStack(spacing: 8) {
                         IcePillBadge(segment.layer, color: IcePalette.wisteria)
                         IcePillBadge(
-                            "\(Int(segment.temperature.rounded()))° \(segment.band)",
+                            "\(IceFormat.temperature(segment.temperature, decimals: 0)) \(segment.band)",
                             color: IcePalette.thermalColor(for: segment.temperature)
                         )
                         Spacer()
@@ -914,7 +914,7 @@ struct SectorTopicDetailView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         IcePillBadge(
-                            "\(Int(sector.temperature.rounded()))° \(sector.band)",
+                            "\(IceFormat.temperature(sector.temperature, decimals: 0)) \(sector.band)",
                             color: IcePalette.thermalColor(for: sector.temperature)
                         )
                         Spacer()
@@ -980,7 +980,7 @@ struct SectorTopicDetailView: View {
                                             .foregroundStyle(IcePalette.inkSecondary)
                                     }
                                     Spacer()
-                                    Text("\(Int(seg.temperature.rounded()))°")
+                                    Text(IceFormat.temperature(seg.temperature, decimals: 0))
                                         .font(.subheadline.weight(.bold))
                                         .monospacedDigit()
                                         .foregroundStyle(IcePalette.thermalColor(for: seg.temperature))

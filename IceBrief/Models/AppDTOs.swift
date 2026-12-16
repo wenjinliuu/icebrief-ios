@@ -11,9 +11,24 @@ public enum IceFormat {
 
     public static func temperature(_ value: Double, decimals: Int = 0) -> String {
         if decimals == 0 {
-            return "\(Int(value.rounded()))°C"
+            let rounded = Int(value.rounded())
+            if rounded == 0 { return "0°" }
+            let sign = rounded > 0 ? "+" : ""
+            return "\(sign)\(rounded)°"
         }
-        return String(format: "%.\(decimals)f°C", value)
+        if abs(value) < 0.05 {
+            return String(format: "%.\(decimals)f°", 0.0)
+        }
+        let sign = value > 0 ? "+" : ""
+        return "\(sign)\(String(format: "%.\(decimals)f°", value))"
+    }
+
+    public static func deltaTemperature(_ value: Double, decimals: Int = 1) -> String {
+        if abs(value) < 0.05 {
+            return String(format: "%.\(decimals)f°", 0.0)
+        }
+        let sign = value > 0 ? "+" : ""
+        return "\(sign)\(String(format: "%.\(decimals)f°", value))"
     }
 
     public static func currencyAmount(_ value: Double?, currency: String? = "美元") -> String {
@@ -105,10 +120,34 @@ public struct CryoMetricsDTO: Codable, Equatable, Sendable {
     public let surfaceSummary: String
 }
 
+public struct IceChainOverlayDTO: Codable, Equatable, Sendable {
+    public let temperature: Double
+    public let band: String
+    public let spreadVsMarket: Double
+    public let spreadLabel: String
+    public let hottestSegment: String?
+    public let coldestSegment: String?
+    public let summary: String
+}
+
+public struct IceGlossaryItemDTO: Codable, Equatable, Identifiable, Sendable {
+    public let key: String
+    public let term: String
+    public let plainTitle: String
+    public let summary: String
+    public let scaleHint: String
+
+    public var id: String { key }
+}
+
 public struct IceIndexDTO: Codable, Equatable, Sendable {
+    public let scaleVersion: Int?
+    public let minTemperature: Double?
+    public let maxTemperature: Double?
     public let day: String
     public let compositeTemperature: Double
     public let band: String
+    public let plainSummary: String?
     public let percentile90d: Int
     public let dispersionStd: Double?
     public let dispersionLabel: String?
@@ -116,9 +155,11 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
     public let coldestFacet: IceFacetCalloutDTO?
     public let facets: [IceFacetDTO]
     public let cracks: [IceCrackDTO]
+    public let aiChainOverlay: IceChainOverlayDTO?
     public let matrix: [IceMatrixTileDTO]?
     public let anchorLabel: String?
     public let cryoMetrics: CryoMetricsDTO?
+    public let dataSource: String?
 
     public init(
         day: String,
@@ -133,11 +174,21 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
         cracks: [IceCrackDTO],
         matrix: [IceMatrixTileDTO]?,
         anchorLabel: String?,
-        cryoMetrics: CryoMetricsDTO? = nil
+        cryoMetrics: CryoMetricsDTO? = nil,
+        scaleVersion: Int? = 2,
+        minTemperature: Double? = -50.0,
+        maxTemperature: Double? = 50.0,
+        plainSummary: String? = nil,
+        aiChainOverlay: IceChainOverlayDTO? = nil,
+        dataSource: String? = nil
     ) {
+        self.scaleVersion = scaleVersion
+        self.minTemperature = minTemperature
+        self.maxTemperature = maxTemperature
         self.day = day
         self.compositeTemperature = compositeTemperature
         self.band = band
+        self.plainSummary = plainSummary
         self.percentile90d = percentile90d
         self.dispersionStd = dispersionStd
         self.dispersionLabel = dispersionLabel
@@ -145,9 +196,11 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
         self.coldestFacet = coldestFacet
         self.facets = facets
         self.cracks = cracks
+        self.aiChainOverlay = aiChainOverlay
         self.matrix = matrix
         self.anchorLabel = anchorLabel
         self.cryoMetrics = cryoMetrics
+        self.dataSource = dataSource
     }
 }
 
@@ -579,6 +632,8 @@ public struct IceLabResponseDTO: Codable, Equatable, Sendable {
     public let cracks: [IceCrackDTO]
     public let history30d: [IceHistoryPointDTO]
     public let matrix: [IceMatrixTileDTO]
+    public let aiChainOverlay: IceChainOverlayDTO?
+    public let glossary: [IceGlossaryItemDTO]?
     public let disclaimer: String
 }
 

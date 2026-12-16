@@ -2,81 +2,113 @@ import XCTest
 @testable import IceBrief
 
 final class IceIndexTests: XCTestCase {
-    func testDefaultWeightsSumToOne() {
+    func testDefaultWeightsSumToOneAndMetadataPresent() {
         let sum = IceFacetKind.allCases.reduce(0.0) { $0 + $1.defaultWeight }
         XCTAssertEqual(sum, 1.0, accuracy: 0.0001)
+        XCTAssertEqual(IceFacetKind.allCases.count, 6)
+        for kind in IceFacetKind.allCases {
+            XCTAssertFalse(kind.plainTitle.isEmpty)
+            XCTAssertFalse(kind.plainExplanation.isEmpty)
+        }
+        XCTAssertGreaterThanOrEqual(IceGlossaryEntry.defaultEntries.count, 5)
     }
 
-    func testCompositeTemperatureAndThermalBands() {
+    func testSevenSymmetricThermalBandsAndFormattingWithoutCelsius() {
+        XCTAssertEqual(IceThermalBand.from(temperature: -42.0), .deepFreeze)
+        XCTAssertEqual(IceThermalBand.from(temperature: -22.0), .hardFrost)
+        XCTAssertEqual(IceThermalBand.from(temperature: -9.0), .lightChill)
+        XCTAssertEqual(IceThermalBand.from(temperature: 0.0), .icePoint)
+        XCTAssertEqual(IceThermalBand.from(temperature: 9.0), .earlyThaw)
+        XCTAssertEqual(IceThermalBand.from(temperature: 22.0), .warming)
+        XCTAssertEqual(IceThermalBand.from(temperature: 42.0), .boiling)
+
+        for band in IceThermalBand.allCases {
+            XCTAssertFalse(band.rawValue.contains("清明"), "状态词不得残留“清明”")
+            XCTAssertFalse(band.plainSummary.isEmpty)
+        }
+        XCTAssertEqual(IceThermalBand.boiling.rawValue, "躁动 · 沸腾")
+
+        XCTAssertEqual(IceFormat.temperature(-41.7, decimals: 1), "-41.7°")
+        XCTAssertEqual(IceFormat.temperature(12.4, decimals: 1), "+12.4°")
+        XCTAssertEqual(IceFormat.temperature(0.0, decimals: 1), "0.0°")
+        XCTAssertEqual(IceFormat.temperature(-41.7, decimals: 0), "-42°")
+        XCTAssertEqual(IceFormat.temperature(12.4, decimals: 0), "+12°")
+        XCTAssertEqual(IceFormat.temperature(0.0, decimals: 0), "0°")
+        XCTAssertFalse(IceFormat.temperature(25.0, decimals: 1).contains("C"))
+    }
+
+    func testCompositeTemperatureAndCrossMarketCrackDetection() {
         let facets: [IceFacetReading] = [
-            IceFacetReading(kind: .options, temperature: 18, baseline30d: 12, summary: ""),
-            IceFacetReading(kind: .aiChain, temperature: 20, baseline30d: 13, summary: ""),
-            IceFacetReading(kind: .premarket, temperature: 14, baseline30d: 11, summary: ""),
-            IceFacetReading(kind: .ratings, temperature: 15, baseline30d: 12, summary: ""),
-            IceFacetReading(kind: .crossAsset, temperature: 10, baseline30d: 11, summary: ""),
-            IceFacetReading(kind: .macroOdds, temperature: 13, baseline30d: 12, summary: ""),
+            IceFacetReading(kind: .momentum, temperature: -42, baseline30d: -10, summary: "SPY 跌破 125 日线"),
+            IceFacetReading(kind: .breadth, temperature: -36, baseline30d: -8, summary: "2/11 行业站上 50 日线"),
+            IceFacetReading(kind: .volatility, temperature: -32, baseline30d: -5, summary: "VIX 25.3"),
+            IceFacetReading(kind: .credit, temperature: -38, baseline30d: -6, summary: "HYG/IEF 走弱"),
+            IceFacetReading(kind: .safehaven, temperature: -34, baseline30d: -4, summary: "避险买债占优"),
+            IceFacetReading(kind: .financialConditions, temperature: -1, baseline30d: 0, summary: "NFCI 稳态"),
         ]
 
-        let result = IceIndexCalculator.evaluate(facets: facets, percentile90d: 68)
-        XCTAssertEqual(result.compositeTemperature, 15.7, accuracy: 0.05)
-        XCTAssertEqual(result.band, .melting)
-        XCTAssertEqual(result.percentile90d, 68)
+        let result = IceIndexCalculator.evaluate(facets: facets, percentile90d: 8)
+        // -42*0.2 -36*0.2 -32*0.2 -38*0.15 -34*0.15 -1*0.1 = -32.9
+        XCTAssertEqual(result.compositeTemperature, -32.9, accuracy: 0.1)
+        XCTAssertEqual(result.band, .deepFreeze)
+        XCTAssertEqual(result.percentile90d, 8)
         XCTAssertEqual(result.cracks.count, 1)
-        XCTAssertEqual(result.cracks.first?.hotFacet, .aiChain)
-        XCTAssertEqual(result.cracks.first?.coldFacet, .crossAsset)
-        XCTAssertEqual(result.cracks.first?.deltaTemperature ?? 0, 10.0, accuracy: 0.05)
+        XCTAssertEqual(result.cracks.first?.hotFacet, .financialConditions)
+        XCTAssertEqual(result.cracks.first?.coldFacet, .momentum)
+        XCTAssertEqual(result.cracks.first?.deltaTemperature ?? 0, 41.0, accuracy: 0.1)
     }
 
     func testTemperatureClampingBounds() {
-        let reading = IceFacetReading(kind: .options, temperature: 99, baseline30d: -10, summary: "")
+        let reading = IceFacetReading(kind: .momentum, temperature: 99, baseline30d: -99, summary: "")
         XCTAssertEqual(reading.temperature, IceIndexCalculator.maxTemperature)
         XCTAssertEqual(reading.baseline30d, IceIndexCalculator.minTemperature)
     }
 
-    func testNeutralBaselineTriggersNoCracks() {
+    func testNeutralBaselineCentersAtZeroIcePointWithNoCracks() {
         let neutral = IceIndexCalculator.baselineNeutral
-        XCTAssertEqual(neutral.compositeTemperature, 12.0, accuracy: 0.01)
+        XCTAssertEqual(neutral.compositeTemperature, 0.0, accuracy: 0.01)
+        XCTAssertEqual(neutral.band, .icePoint)
         XCTAssertTrue(neutral.cracks.isEmpty)
     }
 
     func testDTOMappingAndRadarGeometry() {
         let dto = IceIndexDTO(
-            day: "2026-12-12",
-            compositeTemperature: 19.2,
-            band: "偏热 · 升温",
-            percentile90d: 77,
-            dispersionStd: 4.1,
-            dispersionLabel: "偏分化",
+            day: "2026-12-16",
+            compositeTemperature: -24.5,
+            band: "严寒 · 结冰",
+            percentile90d: 14,
+            dispersionStd: 14.2,
+            dispersionLabel: "显著分化",
             hottestFacet: nil,
             coldestFacet: nil,
             facets: [
-                IceFacetDTO(key: "options", label: "期权", temperature: 22.0, weight: 0.25, baseline30d: 14.0, summary: "活跃"),
-                IceFacetDTO(key: "ai_chain", label: "AI 链", temperature: 24.0, weight: 0.20, baseline30d: 15.0, summary: "升温"),
-                IceFacetDTO(key: "premarket", label: "盘前", temperature: 18.0, weight: 0.15, baseline30d: 12.0, summary: "波动"),
-                IceFacetDTO(key: "ratings", label: "评级", temperature: 16.0, weight: 0.15, baseline30d: 12.0, summary: "上调"),
-                IceFacetDTO(key: "cross_asset", label: "跨资产", temperature: 13.0, weight: 0.15, baseline30d: 12.0, summary: "平稳"),
-                IceFacetDTO(key: "macro_odds", label: "宏观", temperature: 14.0, weight: 0.10, baseline30d: 11.0, summary: "温和"),
+                IceFacetDTO(key: "momentum", label: "趋势动量", temperature: -40.0, weight: 0.20, baseline30d: -12.0, summary: "偏弱"),
+                IceFacetDTO(key: "breadth", label: "市场广度", temperature: -32.0, weight: 0.20, baseline30d: -8.0, summary: "偏窄"),
+                IceFacetDTO(key: "volatility", label: "波动结构", temperature: -28.0, weight: 0.20, baseline30d: -6.0, summary: "偏紧"),
+                IceFacetDTO(key: "credit", label: "信用偏好", temperature: -24.0, weight: 0.15, baseline30d: -4.0, summary: "收紧"),
+                IceFacetDTO(key: "safehaven", label: "避险轮动", temperature: -20.0, weight: 0.15, baseline30d: -2.0, summary: "避险"),
+                IceFacetDTO(key: "financial_conditions", label: "金融条件", temperature: 2.0, weight: 0.10, baseline30d: 1.0, summary: "平稳"),
             ],
             cracks: [
                 IceCrackDTO(
-                    id: "facet:ai_chain-cross_asset",
+                    id: "facet:financial_conditions-momentum",
                     kind: "facet_spread",
-                    title: "AI 链升温 vs 跨资产偏冷",
-                    hotLabel: "AI 链",
-                    coldLabel: "跨资产",
-                    hotFacet: "ai_chain",
-                    coldFacet: "cross_asset",
-                    deltaTemperature: 11.0,
-                    description: "结构分化显著"
+                    title: "金融条件稳态 vs 趋势动量偏冷",
+                    hotLabel: "金融条件",
+                    coldLabel: "趋势动量",
+                    hotFacet: "financial_conditions",
+                    coldFacet: "momentum",
+                    deltaTemperature: 42.0,
+                    description: "跨市场结构分歧显著"
                 )
             ],
             matrix: nil,
-            anchorLabel: "CPI 落地"
+            anchorLabel: "FOMC 利率决议"
         )
 
         let snap = IceIndexCalculator.from(dto: dto)
-        XCTAssertEqual(snap.compositeTemperature, 19.2, accuracy: 0.05)
-        XCTAssertEqual(snap.band, .warming)
+        XCTAssertEqual(snap.compositeTemperature, -24.5, accuracy: 0.05)
+        XCTAssertEqual(snap.band, .hardFrost)
         XCTAssertEqual(snap.facets.count, 6)
         XCTAssertEqual(snap.cracks.count, 1)
 
@@ -88,7 +120,8 @@ final class IceIndexTests: XCTestCase {
 
         let verts = IceRadarGeometry.polygonVertices(temperatures: snap.facets.map(\.temperature), maxRadius: 80, center: center)
         XCTAssertEqual(verts.count, 6)
-        XCTAssertEqual(IceRadarGeometry.normalizedRadius(for: 35.0), 1.0, accuracy: 0.001)
-        XCTAssertEqual(IceRadarGeometry.normalizedRadius(for: -5.0), 0.0, accuracy: 0.001)
+        XCTAssertEqual(IceRadarGeometry.normalizedRadius(for: 50.0), 1.0, accuracy: 0.001)
+        XCTAssertEqual(IceRadarGeometry.normalizedRadius(for: 0.0), 0.5, accuracy: 0.001)
+        XCTAssertEqual(IceRadarGeometry.normalizedRadius(for: -50.0), 0.0, accuracy: 0.001)
     }
 }

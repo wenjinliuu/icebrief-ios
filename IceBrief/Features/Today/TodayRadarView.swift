@@ -256,27 +256,30 @@ struct TodayRadarView: View {
 
     private var livingIceHeroStage: some View {
         let crackCount = store.today?.iceIndex.cracks.count ?? snapshot.cracks.count
-        let thermalProgress = snapshot.compositeTemperature / IceIndexCalculator.maxTemperature
+        let thermalProgress = IceIndexCalculator.normalizedProgress(for: snapshot.compositeTemperature)
         let tempColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
         let depth = cryo?.iceDepth ?? 74
         let crackIdx = cryo?.crackIndex ?? 0
+        let aiOverlay = store.today?.iceIndex.aiChainOverlay ?? store.iceLab?.aiChainOverlay
+        let plainSummary = store.today?.iceIndex.plainSummary ?? snapshot.band.plainSummary
 
         return Button {
             store.showIceLab = true
         } label: {
             VStack(alignment: .leading, spacing: 15) {
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
                             Text("今日冰度")
                                 .font(.footnote.weight(.bold))
                                 .foregroundStyle(IcePalette.sky)
-                            Text("·")
-                                .foregroundStyle(IcePalette.inkTertiary)
-                            Text("90日 P\(snapshot.percentile90d)")
+                            Text("· 美股情绪")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(IcePalette.inkSecondary)
+                            Text("· P\(snapshot.percentile90d)")
                                 .font(.footnote.weight(.medium))
                                 .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkSecondary)
+                                .foregroundStyle(IcePalette.inkTertiary)
                         }
 
                         Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
@@ -292,6 +295,11 @@ struct TodayRadarView: View {
                                 IcePillBadge("\(crackCount) 处冰裂", color: IcePalette.amber)
                             }
                         }
+
+                        Text(plainSummary)
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .lineLimit(1)
                     }
 
                     Spacer(minLength: 4)
@@ -310,7 +318,11 @@ struct TodayRadarView: View {
                     HStack(spacing: 14) {
                         cryoInlineStat("冰厚", "\(cryo.iceDepth)")
                         cryoInlineStat("冰裂", String(format: "%.1f°", cryo.crackIndex))
-                        cryoInlineStat("AI 核", "\(cryo.coreConcentrationPct)%")
+                        if let aiOverlay {
+                            cryoInlineStat("AI 主线", IceFormat.temperature(aiOverlay.temperature, decimals: 0))
+                        } else {
+                            cryoInlineStat("AI 核", "\(cryo.coreConcentrationPct)%")
+                        }
                         Spacer()
                         HStack(spacing: 3) {
                             Text("冰度全景")
@@ -325,15 +337,15 @@ struct TodayRadarView: View {
                 VStack(spacing: 5) {
                     IceThermalTrackView(progress: thermalProgress, thumbColor: tempColor)
                     HStack {
-                        Text("0° 极寒")
+                        Text("-50° 极寒")
                         Spacer()
-                        Text("9°")
+                        Text("-15°")
                         Spacer()
-                        Text("16° 微融")
+                        Text("0° 冰点")
                         Spacer()
-                        Text("25°")
+                        Text("+15°")
                         Spacer()
-                        Text("35° 沸腾")
+                        Text("+50° 沸腾")
                     }
                     .font(.system(size: 11, weight: .medium))
                     .monospacedDigit()
@@ -355,7 +367,7 @@ struct TodayRadarView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.9)
                             Spacer(minLength: 4)
-                            Text("\(Int(facet.temperature.rounded()))°")
+                            Text(IceFormat.temperature(facet.temperature, decimals: 0))
                                 .font(.footnote.weight(.bold))
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.ink)

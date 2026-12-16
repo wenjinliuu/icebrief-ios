@@ -375,7 +375,7 @@ struct ProSubscriptionSheet: View {
                         HStack {
                             IcePillBadge("ICEBRIEF PRO · 7 天免费试用", color: IcePalette.sky)
                             Spacer()
-                            LivingIceCoreView(temperature: 8.0, iceDepth: 92, crackCount: 0, size: 62, animated: true)
+                            LivingIceCoreView(temperature: -18.0, iceDepth: 92, crackCount: 0, size: 62, animated: true)
                         }
                         Text("更深一层的冷静市场视角")
                             .font(.title2.weight(.bold))

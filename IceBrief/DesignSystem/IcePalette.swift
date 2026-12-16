@@ -5,6 +5,7 @@ import SwiftUI
 /// - 通过 `0.5pt` 极细分割线、超大等宽数值对比与局部悬浮 iOS 26 Liquid Glass 建立精致层级
 public enum IcePalette {
     // 品牌光学冰色（克制单主交互色）
+    public static let deepFrost = Color(red: 3 / 255, green: 105 / 255, blue: 161 / 255)   // #0369A1 极寒深冰蓝
     public static let sky = Color(red: 13 / 255, green: 138 / 255, blue: 232 / 255)         // #0D8AE8 冰晶蓝
     public static let aqua = Color(red: 11 / 255, green: 181 / 255, blue: 170 / 255)        // #0BB5AA 冰川青
     public static let glacier = Color(red: 237 / 255, green: 246 / 255, blue: 254 / 255)    // #EDF6FE 轻冰高光
@@ -31,12 +32,15 @@ public enum IcePalette {
     public static let hairline = Color(red: 232 / 255, green: 237 / 255, blue: 243 / 255)    // #E8EDF3 0.5pt 券商细线
     public static let heroBorder = Color(red: 222 / 255, green: 232 / 255, blue: 244 / 255)  // #DEE8F4 极轻棱边
 
-    /// 0°C – 35°C 温标对应语义色
+    /// -50° ～ +50° 对称 7 档冰度语义色（0° 冰点为晶青，负温越深越冷蓝，正温越热越琥珀/珊瑚）
     public static func thermalColor(for temperature: Double) -> Color {
         switch temperature {
-        case ..<9.0: return sky
-        case 9.0..<16.0: return aqua
-        case 16.0..<25.0: return amber
+        case ..<(-30.0): return deepFrost
+        case (-30.0)..<(-15.0): return sky
+        case (-15.0)..<(-5.0): return Color(red: 14 / 255, green: 165 / 255, blue: 233 / 255)
+        case (-5.0)...5.0: return aqua
+        case ...15.0: return Color(red: 217 / 255, green: 148 / 255, blue: 24 / 255)
+        case ...30.0: return amber
         default: return coral
         }
     }
@@ -49,11 +53,11 @@ public enum IcePalette {
     /// 温标对应的极微氛围色（用于活体冰核光晕等局部呼应）
     public static func atmosphereTint(for temperature: Double) -> Color {
         switch temperature {
-        case ..<9.0:
-            return Color(red: 226 / 255, green: 243 / 255, blue: 255 / 255)
-        case 9.0..<16.0:
+        case ..<(-15.0):
+            return Color(red: 222 / 255, green: 240 / 255, blue: 255 / 255)
+        case (-15.0)...5.0:
             return Color(red: 228 / 255, green: 248 / 255, blue: 252 / 255)
-        case 16.0..<25.0:
+        case ...30.0:
             return Color(red: 252 / 255, green: 245 / 255, blue: 238 / 255)
         default:
             return Color(red: 254 / 255, green: 242 / 255, blue: 243 / 255)
@@ -244,7 +248,7 @@ public struct IceSectionBand: View {
 
 // MARK: - Precision Thermal & Quantitative Micro-Visualizations
 
-/// 0°C – 35°C 精密冰温刻度轨（带 9° / 16° / 25° 临界切槽与光学游标）
+/// -50° ～ +50° 对称冰度刻度轨（带 -30° / 0° 冰点 / +30° 临界切槽与光学游标）
 public struct IceThermalTrackView: View, Equatable {
     public let progress: Double
     public let thumbColor: Color
@@ -265,20 +269,24 @@ public struct IceThermalTrackView: View, Equatable {
                 trackPath,
                 with: .linearGradient(
                     Gradient(stops: [
-                        .init(color: IcePalette.sky.opacity(0.92), location: 0.0),
-                        .init(color: IcePalette.aqua.opacity(0.92), location: 0.34),
-                        .init(color: IcePalette.amber.opacity(0.92), location: 0.66),
-                        .init(color: IcePalette.coral.opacity(0.94), location: 1.0),
+                        .init(color: IcePalette.deepFrost.opacity(0.95), location: 0.0),
+                        .init(color: IcePalette.sky.opacity(0.92), location: 0.28),
+                        .init(color: IcePalette.aqua.opacity(0.90), location: 0.50),
+                        .init(color: IcePalette.amber.opacity(0.92), location: 0.74),
+                        .init(color: IcePalette.coral.opacity(0.95), location: 1.0),
                     ]),
                     startPoint: CGPoint(x: 0, y: size.height / 2),
                     endPoint: CGPoint(x: size.width, y: size.height / 2)
                 )
             )
 
-            for mark in [9.0 / 35.0, 16.0 / 35.0, 25.0 / 35.0] {
+            // -30° (0.20) / 0° 冰点 (0.50) / +30° (0.80) 临界切槽
+            for (idx, mark) in [0.20, 0.50, 0.80].enumerated() {
                 let x = size.width * mark
-                let notch = CGRect(x: x - 0.75, y: trackY, width: 1.5, height: trackH)
-                ctx.fill(Path(notch), with: .color(Color.white.opacity(0.8)))
+                let notchH = idx == 1 ? trackH + 4.0 : trackH
+                let notchY = (size.height - notchH) / 2
+                let notch = CGRect(x: x - 0.85, y: notchY, width: 1.7, height: notchH)
+                ctx.fill(Path(roundedRect: notch, cornerRadius: 0.85), with: .color(idx == 1 ? IcePalette.ink.opacity(0.55) : Color.white.opacity(0.85)))
             }
 
             let thumbD: CGFloat = 13
@@ -291,6 +299,48 @@ public struct IceThermalTrackView: View, Equatable {
             ctx.stroke(Path(ellipseIn: thumbRect), with: .color(thumbColor), lineWidth: 2.8)
         }
         .frame(height: 18)
+    }
+}
+
+/// 以 0° 冰点为中轴的双向刻度条（负温向左延伸，正温向右延伸，可选 30 日基线标）
+public struct IceDivergingBar: View, Equatable {
+    public let temperature: Double
+    public let color: Color
+    public var baselineTemperature: Double? = nil
+    public var height: CGFloat = 5.5
+
+    public init(temperature: Double, color: Color, baselineTemperature: Double? = nil, height: CGFloat = 5.5) {
+        self.temperature = IceIndexCalculator.clampTemperature(temperature)
+        self.color = color
+        self.baselineTemperature = baselineTemperature.map { IceIndexCalculator.clampTemperature($0) }
+        self.height = height
+    }
+
+    public var body: some View {
+        Canvas { ctx, size in
+            let y = (size.height - height) / 2
+            let bgRect = CGRect(x: 0, y: y, width: size.width, height: height)
+            ctx.fill(Path(roundedRect: bgRect, cornerRadius: height / 2), with: .color(IcePalette.hairline))
+
+            let midX = size.width * 0.5
+            let valX = size.width * IceIndexCalculator.normalizedProgress(for: temperature)
+            let startX = min(midX, valX)
+            let fillW = max(height * 0.85, abs(valX - midX))
+            let fillRect = CGRect(x: startX, y: y, width: fillW, height: height)
+            ctx.fill(Path(roundedRect: fillRect, cornerRadius: height / 2), with: .color(color.opacity(0.92)))
+
+            // 0° 冰点中轴线
+            let zeroLine = CGRect(x: midX - 0.6, y: 1, width: 1.2, height: size.height - 2)
+            ctx.fill(Path(zeroLine), with: .color(IcePalette.inkTertiary.opacity(0.55)))
+
+            // 可选 30 日基线刻度标
+            if let base = baselineTemperature {
+                let bx = max(1, min(size.width - 2, size.width * IceIndexCalculator.normalizedProgress(for: base)))
+                let tick = CGRect(x: bx - 1.0, y: 0, width: 2.0, height: size.height)
+                ctx.fill(Path(roundedRect: tick, cornerRadius: 1), with: .color(IcePalette.ink.opacity(0.68)))
+            }
+        }
+        .frame(height: baselineTemperature != nil ? height + 5 : height + 2)
     }
 }
 
@@ -404,9 +454,9 @@ public struct IcePillBadge: View, Equatable {
 /// 兼容旧引用的紧凑冰晶徽标
 public struct IceCubeEmblem: View, Equatable {
     public var size: CGFloat = 46
-    public var temperature: Double = 12.0
+    public var temperature: Double = 0.0
 
-    public init(size: CGFloat = 46, temperature: Double = 12.0) {
+    public init(size: CGFloat = 46, temperature: Double = 0.0) {
         self.size = size
         self.temperature = temperature
     }

@@ -4,9 +4,9 @@ import SwiftUI
 /// IceBrief 品牌灵魂组件：「活体冰核 · Living Ice Core」
 /// - 程序化矢量光学冰块：顶面高透白冰 + 左侧冰川青折射 + 右侧晶蓝切面 + 内部悬浮热核 + 镜面高光扫掠
 /// - 真实数据驱动物态：
-///   1. 温度（0°–35°C）驱动冰核次表面光色与折射通透度
+///   1. 温度（-50° ～ +50°）驱动冰核次表面光色与折射通透度
 ///   2. 冰层厚度（0–100）驱动冰块内部稳态折射深度
-///   3. 冰裂背离（crackCount > 0 或 crackIndex ≥ 8°）自动在晶体内部蚀刻锐利折射裂隙光脉
+///   3. 冰裂背离（crackCount > 0 或 crackIndex ≥ 18°）自动在晶体内部蚀刻锐利折射裂隙光脉
 /// - 全程纯 Canvas 矢量绘制、零位图内存、120fps 锁帧，并自动尊重 Reduce Motion
 public struct LivingIceCoreView: View {
     public let temperature: Double
@@ -211,7 +211,7 @@ public struct LivingIceCoreView: View {
                 Path(ellipseIn: haloRect),
                 with: .radialGradient(
                     Gradient(colors: [
-                        coreColor.opacity(temperature >= 16 ? 0.52 : 0.34),
+                        coreColor.opacity(abs(temperature) >= 20 ? 0.54 : 0.34),
                         coreColor.opacity(0.0),
                     ]),
                     center: coreCenter,
@@ -236,7 +236,7 @@ public struct LivingIceCoreView: View {
                 with: .linearGradient(
                     Gradient(colors: [
                         Color.white.opacity(0.68),
-                        coreColor.opacity(temperature >= 16 ? 0.42 : 0.24),
+                        coreColor.opacity(abs(temperature) >= 20 ? 0.44 : 0.24),
                     ]),
                     startPoint: CGPoint(x: coreCenter.x, y: coreCenter.y - ir),
                     endPoint: CGPoint(x: coreCenter.x, y: coreCenter.y + ir)
@@ -275,7 +275,7 @@ public struct LivingIceCoreView: View {
                 branch.move(to: CGPoint(x: cx - dx * 0.16, y: cy - dy * 0.04))
                 branch.addLine(to: CGPoint(x: cx - dx * 0.28, y: cy + dy * 0.42))
 
-                let crackColor = crackIndex >= 12 ? IcePalette.coral : IcePalette.amber
+                let crackColor = crackIndex >= 28 ? IcePalette.coral : IcePalette.amber
                 ctx.stroke(crack, with: .color(crackColor.opacity(0.65)), lineWidth: max(1.6, sz.width * 0.022))
                 ctx.stroke(crack, with: .color(Color.white.opacity(0.95)), lineWidth: max(0.75, sz.width * 0.010))
                 ctx.stroke(branch, with: .color(crackColor.opacity(0.5)), lineWidth: max(1.1, sz.width * 0.014))

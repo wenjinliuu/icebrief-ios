@@ -59,23 +59,25 @@ final class APIClientTests: XCTestCase {
             { "key": "GOLD", "name": "现货黄金", "price": 2684.5, "change": 24.5, "change_pct": 0.92, "display_value": "$2,685", "delta_text": "+0.92%", "tone": "up", "source": "COMEX", "as_of": "2026-12-12T12:00:00Z", "is_delayed_reference": true }
           ],
           "ice_index": {
+            "scale_version": 2,
+            "min_temperature": -50.0,
+            "max_temperature": 50.0,
             "day": "2026-12-12",
             "composite_temperature": 15.7,
-            "band": "微融 · 清明",
+            "band": "偏热 · 升温",
+            "plain_summary": "乐观情绪扩散，追涨活跃",
             "percentile_90d": 68,
-            "dispersion_std": 3.4,
+            "dispersion_std": 8.4,
             "dispersion_label": "温和分化",
             "facets": [
-              { "key": "options", "label": "期权", "temperature": 18.0, "weight": 0.25, "baseline_30d": 12.0, "summary": "大盘 CP 1.48" },
-              { "key": "ai_chain", "label": "AI 链", "temperature": 20.0, "weight": 0.20, "baseline_30d": 13.0, "summary": "芯片活跃" },
-              { "key": "premarket", "label": "盘前", "temperature": 14.0, "weight": 0.15, "baseline_30d": 11.0, "summary": "核心池均幅 1.2%" },
-              { "key": "ratings", "label": "评级", "temperature": 15.0, "weight": 0.15, "baseline_30d": 12.0, "summary": "上调 3 · 下调 1" },
-              { "key": "cross_asset", "label": "跨资产", "temperature": 10.0, "weight": 0.15, "baseline_30d": 11.0, "summary": "VIX 14.8" },
-              { "key": "macro_odds", "label": "宏观", "temperature": 13.0, "weight": 0.10, "baseline_30d": 12.0, "summary": "24h +3.4pp" }
+              { "key": "momentum", "label": "趋势动量", "temperature": 20.0, "weight": 0.20, "baseline_30d": 12.0, "summary": "SPY 站上 125 日线" },
+              { "key": "breadth", "label": "市场广度", "temperature": 18.0, "weight": 0.20, "baseline_30d": 10.0, "summary": "8/11 行业站上 50 日线" },
+              { "key": "volatility", "label": "波动结构", "temperature": 14.0, "weight": 0.20, "baseline_30d": 8.0, "summary": "VIX 14.8" },
+              { "key": "credit", "label": "信用偏好", "temperature": 16.0, "weight": 0.15, "baseline_30d": 10.0, "summary": "HYG/IEF 走强" },
+              { "key": "safehaven", "label": "避险轮动", "temperature": 15.0, "weight": 0.15, "baseline_30d": 9.0, "summary": "股债轮动偏风险" },
+              { "key": "financial_conditions", "label": "金融条件", "temperature": 6.0, "weight": 0.10, "baseline_30d": 4.0, "summary": "NFCI 偏松" }
             ],
-            "cracks": [
-              { "id": "facet:ai_chain-cross_asset", "kind": "facet_spread", "title": "AI 链升温 vs 跨资产偏冷", "hot_label": "AI 链", "cold_label": "跨资产", "hot_facet": "ai_chain", "cold_facet": "cross_asset", "delta_temperature": 10.0, "description": "跨维度分化显著" }
-            ]
+            "cracks": []
           },
           "watchlist_count": 2,
           "watchlist_radar": [
@@ -351,12 +353,13 @@ final class APIClientTests: XCTestCase {
           "entitlement": { "is_pro": false, "status": "free", "product_id": null, "expires_at": null, "source": "none" },
           "cross_assets": [],
           "ice_index": {
+            "scale_version": 2,
             "day": "2026-12-13",
             "composite_temperature": 16.2,
-            "band": "微融 · 清明",
+            "band": "偏热 · 升温",
             "percentile_90d": 70,
-            "dispersion_std": 3.1,
-            "dispersion_label": "温和分化",
+            "dispersion_std": 6.1,
+            "dispersion_label": "共识一致",
             "facets": [],
             "cracks": []
           },
