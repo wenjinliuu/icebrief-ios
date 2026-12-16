@@ -711,12 +711,37 @@ public struct OfficialMacroCalendarEventDTO: Codable, Equatable, Identifiable, S
     public let id: String
     public let date: String
     public let timeEt: String?
+    public let dateBj: String?
+    public let timeBj: String?
+    public let releaseAt: String?
     public let title: String
     public let agency: String?
     public let category: String?
     public let importance: String?
+    public let sourceUrl: String?
     public let daysUntil: Int?
     public let countdownLabel: String?
+
+    /// 优先展示精确北京时间（如「2026-12-23 · 21:30 北京时间」），回退美东时间
+    public var displayScheduleText: String {
+        if let dbj = dateBj, let tbj = timeBj, !dbj.isEmpty, !tbj.isEmpty {
+            return "\(dbj) · \(tbj)"
+        }
+        if let tet = timeEt, !tet.isEmpty {
+            return "\(date) · \(tet)"
+        }
+        return date
+    }
+
+    public var categoryLabel: String? {
+        guard let cat = category, !cat.isEmpty else { return nil }
+        switch cat.lowercased() {
+        case "rates": return "利率"
+        case "jobs": return "就业"
+        case "inflation": return "通胀"
+        default: return cat
+        }
+    }
 }
 
 public struct OfficialYieldCurveDTO: Codable, Equatable, Sendable {
@@ -974,6 +999,10 @@ public struct StockFinancialPeriodDTO: Codable, Equatable, Identifiable, Sendabl
     public let operatingCashFlow: Double?
     public let capex: Double?
     public let freeCashFlow: Double?
+    public let fcfMarginPct: Double?
+    public let shareBuyback: Double?
+    public let dilutedShares: Double?
+    public let dilutedSharesYoyPct: Double?
     public let revenueYoyPct: Double?
     public let netIncomeYoyPct: Double?
 
@@ -984,6 +1013,7 @@ public struct StockBalanceSheetDTO: Codable, Equatable, Sendable {
     public let asOf: String
     public let cashAndShortTerm: Double?
     public let totalDebt: Double?
+    public let netCash: Double?
     public let totalLiabilities: Double?
     public let stockholdersEquity: Double?
 }

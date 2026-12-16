@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 /// IceBrief V5 — 冰晶物理动效、券商级下划线导航与 iOS 26 Liquid Glass 悬浮控件
@@ -268,6 +269,8 @@ public struct IceLivePulseDot: View {
     public var size: CGFloat = 6.5
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
+
     public init(color: Color = IcePalette.aqua, size: CGFloat = 6.5) {
         self.color = color
         self.size = size
@@ -275,7 +278,7 @@ public struct IceLivePulseDot: View {
 
     public var body: some View {
         ZStack {
-            if !reduceMotion {
+            if !reduceMotion && !Self.forceStaticMotion {
                 Circle()
                     .fill(color.opacity(0.28))
                     .frame(width: size * 2.0, height: size * 2.0)

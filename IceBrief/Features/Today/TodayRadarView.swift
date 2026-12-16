@@ -942,7 +942,7 @@ struct TodayRadarView: View {
                                         .font(.caption.weight(.semibold))
                                         .foregroundStyle(IcePalette.ink)
                                         .lineLimit(1)
-                                    Text("\(ev.date)\(ev.timeEt.map { " · \($0)" } ?? "")")
+                                    Text(ev.displayScheduleText)
                                         .font(.system(size: 10))
                                         .monospacedDigit()
                                         .foregroundStyle(IcePalette.inkTertiary)

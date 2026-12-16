@@ -555,6 +555,10 @@ final class APIClientTests: XCTestCase {
                 "operating_cash_flow": 45000000000,
                 "capex": 1170000000,
                 "free_cash_flow": 43830000000,
+                "fcf_margin_pct": 37.8,
+                "share_buyback": 11200000000,
+                "diluted_shares": 24500000000,
+                "diluted_shares_yoy_pct": -1.85,
                 "revenue_yoy_pct": 103.2,
                 "net_income_yoy_pct": 98.5
               }
@@ -563,6 +567,7 @@ final class APIClientTests: XCTestCase {
               "as_of": "2026-10-25",
               "cash_and_short_term": 78211000000,
               "total_debt": 32371000000,
+              "net_cash": 45840000000,
               "total_liabilities": 105522000000,
               "stockholders_equity": 266666000000
             }
@@ -584,7 +589,11 @@ final class APIClientTests: XCTestCase {
         XCTAssertTrue(funds.hasSecData)
         XCTAssertEqual(funds.profile?.industryZh, "半导体与集成电路")
         XCTAssertEqual(funds.financials?.periods.first?.freeCashFlow, 43_830_000_000)
+        XCTAssertEqual(funds.financials?.periods.first?.fcfMarginPct ?? 0, 37.8, accuracy: 0.01)
+        XCTAssertEqual(funds.financials?.periods.first?.shareBuyback, 11_200_000_000)
+        XCTAssertEqual(funds.financials?.periods.first?.dilutedSharesYoyPct ?? 0, -1.85, accuracy: 0.01)
         XCTAssertEqual(funds.financials?.balanceSheet?.cashAndShortTerm, 78_211_000_000)
+        XCTAssertEqual(funds.financials?.balanceSheet?.netCash, 45_840_000_000)
         XCTAssertEqual(funds.recentFilings?.first?.form, "10-Q")
 
         let macroJSON = """
@@ -661,15 +670,19 @@ final class APIClientTests: XCTestCase {
           },
           "calendar": [
             {
-              "id": "pce-2026-12-29",
-              "date": "2026-12-29",
-              "time_et": "08:30 ET",
+              "id": "pce-2026-12-23",
+              "date": "2026-12-23",
+              "time_et": "08:30 EST",
+              "date_bj": "2026-12-23",
+              "time_bj": "21:30 北京时间",
+              "release_at": "2026-12-23T13:30:00Z",
               "title": "美国 11 月核心 PCE 物价指数",
-              "agency": "BEA",
-              "category": "通胀",
+              "agency": "US BEA",
+              "category": "inflation",
               "importance": "P1",
-              "days_until": 14,
-              "countdown_label": "14 天后"
+              "source_url": "https://www.bea.gov/news/schedule/full",
+              "days_until": 7,
+              "countdown_label": "7 天后"
             }
           ]
         }
@@ -679,9 +692,14 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(macroV2.yieldCurve?.curvePoints?[4].tenor, "10Y")
         XCTAssertEqual(macroV2.yieldCurve?.curvePoints?[4].prev1m ?? 0, 5.15, accuracy: 0.001)
         XCTAssertEqual(macroV2.yieldCurve?.usdBroad?.value ?? 0, 125.16, accuracy: 0.001)
-        XCTAssertEqual(macroV2.calendar?.first?.timeEt, "08:30 ET")
-        XCTAssertEqual(macroV2.calendar?.first?.daysUntil, 14)
-        XCTAssertEqual(macroV2.calendar?.first?.countdownLabel, "14 天后")
+        XCTAssertEqual(macroV2.calendar?.first?.date, "2026-12-23")
+        XCTAssertEqual(macroV2.calendar?.first?.timeEt, "08:30 EST")
+        XCTAssertEqual(macroV2.calendar?.first?.dateBj, "2026-12-23")
+        XCTAssertEqual(macroV2.calendar?.first?.timeBj, "21:30 北京时间")
+        XCTAssertEqual(macroV2.calendar?.first?.displayScheduleText, "2026-12-23 · 21:30 北京时间")
+        XCTAssertEqual(macroV2.calendar?.first?.releaseAt, "2026-12-23T13:30:00Z")
+        XCTAssertEqual(macroV2.calendar?.first?.daysUntil, 7)
+        XCTAssertEqual(macroV2.calendar?.first?.countdownLabel, "7 天后")
 
         // 2. 双语 Polymarket 预测事件与多选项对比条
         let polyJSON = """

@@ -448,12 +448,8 @@ struct OfficialMacroDashboardSection: View {
                             .foregroundStyle(IcePalette.ink)
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            Text(ev.date)
+                            Text(ev.displayScheduleText)
                                 .monospacedDigit()
-                            if let timeEt = ev.timeEt, !timeEt.isEmpty {
-                                Text("· \(timeEt)")
-                                    .monospacedDigit()
-                            }
                             if let agency = ev.agency, !agency.isEmpty {
                                 Text("· \(agency)")
                             }
@@ -465,7 +461,7 @@ struct OfficialMacroDashboardSection: View {
 
                     Spacer(minLength: 4)
 
-                    if let cat = ev.category, !cat.isEmpty {
+                    if let cat = ev.categoryLabel {
                         IcePillBadge(cat, color: ev.importance == "P0" ? IcePalette.indigo : IcePalette.inkSecondary)
                     }
                 }

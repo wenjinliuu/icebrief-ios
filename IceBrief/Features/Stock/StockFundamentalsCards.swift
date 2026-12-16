@@ -299,9 +299,38 @@ struct StockSecFinancialsCard: View {
                     metricMiniCol("净利率", p.netMarginPct.map { String(format: "%.1f%%", $0) } ?? "—", color: IcePalette.sage)
                 case .rdAndCash:
                     metricMiniCol("研发投入", formatCompact(p.rdExpense), color: IcePalette.wisteria)
-                    metricMiniCol("研发占比", p.rdRatioPct.map { String(format: "%.1f%%", $0) } ?? "—", color: IcePalette.indigo)
                     metricMiniCol("自由现金流", formatCompact(p.freeCashFlow), color: IcePalette.sage)
+                    metricMiniCol(
+                        "FCF 利润率",
+                        p.fcfMarginPct.map { String(format: "%.1f%%", $0) }
+                            ?? p.rdRatioPct.map { String(format: "研发 %.1f%%", $0) }
+                            ?? "—",
+                        color: IcePalette.indigo
+                    )
                 }
+            }
+
+            if chartTab == .rdAndCash, (p.shareBuyback != nil || p.dilutedSharesYoyPct != nil || p.rdRatioPct != nil) {
+                HStack(spacing: 0) {
+                    metricMiniCol("单季股票回购", formatCompact(p.shareBuyback), color: IcePalette.sky)
+                    let sharesYoYColor: Color = {
+                        guard let y = p.dilutedSharesYoyPct else { return IcePalette.inkTertiary }
+                        if y <= -0.3 { return IcePalette.sage }
+                        if y >= 1.5 { return IcePalette.coral }
+                        return IcePalette.ink
+                    }()
+                    metricMiniCol(
+                        "稀释股本同比",
+                        p.dilutedSharesYoyPct.map { IceFormat.signedPercent($0, digits: 2) } ?? "—",
+                        color: sharesYoYColor
+                    )
+                    metricMiniCol(
+                        "研发费用率",
+                        p.rdRatioPct.map { String(format: "%.1f%%", $0) } ?? "—",
+                        color: IcePalette.wisteria
+                    )
+                }
+                .padding(.top, 2)
             }
         }
     }
@@ -497,11 +526,20 @@ struct StockSecFinancialsCard: View {
     }
 
     private func balanceSheetSection(_ bs: StockBalanceSheetDTO) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let computedNetCash: Double? = bs.netCash ?? {
+            guard let c = bs.cashAndShortTerm, let d = bs.totalDebt else { return nil }
+            return c - d
+        }()
+        let netTitle = (computedNetCash ?? 0) >= 0 ? "净现金" : "净负债"
+        let netColor = (computedNetCash ?? 0) >= 0 ? IcePalette.sage : IcePalette.coral
+        let netDisplay = computedNetCash.map { formatCompact($0 >= 0 ? $0 : abs($0)) } ?? "—"
+
+        return VStack(alignment: .leading, spacing: 12) {
             IceSectionHeader("资产负债快照", trailingTitle: "截至 \(bs.asOf)")
             HStack(spacing: 0) {
                 metricMiniCol("现金及短投", formatCompact(bs.cashAndShortTerm), color: IcePalette.sage)
                 metricMiniCol("有息债务", formatCompact(bs.totalDebt), color: IcePalette.amber)
+                metricMiniCol(netTitle, netDisplay, color: netColor)
                 metricMiniCol("股东权益", formatCompact(bs.stockholdersEquity), color: IcePalette.ink)
             }
         }
