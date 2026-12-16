@@ -669,7 +669,7 @@ struct SegmentDetailView: View {
     }
 
     private var relatedFlashes: [FlashItemDTO] {
-        let pool = !store.flashes.isEmpty ? store.flashes : (store.today?.flashes ?? [])
+        let pool = store.currentFlashes
         return pool.filter { $0.resolvedSegments.contains(segment.segment) }
     }
 
@@ -735,16 +735,23 @@ struct SegmentDetailView: View {
                                             .font(.caption)
                                             .foregroundStyle(IcePalette.inkSecondary)
                                         Spacer()
-                                        Text(fl.timeLabel)
+                                        Text(fl.publicationTime)
                                             .font(.caption)
                                             .monospacedDigit()
                                             .foregroundStyle(IcePalette.inkTertiary)
                                     }
-                                    Text(fl.headlineZh ?? fl.headline)
+                                    let copy = fl.presentation(mode: store.newsLanguageMode)
+                                    Text(copy.headline)
                                         .font(.footnote.weight(.semibold))
                                         .foregroundStyle(IcePalette.ink)
                                         .multilineTextAlignment(.leading)
                                         .lineLimit(2)
+                                    if let original = copy.originalHeadline {
+                                        Text(original)
+                                            .font(.caption)
+                                            .foregroundStyle(IcePalette.inkSecondary)
+                                            .lineLimit(2)
+                                    }
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 11)

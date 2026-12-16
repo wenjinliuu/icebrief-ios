@@ -505,21 +505,12 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var isOfficialPrimary: Bool {
-        sourceKind == "sec" || sourceKind == "wire" || sourceKind == "macro"
+        sourceKind == "sec" || sourceKind == "macro"
     }
 
     /// 过滤 SEC 纯编号元数据或异常占位词后，按当前语言模式返回副标题/摘要（空则返回 nil）
     public func displaySummary(mode: NewsLanguageMode) -> String? {
-        let raw = (!isEnglishSource || mode == .original) ? summary : (summaryZh ?? summary)
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count >= 4 else { return nil }
-        if trimmed.hasPrefix("Filed:") && trimmed.contains("AccNo:") { return nil }
-        if trimmed.hasPrefix("无相关财经") || trimmed.hasPrefix("没有提供") || trimmed.hasPrefix("无法翻译") { return nil }
-        let mainHead = (!isEnglishSource || mode == .original) ? headline : (headlineZh ?? headline)
-        if trimmed.caseInsensitiveCompare(mainHead.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame {
-            return nil
-        }
-        return trimmed
+        presentation(mode: mode).summary
     }
 
     public var sourceKindLabel: String {
@@ -528,7 +519,8 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         case "macro": return "宏观官方"
         case "media": return "主流财经"
         case "pulse": return "赔率脉冲"
-        default: return "官方通讯社"
+        case "wire": return String(localized: "Press release")
+        default: return String(localized: "News")
         }
     }
 }

@@ -343,7 +343,7 @@ public enum BYOKStockNewsMerger {
             let key = normalizeKey(trimmed)
             guard !key.isEmpty, !seenHeadlines.contains(key) else { return }
             if let url = item.url?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty {
-                let normURL = url.lowercased()
+                let normURL = url.components(separatedBy: "#")[0]
                 if seenURLs.contains(normURL) { return }
                 seenURLs.insert(normURL)
             }
@@ -366,7 +366,7 @@ public enum BYOKStockNewsMerger {
         let scalars = text.lowercased().unicodeScalars.filter {
             CharacterSet.alphanumerics.contains($0) || (0x4E00...0x9FFF).contains($0.value)
         }
-        return String(String.UnicodeScalarView(scalars.prefix(36)))
+        return String(String.UnicodeScalarView(scalars))
     }
 }
 

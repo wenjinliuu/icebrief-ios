@@ -1,12 +1,50 @@
 import SwiftUI
 
-private enum FlashFilter: String, CaseIterable, Identifiable, Hashable {
+enum FlashFilter: String, CaseIterable, Identifiable, Hashable {
     case all = "全部"
     case followed = "自选与行业"
     case p0 = "重要 P0"
     case official = "官方源"
+    case macro = "宏观与监管"
 
     var id: String { rawValue }
+
+    var scope: String {
+        switch self {
+        case .all: return "all"
+        case .followed: return "followed"
+        case .p0: return "p0"
+        case .official: return "official"
+        case .macro: return "macro"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .all: return String(localized: "All")
+        case .followed: return String(localized: "Following")
+        case .p0: return String(localized: "Priority P0")
+        case .official: return String(localized: "Official")
+        case .macro: return String(localized: "Economy & policy")
+        }
+    }
+
+    func apply(to items: [FlashItemDTO], watch: [String], segments: [String]) -> [FlashItemDTO] {
+        switch self {
+        case .all: return items
+        case .followed:
+            let symbols = Set(watch.map { $0.uppercased() })
+            let followed = Set(segments)
+            return items.filter { item in
+                item.inWatchlist || item.inFollowedSegment == true
+                    || item.tickers.contains { symbols.contains($0.uppercased()) }
+                    || !followed.isDisjoint(with: item.resolvedSegments)
+            }
+        case .p0: return items.filter { $0.tier == "P0" }
+        case .official: return items.filter(\.isOfficialPrimary)
+        case .macro: return items.filter { $0.sourceKind == "macro" }
+        }
+    }
 }
 
 struct TodayRadarView: View {
@@ -19,12 +57,11 @@ struct TodayRadarView: View {
     @State private var activeFlashURL: IdentifiableURL?
 
     private var allFlashes: [FlashItemDTO] {
-        if !store.flashes.isEmpty { return store.flashes }
-        return store.today?.flashes ?? []
+        store.currentFlashes
     }
 
     private var importantAlerts: [FlashItemDTO] {
-        if let alerts = store.today?.importantAlerts, !alerts.isEmpty { return Array(alerts.prefix(3)) }
+        if let alerts = store.today?.importantAlerts { return Array(alerts.prefix(3)) }
         return Array(allFlashes.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }.prefix(3))
     }
 
@@ -36,23 +73,7 @@ struct TodayRadarView: View {
     }
 
     private var filteredFlashes: [FlashItemDTO] {
-        let watchSet = Set(store.watchlist.map { $0.uppercased() })
-        let segSet = Set(store.followedSegments)
-        switch flashFilter {
-        case .all:
-            return allFlashes
-        case .followed:
-            return allFlashes.filter { item in
-                item.inWatchlist
-                    || item.inFollowedSegment == true
-                    || item.tickers.contains(where: { watchSet.contains($0.uppercased()) })
-                    || item.resolvedSegments.contains(where: { segSet.contains($0) })
-            }
-        case .p0:
-            return allFlashes.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }
-        case .official:
-            return allFlashes.filter { $0.isOfficialPrimary }
-        }
+        flashFilter.apply(to: allFlashes, watch: store.watchlist, segments: store.followedSegments)
     }
 
     private var snapshot: IceIndexSnapshot {
@@ -146,7 +167,7 @@ struct TodayRadarView: View {
             }
             .task {
                 if store.today == nil { await store.loadToday() }
-                if store.flashes.isEmpty { await store.loadFlashes() }
+                await store.loadFlashes()
                 if store.dailyReports.isEmpty { await store.loadReports() }
             }
             .toolbarVisibility(.hidden, for: .navigationBar)
@@ -156,7 +177,7 @@ struct TodayRadarView: View {
                     .presentationCornerRadius(24)
             }
             .sheet(isPresented: $showFlashSheet) {
-                FlashFeedSheet(store: store)
+                FlashFeedSheet(store: store, initialFilter: flashFilter)
                     .presentationCornerRadius(24)
             }
             .sheet(item: $activeFlashURL) { item in
@@ -392,7 +413,7 @@ struct TodayRadarView: View {
     // MARK: - 3. Unified Pinned Catalysts + Scrollable Live Flash Stream
 
     private var unifiedFlashHubSection: some View {
-        let alerts = importantAlerts
+        let alerts = flashFilter == .all ? importantAlerts : []
         let items = streamFlashes
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -406,6 +427,14 @@ struct TodayRadarView: View {
             .padding(.top, 16)
             .padding(.bottom, 10)
 
+            if store.flashesState.isStale {
+                Text("Showing saved headlines. Pull to refresh.")
+                    .font(.caption)
+                    .foregroundStyle(IcePalette.amber)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+            }
+
             // 上半区：固定高优重点催化（按时效衰减轮排）
             if !alerts.isEmpty {
                 pinnedAlertsBlock(alerts)
@@ -417,7 +446,7 @@ struct TodayRadarView: View {
                 items: FlashFilter.allCases,
                 selection: $flashFilter,
                 accent: IcePalette.ink
-            ) { $0.rawValue }
+            ) { $0.label }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 8)
@@ -518,14 +547,10 @@ struct TodayRadarView: View {
             .padding(.bottom, 4)
 
             ForEach(Array(alerts.prefix(3).enumerated()), id: \.element.id) { idx, item in
-                let isEng = item.isEnglishSource
-                let headline = (store.newsLanguageMode == .original || !isEng)
-                    ? item.headline
-                    : (item.headlineZh ?? item.headline)
-                let summaryLine = item.displaySummary(mode: store.newsLanguageMode)
-                let subline: String? = (isEng && store.newsLanguageMode == .bilingual && item.headlineZh != nil && item.headlineZh != item.headline)
-                    ? item.headline
-                    : nil
+                let copy = item.presentation(mode: store.newsLanguageMode)
+                let headline = copy.headline
+                let summaryLine = copy.summary
+                let subline = copy.originalHeadline
 
                 Button {
                     if let raw = item.url, let u = URL(string: raw) {
@@ -538,7 +563,7 @@ struct TodayRadarView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : "P0")
+                            Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : item.tier)
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(IcePalette.coral)
                             Text(item.source)
@@ -552,7 +577,7 @@ struct TodayRadarView: View {
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
-                            Text(item.timeLabel)
+                            Text(item.publicationTime)
                                 .font(.caption)
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.inkTertiary)
@@ -762,9 +787,11 @@ struct TodayRadarView: View {
         case .followed:
             return "近期自选股与关注行业暂无新触发事件，可在「探索」页点亮更多 AI 产业链环节。"
         case .p0:
-            return "近期暂无 P0 或多源共振重磅事件，切回「全部」可查看常规官方与财经要闻。"
+            return "近期暂无 P0 级事件，切回「全部」可查看常规官方与财经要闻。"
         case .official:
-            return "近期暂无新增 SEC 8-K/6-K、官方通讯社或宏观政府公告。"
+            return String(localized: "No recent SEC filings or government releases.")
+        case .macro:
+            return String(localized: "No recent economic or regulatory releases.")
         case .all:
             return "一手官方公告与多源聚簇流正在同步中，下拉可刷新。"
         }
@@ -1320,22 +1347,8 @@ private struct FlashItemRow: View {
         return item.sourceKindLabel
     }
 
-    private var primaryHeadline: String {
-        if !item.isEnglishSource || mode == .original { return item.headline }
-        return item.headlineZh ?? item.headline
-    }
-
-    private var primarySummary: String? {
-        item.displaySummary(mode: mode)
-    }
-
-    private var secondaryHeadline: String? {
-        guard item.isEnglishSource, mode == .bilingual,
-              let zh = item.headlineZh, !zh.isEmpty, zh != item.headline else { return nil }
-        return item.headline
-    }
-
     var body: some View {
+        let copy = item.presentation(mode: mode)
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 IcePillBadge(badgeTitle, color: badgeColor)
@@ -1352,8 +1365,8 @@ private struct FlashItemRow: View {
                         .foregroundStyle(IcePalette.amber)
                 }
                 Spacer(minLength: 4)
-                if !item.timeLabel.isEmpty {
-                    Text(item.timeLabel)
+                if !item.publishedAt.isEmpty || !item.timeLabel.isEmpty {
+                    Text(item.publicationTime)
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(IcePalette.inkTertiary)
@@ -1371,13 +1384,13 @@ private struct FlashItemRow: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(primaryHeadline)
+                    Text(copy.headline)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(IcePalette.ink)
                         .multilineTextAlignment(.leading)
                         .lineLimit(3)
 
-                    if let primarySummary {
+                    if let primarySummary = copy.summary {
                         Text(primarySummary)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkSecondary)
@@ -1386,7 +1399,7 @@ private struct FlashItemRow: View {
                             .lineLimit(2)
                     }
 
-                    if let secondaryHeadline {
+                    if let secondaryHeadline = copy.originalHeadline {
                         Text(secondaryHeadline)
                             .font(.caption2)
                             .foregroundStyle(IcePalette.inkTertiary)
@@ -1441,28 +1454,42 @@ private struct FlashItemRow: View {
 private struct FlashFeedSheet: View {
     @Bindable var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State private var filter: FlashFilter = .all
+    @State private var filter: FlashFilter
+    @State private var scopedItems: [FlashItemDTO]?
+    @State private var scopedStale = false
+    @State private var requestID = UUID()
+
+    init(store: AppStore, initialFilter: FlashFilter) {
+        self.store = store
+        _filter = State(initialValue: initialFilter)
+    }
+
+    private func refresh(force: Bool = false) async {
+        let id = UUID()
+        requestID = id
+        if filter == .all {
+            await store.loadFlashes(forceRefresh: force)
+            return
+        }
+        do {
+            let response = try await store.api.fetchFlashes(
+                watch: store.watchlist, segments: store.followedSegments,
+                scope: filter.scope, forceRefresh: force
+            )
+            guard id == requestID, !Task.isCancelled else { return }
+            scopedItems = response.value.items
+            scopedStale = response.isStale
+        } catch {
+            guard id == requestID, !Task.isCancelled else { return }
+            scopedStale = true
+        }
+    }
+
     @State private var activeURL: IdentifiableURL?
 
     private var items: [FlashItemDTO] {
-        let base = !store.flashes.isEmpty ? store.flashes : (store.today?.flashes ?? [])
-        let watchSet = Set(store.watchlist.map { $0.uppercased() })
-        let segSet = Set(store.followedSegments)
-        switch filter {
-        case .all:
-            return base
-        case .followed:
-            return base.filter { item in
-                item.inWatchlist
-                    || item.inFollowedSegment == true
-                    || item.tickers.contains(where: { watchSet.contains($0.uppercased()) })
-                    || item.resolvedSegments.contains(where: { segSet.contains($0) })
-            }
-        case .p0:
-            return base.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }
-        case .official:
-            return base.filter { $0.isOfficialPrimary }
-        }
+        let base = store.currentFlashes
+        return filter.apply(to: scopedItems ?? base, watch: store.watchlist, segments: store.followedSegments)
     }
 
     var body: some View {
@@ -1473,17 +1500,23 @@ private struct FlashFeedSheet: View {
                         items: FlashFilter.allCases,
                         selection: $filter,
                         accent: IcePalette.ink
-                    ) { $0.rawValue }
+                    ) { $0.label }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
 
                     IceHairline()
 
+                    if (filter == .all ? store.flashesState.isStale : scopedStale) {
+                        Text("Showing saved headlines. Pull to refresh.")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.amber)
+                            .padding(16)
+                    }
                     if items.isEmpty {
                         ContentUnavailableView(
                             "暂无匹配快讯",
                             systemImage: "bolt.horizontal.circle",
-                            description: Text("已聚合官方公告与一线权威财经快讯，下拉可手动同步最新条目。")
+                            description: Text("Pull to refresh or try a different filter.")
                         )
                         .padding(.vertical, 40)
                     } else {
@@ -1515,9 +1548,12 @@ private struct FlashFeedSheet: View {
             }
             .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
-            .refreshable {
-                await store.loadFlashes(forceRefresh: true)
+            .task(id: filter) {
+                scopedItems = nil
+                scopedStale = false
+                await refresh()
             }
+            .refreshable { await refresh(force: true) }
             .navigationTitle("冰脉冲快讯")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

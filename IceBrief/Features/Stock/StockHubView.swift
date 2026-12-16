@@ -1390,7 +1390,7 @@ struct StockHubView: View {
             }
         }
         .background(Color.white)
-        .task(id: "\(canonicalSymbol)-\(news.count)-\(mode.rawValue)") {
+        .task(id: [canonicalSymbol, mode.rawValue] + news.filter { !$0.isBYOK }.flatMap { [$0.id, $0.headline, $0.summary] }) {
             if mode != .original {
                 await translateMissingNewsIfNeeded(news)
             }
@@ -1414,16 +1414,8 @@ struct StockHubView: View {
         let zhSummary = item.summaryZh ?? onDemandTranslations[item.summary]
         let isEng = item.isEnglishSource
 
-        let primaryHeadline: String = (!isEng || mode == .original) ? item.headline : (zhHeadline ?? item.headline)
-        let secondaryHeadline: String? = (isEng && mode == .bilingual && zhHeadline != nil && zhHeadline != item.headline) ? item.headline : nil
-        let primarySummary: String = {
-            guard !item.summary.isEmpty else { return "" }
-            return (!isEng || mode == .original) ? item.summary : (zhSummary ?? item.summary)
-        }()
-        let secondarySummary: String? = {
-            guard isEng, mode == .bilingual, !item.summary.isEmpty, let zh = zhSummary, zh != item.summary else { return nil }
-            return item.summary
-        }()
+        let copy = NewsPresentation(headline: item.headline, headlineZh: zhHeadline, summary: item.summary,
+                                    summaryZh: zhSummary, isEnglish: isEng, mode: mode)
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -1448,7 +1440,7 @@ struct StockHubView: View {
                     .buttonStyle(.plain)
                 }
                 if !item.timeLabel.isEmpty {
-                    Text(item.timeLabel)
+                    Text(NewsPresentation.time(item.publishedAt, fallback: item.timeLabel))
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(IcePalette.inkTertiary)
@@ -1461,13 +1453,13 @@ struct StockHubView: View {
                 }
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(primaryHeadline)
+                    Text(copy.headline)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(IcePalette.ink)
                         .multilineTextAlignment(.leading)
                         .lineLimit(3)
 
-                    if let secondaryHeadline {
+                    if let secondaryHeadline = copy.originalHeadline {
                         Text(secondaryHeadline)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkSecondary)
@@ -1475,7 +1467,7 @@ struct StockHubView: View {
                             .lineLimit(2)
                     }
 
-                    if !primarySummary.isEmpty {
+                    if let primarySummary = copy.summary {
                         Text(primarySummary)
                             .font(.footnote)
                             .foregroundStyle(IcePalette.inkSecondary)
@@ -1483,7 +1475,7 @@ struct StockHubView: View {
                             .lineLimit(3)
                     }
 
-                    if let secondarySummary {
+                    if let secondarySummary = copy.originalSummary {
                         Text(secondarySummary)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkTertiary)

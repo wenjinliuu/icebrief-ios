@@ -77,6 +77,12 @@ public final class AppStore {
     public var dailyReports: [DailyReportChannelDTO] = []
 
     public var flashes: [FlashItemDTO] = []
+    var currentFlashes: [FlashItemDTO] {
+        if case .loaded = flashesState { return flashes }
+        return flashes.isEmpty ? (today?.flashes ?? []) : flashes
+    }
+
+    private var flashRequestID = UUID()
     public var flashesState: LoadState = .idle
 
     // 新闻语言显示偏好（默认双语：中文译文 + 英文原文）
@@ -242,7 +248,10 @@ public final class AppStore {
         guard let resolved = LocalSymbolResolver.resolve(raw) else { return nil }
         if !watchlist.contains(resolved) {
             watchlist.insert(resolved, at: 0)
-            Task { await loadToday(forceRefresh: true) }
+            Task {
+                await loadToday(forceRefresh: true)
+                await loadFlashes(forceRefresh: true)
+            }
         }
         return resolved
     }
@@ -255,7 +264,10 @@ public final class AppStore {
         } else {
             watchlist.insert(clean, at: 0)
         }
-        Task { await loadToday(forceRefresh: true) }
+        Task {
+            await loadToday(forceRefresh: true)
+            await loadFlashes(forceRefresh: true)
+        }
     }
 
     public func removeWatchlist(at offsets: IndexSet) {
@@ -264,7 +276,10 @@ public final class AppStore {
             next.remove(at: idx)
         }
         watchlist = next
-        Task { await loadToday(forceRefresh: true) }
+        Task {
+            await loadToday(forceRefresh: true)
+            await loadFlashes(forceRefresh: true)
+        }
     }
 
     public func toggleBookmark(_ slug: String) {
@@ -363,8 +378,14 @@ public final class AppStore {
     }
 
     public func loadFlashes(forceRefresh: Bool = false) async {
+        let requestID = UUID()
+        flashRequestID = requestID
+        let watch = watchlist
+        let segments = followedSegments
         if flashes.isEmpty {
-            if let cached = await api.cachedFlashes(watch: watchlist, segments: followedSegments) {
+            let cachedResponse = await api.cachedFlashes(watch: watch, segments: segments)
+            guard requestID == flashRequestID else { return }
+            if let cached = cachedResponse {
                 flashes = cached.items
                 flashesState = .loaded(isStale: false)
             } else if let fromToday = today?.flashes, !fromToday.isEmpty {
@@ -375,13 +396,13 @@ public final class AppStore {
             }
         }
         do {
-            let res = try await api.fetchFlashes(watch: watchlist, segments: followedSegments, forceRefresh: forceRefresh)
+            let res = try await api.fetchFlashes(watch: watch, segments: segments, forceRefresh: forceRefresh)
+            guard requestID == flashRequestID else { return }
             flashes = res.value.items
             flashesState = .loaded(isStale: res.isStale)
         } catch {
-            if flashes.isEmpty {
-                flashesState = .failed(error.localizedDescription)
-            }
+            guard requestID == flashRequestID else { return }
+            flashesState = flashes.isEmpty ? .failed(error.localizedDescription) : .loaded(isStale: true)
         }
     }
 
@@ -422,10 +443,6 @@ public final class AppStore {
             today = res.value
             if let reports = res.value.dailyReports, !reports.isEmpty, dailyReports.isEmpty {
                 dailyReports = reports
-            }
-            if let serverFlashes = res.value.flashes, !serverFlashes.isEmpty, flashes.isEmpty {
-                flashes = serverFlashes
-                flashesState = .loaded(isStale: res.isStale)
             }
             todayState = .loaded(isStale: res.isStale)
         } catch {
