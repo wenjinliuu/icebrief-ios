@@ -47,7 +47,8 @@ struct StockHubView: View {
     @State private var showBYOKSheet = false
     @State private var activeNewsURL: IdentifiableURL?
     @State private var onDemandTranslations: [String: String] = [:]
-    @State private var isTranslatingNews = false
+    @State private var newsTranslationID: UUID?
+    private var isTranslatingNews: Bool { newsTranslationID != nil }
     @State private var isTranslatingBYOK = false
     @State private var byokPackNeedsDownload = false
     @State private var manualBYOKTranslateToken = 0
@@ -1540,10 +1541,12 @@ struct StockHubView: View {
                 missing.append(item.summary)
             }
         }
-        guard !missing.isEmpty, !isTranslatingNews else { return }
-        isTranslatingNews = true
-        defer { isTranslatingNews = false }
-        if let mapped = try? await store.api.translateTexts(Array(missing.prefix(10))) {
+        guard !missing.isEmpty, !Task.isCancelled else { return }
+        let id = UUID()
+        newsTranslationID = id
+        defer { if newsTranslationID == id { newsTranslationID = nil } }
+        if let mapped = try? await store.api.translateTexts(Array(missing.prefix(10))),
+           newsTranslationID == id, !Task.isCancelled {
             for (k, v) in mapped {
                 onDemandTranslations[k] = v
             }

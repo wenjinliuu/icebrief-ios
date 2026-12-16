@@ -31,6 +31,15 @@ final class NewsPresentationTests: XCTestCase {
         XCTAssertEqual(FlashFilter.macro.apply(to: rows, watch: [], segments: []).map(\.id), ["macro"])
     }
 
+    func testFilingIdentityAndDateOnlySources() {
+        let rows = ["a", "b"].map {
+            StockNewsItemDTO(id: $0, headline: "Company files SEC Form 6-K", source: "SEC EDGAR",
+                             url: "https://www.sec.gov/Archives/edgar/data/" + $0 + ".htm")
+        }
+        XCTAssertEqual(BYOKStockNewsMerger.merge(official: rows + rows, byok: []), rows)
+        XCTAssertEqual(NewsPresentation.time("2026-12-15T05:00:00Z", fallback: "2026-12-15"), "2026-12-15")
+    }
+
     func testSimilarLongHeadlinesRemainDistinct() {
         let rows = ["up 5%", "down 4%"].map {
             StockNewsItemDTO(id: $0, headline: "Quarterly changes in manufacturing orders " + $0, source: "Census")

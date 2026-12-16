@@ -77,6 +77,7 @@ public final class AppStore {
     public var dailyReports: [DailyReportChannelDTO] = []
 
     public var flashes: [FlashItemDTO] = []
+
     var currentFlashes: [FlashItemDTO] {
         if case .loaded = flashesState { return flashes }
         return flashes.isEmpty ? (today?.flashes ?? []) : flashes

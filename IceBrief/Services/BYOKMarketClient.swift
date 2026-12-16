@@ -341,7 +341,9 @@ public enum BYOKStockNewsMerger {
             let trimmed = item.headline.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.count >= 4 else { return }
             let key = normalizeKey(trimmed)
-            guard !key.isEmpty, !seenHeadlines.contains(key) else { return }
+            // 同一公司同日可提交多份同标题文件，用 SEC 原件链接区分。
+            let isFiling = item.source == "SEC EDGAR" && item.url != nil
+            guard !key.isEmpty, isFiling || !seenHeadlines.contains(key) else { return }
             if let url = item.url?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty {
                 let normURL = url.components(separatedBy: "#")[0]
                 if seenURLs.contains(normURL) { return }

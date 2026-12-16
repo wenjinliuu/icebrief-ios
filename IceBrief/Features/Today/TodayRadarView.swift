@@ -1,58 +1,11 @@
 import SwiftUI
 
-enum FlashFilter: String, CaseIterable, Identifiable, Hashable {
-    case all = "全部"
-    case followed = "自选与行业"
-    case p0 = "重要 P0"
-    case official = "官方源"
-    case macro = "宏观与监管"
-
-    var id: String { rawValue }
-
-    var scope: String {
-        switch self {
-        case .all: return "all"
-        case .followed: return "followed"
-        case .p0: return "p0"
-        case .official: return "official"
-        case .macro: return "macro"
-        }
-    }
-
-    var label: String {
-        switch self {
-        case .all: return String(localized: "All")
-        case .followed: return String(localized: "Following")
-        case .p0: return String(localized: "Priority P0")
-        case .official: return String(localized: "Official")
-        case .macro: return String(localized: "Economy & policy")
-        }
-    }
-
-    func apply(to items: [FlashItemDTO], watch: [String], segments: [String]) -> [FlashItemDTO] {
-        switch self {
-        case .all: return items
-        case .followed:
-            let symbols = Set(watch.map { $0.uppercased() })
-            let followed = Set(segments)
-            return items.filter { item in
-                item.inWatchlist || item.inFollowedSegment == true
-                    || item.tickers.contains { symbols.contains($0.uppercased()) }
-                    || !followed.isDisjoint(with: item.resolvedSegments)
-            }
-        case .p0: return items.filter { $0.tier == "P0" }
-        case .official: return items.filter(\.isOfficialPrimary)
-        case .macro: return items.filter { $0.sourceKind == "macro" }
-        }
-    }
-}
-
 struct TodayRadarView: View {
     @Bindable var store: AppStore
     let zoomNamespace: Namespace.ID
 
     @State private var showPushSheet = false
-    @State private var flashFilter: FlashFilter = .all
+    @State private var feed = FlashSelection()
     @State private var showFlashSheet = false
     @State private var activeFlashURL: IdentifiableURL?
 
@@ -66,14 +19,14 @@ struct TodayRadarView: View {
     }
 
     private var streamFlashes: [FlashItemDTO] {
-        guard flashFilter == .all else { return filteredFlashes }
+        guard feed.filter == .all else { return filteredFlashes }
         let pinnedIDs = Set(importantAlerts.map(\.id))
         let deduped = filteredFlashes.filter { !pinnedIDs.contains($0.id) }
         return deduped.isEmpty ? filteredFlashes : deduped
     }
 
     private var filteredFlashes: [FlashItemDTO] {
-        flashFilter.apply(to: allFlashes, watch: store.watchlist, segments: store.followedSegments)
+        feed.items(in: store)
     }
 
     private var snapshot: IceIndexSnapshot {
@@ -160,10 +113,14 @@ struct TodayRadarView: View {
             .refreshable {
                 await store.loadToday(forceRefresh: true)
                 await store.loadFlashes(forceRefresh: true)
+                if feed.filter != .all { await feed.refresh(store, force: true) }
                 await store.loadReports(forceRefresh: true)
             }
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
+            }
+            .task(id: feed.query(in: store)) {
+                if !showFlashSheet, feed.filter != .all { await feed.refresh(store) }
             }
             .task {
                 if store.today == nil { await store.loadToday() }
@@ -177,7 +134,7 @@ struct TodayRadarView: View {
                     .presentationCornerRadius(24)
             }
             .sheet(isPresented: $showFlashSheet) {
-                FlashFeedSheet(store: store, initialFilter: flashFilter)
+                FlashFeedSheet(store: store, feed: feed)
                     .presentationCornerRadius(24)
             }
             .sheet(item: $activeFlashURL) { item in
@@ -413,13 +370,13 @@ struct TodayRadarView: View {
     // MARK: - 3. Unified Pinned Catalysts + Scrollable Live Flash Stream
 
     private var unifiedFlashHubSection: some View {
-        let alerts = flashFilter == .all ? importantAlerts : []
+        let alerts = feed.filter == .all ? importantAlerts : []
         let items = streamFlashes
 
         return VStack(alignment: .leading, spacing: 0) {
             IceSectionHeader(
                 "重点催化 · 冰脉冲",
-                trailingTitle: allFlashes.isEmpty ? "全屏" : "全屏 \(allFlashes.count)"
+                trailingTitle: filteredFlashes.isEmpty ? "全屏" : "全屏 \(filteredFlashes.count)"
             ) {
                 showFlashSheet = true
             }
@@ -427,7 +384,7 @@ struct TodayRadarView: View {
             .padding(.top, 16)
             .padding(.bottom, 10)
 
-            if store.flashesState.isStale {
+            if feed.isStale(in: store) {
                 Text("Showing saved headlines. Pull to refresh.")
                     .font(.caption)
                     .foregroundStyle(IcePalette.amber)
@@ -444,7 +401,7 @@ struct TodayRadarView: View {
             // 筛选条
             IceLiquidFilterStrip(
                 items: FlashFilter.allCases,
-                selection: $flashFilter,
+                selection: $feed.filter,
                 accent: IcePalette.ink
             ) { $0.label }
             .padding(.horizontal, 16)
@@ -534,7 +491,7 @@ struct TodayRadarView: View {
                     .foregroundStyle(IcePalette.inkTertiary)
                 Spacer()
                 Button {
-                    flashFilter = .p0
+                    feed.filter = .p0
                 } label: {
                     Text("仅看 P0")
                         .font(.caption.weight(.semibold))
@@ -783,7 +740,7 @@ struct TodayRadarView: View {
     }
 
     private var flashEmptyMessage: String {
-        switch flashFilter {
+        switch feed.filter {
         case .followed:
             return "近期自选股与关注行业暂无新触发事件，可在「探索」页点亮更多 AI 产业链环节。"
         case .p0:
@@ -1454,43 +1411,10 @@ private struct FlashItemRow: View {
 private struct FlashFeedSheet: View {
     @Bindable var store: AppStore
     @Environment(\.dismiss) private var dismiss
-    @State private var filter: FlashFilter
-    @State private var scopedItems: [FlashItemDTO]?
-    @State private var scopedStale = false
-    @State private var requestID = UUID()
-
-    init(store: AppStore, initialFilter: FlashFilter) {
-        self.store = store
-        _filter = State(initialValue: initialFilter)
-    }
-
-    private func refresh(force: Bool = false) async {
-        let id = UUID()
-        requestID = id
-        if filter == .all {
-            await store.loadFlashes(forceRefresh: force)
-            return
-        }
-        do {
-            let response = try await store.api.fetchFlashes(
-                watch: store.watchlist, segments: store.followedSegments,
-                scope: filter.scope, forceRefresh: force
-            )
-            guard id == requestID, !Task.isCancelled else { return }
-            scopedItems = response.value.items
-            scopedStale = response.isStale
-        } catch {
-            guard id == requestID, !Task.isCancelled else { return }
-            scopedStale = true
-        }
-    }
-
+    @Bindable var feed: FlashSelection
     @State private var activeURL: IdentifiableURL?
 
-    private var items: [FlashItemDTO] {
-        let base = store.currentFlashes
-        return filter.apply(to: scopedItems ?? base, watch: store.watchlist, segments: store.followedSegments)
-    }
+    private var items: [FlashItemDTO] { feed.items(in: store) }
 
     var body: some View {
         NavigationStack {
@@ -1498,7 +1422,7 @@ private struct FlashFeedSheet: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     IceLiquidFilterStrip(
                         items: FlashFilter.allCases,
-                        selection: $filter,
+                        selection: $feed.filter,
                         accent: IcePalette.ink
                     ) { $0.label }
                     .padding(.horizontal, 16)
@@ -1506,7 +1430,7 @@ private struct FlashFeedSheet: View {
 
                     IceHairline()
 
-                    if (filter == .all ? store.flashesState.isStale : scopedStale) {
+                    if feed.isStale(in: store) {
                         Text("Showing saved headlines. Pull to refresh.")
                             .font(.caption)
                             .foregroundStyle(IcePalette.amber)
@@ -1548,12 +1472,8 @@ private struct FlashFeedSheet: View {
             }
             .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
-            .task(id: filter) {
-                scopedItems = nil
-                scopedStale = false
-                await refresh()
-            }
-            .refreshable { await refresh(force: true) }
+            .task(id: feed.query(in: store)) { await feed.refresh(store) }
+            .refreshable { await feed.refresh(store, force: true) }
             .navigationTitle("冰脉冲快讯")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

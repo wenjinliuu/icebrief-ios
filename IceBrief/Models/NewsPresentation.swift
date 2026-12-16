@@ -14,7 +14,7 @@ struct NewsPresentation {
         func translated(_ raw: String?) -> String? {
             guard showTranslation, let text = Self.clean(raw) else { return nil }
             if locale.language.script?.identifier == "Hant" {
-                return text.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? text
+                return text.applyingTransform(StringTransform(rawValue: "Hans-Hant"), reverse: false) ?? text
             }
             return text
         }
@@ -44,6 +44,7 @@ struct NewsPresentation {
 
     /// 显示设备当地发布时间，离线缓存的“刚刚”不会随旧数据一直保留。
     static func time(_ timestamp: String, fallback: String) -> String {
+        if fallback.count == 10, fallback == String(timestamp.prefix(10)) { return fallback }
         let style = Date.ISO8601FormatStyle(includingFractionalSeconds: timestamp.contains("."))
         guard let date = try? style.parse(timestamp) else { return fallback }
         return date.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute())
@@ -57,4 +58,37 @@ extension FlashItemDTO {
     }
 
     var publicationTime: String { NewsPresentation.time(publishedAt, fallback: timeLabel) }
+}
+
+enum FlashFilter: String, CaseIterable, Identifiable, Hashable {
+    case all, followed, p0, official, macro
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: return String(localized: "All")
+        case .followed: return String(localized: "Following")
+        case .p0: return String(localized: "Priority P0")
+        case .official: return String(localized: "Official")
+        case .macro: return String(localized: "Economy & policy")
+        }
+    }
+
+    func apply(to items: [FlashItemDTO], watch: [String], segments: [String]) -> [FlashItemDTO] {
+        switch self {
+        case .all: return items
+        case .followed:
+            let symbols = Set(watch.map { $0.uppercased() })
+            let followed = Set(segments)
+            return items.filter { item in
+                item.inWatchlist || item.inFollowedSegment == true
+                    || item.tickers.contains { symbols.contains($0.uppercased()) }
+                    || !followed.isDisjoint(with: item.resolvedSegments)
+            }
+        case .p0: return items.filter { $0.tier == "P0" }
+        case .official: return items.filter(\.isOfficialPrimary)
+        case .macro: return items.filter { $0.sourceKind == "macro" }
+        }
+    }
 }
