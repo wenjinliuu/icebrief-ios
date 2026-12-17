@@ -1,1 +1,15 @@
 "ice.band.preview.hint" = "Tap a range to enlarge its ice cube. Tap again to collapse.";
+"ice.metrics.rate" = "Daily change";
+"ice.metrics.fiveDays" = "5-day change";
+"ice.metrics.depth" = "Ice thickness";
+"ice.metrics.dispersion" = "Dispersion σ";
+"ice.metrics.stability" = "Market stability";
+"ice.metrics.crack" = "Ice fracture index";
+"ice.metrics.marketSpread" = "Market spread · 18° threshold";
+"ice.metrics.focus" = "AI focus share";
+"ice.metrics.focus.detail" = "Bayesian-adjusted share of options activity";
+"ice.metrics.unavailable" = "Market indicators unavailable";
+"ice.metrics.example" = "Example values · Preview only";
+"ice.cracks.alerts.subtitle" = "Market, macro and AI divergences are listed separately from the index.";
+"ice.cracks.alerts.none" = "No alerts";
+"ice.cracks.alerts.empty" = "No named divergences reported. The index also measures the spread across six factors.";

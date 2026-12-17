@@ -25,6 +25,11 @@ final class IceBriefUITests: XCTestCase {
         let doneButton = app.buttons["ice_lab_done_button"]
         XCTAssertTrue(doneButton.waitForExistence(timeout: 6), "冰度全景页未弹出")
         let radarCanvas = app.descendants(matching: .any)["ice_radar_canvas"]
+        // The V3 macro and AI sections may put the lazy radar below the initial viewport.
+        for _ in 0..<3 {
+            if radarCanvas.waitForExistence(timeout: 1) { break }
+            app.swipeUp()
+        }
         XCTAssertTrue(radarCanvas.waitForExistence(timeout: 5), "六面冰块雷达图未出现")
         doneButton.tap()
 

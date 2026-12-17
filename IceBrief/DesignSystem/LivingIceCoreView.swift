@@ -26,40 +26,57 @@ struct LivingIceCoreView: View {
     let size: CGFloat
     var animated = true
 
+    var body: some View {
+        IceMotionContainer(animated: animated) { playing in
+            IceLoopImage(poster: band.posterName, url: playing ? band.loopURL : nil)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+private let staticIceMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
+
+/// The same visibility, power and accessibility policy applies to all ice art.
+struct IceMotionContainer<Content: View>: View {
+    let animated: Bool
+    @ViewBuilder let content: (Bool) -> Content
+
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var inViewport = false
     @State private var appeared = false
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-    private static let staticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
+    var body: some View {
+        content(animated && appeared && inViewport && scenePhase == .active &&
+                !reduceMotion && !lowPower && !staticIceMotion)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+            .onScrollVisibilityChange(threshold: 0.15) { inViewport = $0 }
+            .onAppear {
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+                appeared = true
+            }
+            .onDisappear { appeared = false }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+    }
+}
+
+struct IceLoopImage: View {
+    let poster: String
+    let url: URL?
 
     var body: some View {
-        ZStack {
-            // Remains underneath the transparent layer during preparation or on playback failure.
-            Image(decorative: band.posterName, bundle: .main)
-                .resizable()
-                .renderingMode(.original)
-
-            if animated && appeared && inViewport && scenePhase == .active &&
-                !reduceMotion && !lowPower && !Self.staticMotion,
-               let url = band.loopURL {
-                IceLoopSurface(url: url)
-                    .id(url)
+        Image(decorative: poster, bundle: .main)
+            .resizable()
+            .renderingMode(.original)
+            .overlay {
+                if let url {
+                    IceLoopSurface(url: url).id(url)
+                }
             }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-        .onScrollVisibilityChange(threshold: 0.15) { inViewport = $0 }
-        .onAppear {
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-            appeared = true
-        }
-        .onDisappear { appeared = false }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
-            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
-        }
     }
 }
 

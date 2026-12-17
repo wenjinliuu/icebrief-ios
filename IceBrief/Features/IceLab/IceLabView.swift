@@ -16,7 +16,7 @@ struct IceLabView: View {
     }
 
     private var snapshot: IceIndexSnapshot {
-        store.currentIceSnapshot
+        dto.map { IceIndexCalculator.from(dto: $0) } ?? IceIndexCalculator.baselineNeutral
     }
 
     private var aiOverlay: IceChainOverlayDTO? {
@@ -40,27 +40,6 @@ struct IceLabView: View {
             }
         }
         return IceGlossaryEntry.defaultEntries
-    }
-
-    private var cryo: CryoMetricsDTO {
-        if let server = dto?.cryoMetrics { return server }
-        let temps = snapshot.facets.map(\.temperature)
-        let spread = (temps.max() ?? 0) - (temps.min() ?? 0)
-        let mean = temps.isEmpty ? 0.0 : temps.reduce(0, +) / Double(temps.count)
-        let std = sqrt(temps.reduce(0) { $0 + pow($1 - mean, 2) } / Double(max(1, temps.count)))
-        let depth = Int(min(98, max(10, (100.0 - std * 2.3).rounded())))
-        return CryoMetricsDTO(
-            meltRate1d: 0.0,
-            meltRate5d: 0.0,
-            meltTrendLabel: "冰温平稳",
-            iceDepth: depth,
-            iceDepthLabel: depth >= 70 ? "厚冰稳态" : depth >= 45 ? "中层承重" : "薄冰易碎",
-            crackIndex: (spread * 10).rounded() / 10,
-            crackLevel: spread >= 28 ? "强裂背离" : spread >= 18 ? "显著背离" : spread >= 10 ? "温和分化" : "冰面完整",
-            coreConcentrationPct: 50,
-            coreConcentrationLabel: "核心联动",
-            surfaceSummary: "\(snapshot.band.plainSummary)；冰层厚度 \(depth)，大盘跨维温差 \(String(format: "%.1f°", spread))"
-        )
     }
 
     private var cracks: [IceCrackDTO] {
@@ -156,15 +135,10 @@ struct IceLabView: View {
         }
     }
 
-    // MARK: - 1. Pure-White Living Ice Core & 2×2 Cryo Instruments
+    // MARK: - 1. Market temperature and independent V3 indicators
 
     private var cryoHeroAndTelemetryStage: some View {
         let tempColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
-        let meltColor = abs(cryo.meltRate1d) >= 8.0
-            ? (cryo.meltRate1d > 0 ? IcePalette.amber : IcePalette.deepFrost)
-            : IcePalette.aqua
-        let depthColor = cryo.iceDepth >= 70 ? IcePalette.sky : cryo.iceDepth >= 45 ? IcePalette.aqua : IcePalette.amber
-        let crackColor = cryo.crackIndex >= 28 ? IcePalette.coral : cryo.crackIndex >= 18 ? IcePalette.amber : IcePalette.aqua
         let plainSubtitle = dto?.plainSummary ?? snapshot.band.plainSummary
 
         return VStack(alignment: .leading, spacing: 18) {
@@ -233,121 +207,28 @@ struct IceLabView: View {
                 .foregroundStyle(IcePalette.inkTertiary)
             }
 
-            Text(cryo.surfaceSummary)
-                .font(.footnote)
-                .foregroundStyle(IcePalette.inkSecondary)
-                .lineSpacing(3)
+            if let metrics = dto?.cryoMetrics {
+                Text(metrics.surfaceSummary)
+                    .font(.footnote)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .lineSpacing(3)
 
-            IceHairline()
-
-            VStack(spacing: 14) {
-                HStack(alignment: .top, spacing: 16) {
-                    cryoMetricCell(
-                        title: "温变速率",
-                        plainSubtitle: "日/5日变化斜率",
-                        value: IceFormat.deltaTemperature(cryo.meltRate1d, decimals: 1),
-                        badge: cryo.meltTrendLabel,
-                        detail: "较 5 日前 \(IceFormat.deltaTemperature(cryo.meltRate5d, decimals: 1))",
-                        progress: min(1.0, max(0.08, (cryo.meltRate5d + 30.0) / 60.0)),
-                        color: meltColor
-                    )
-
-                    Rectangle()
-                        .fill(IcePalette.hairline)
-                        .frame(width: 0.5)
-
-                    cryoMetricCell(
-                        title: "冰层厚度",
-                        plainSubtitle: "市场结构稳固度",
-                        value: "\(cryo.iceDepth)",
-                        badge: cryo.iceDepthLabel,
-                        detail: "离散 σ \(String(format: "%.1f°", dto?.dispersionStd ?? 0))",
-                        progress: Double(cryo.iceDepth) / 100.0,
-                        color: depthColor
-                    )
+                IceTelemetryView(
+                    metrics: metrics,
+                    dispersion: dto?.dispersionStd,
+                    animated: !showGlossary
+                ) {
+                    showGlossary = true
                 }
-
-                IceHairline()
-
-                HStack(alignment: .top, spacing: 16) {
-                    cryoMetricCell(
-                        title: "冰裂指数",
-                        plainSubtitle: "大盘跨市场分歧",
-                        value: String(format: "%.1f°", cryo.crackIndex),
-                        badge: cryo.crackLevel,
-                        detail: "大盘结构温差（阈值 18°）",
-                        progress: min(1.0, cryo.crackIndex / 45.0),
-                        color: crackColor
-                    )
-
-                    Rectangle()
-                        .fill(IcePalette.hairline)
-                        .frame(width: 0.5)
-
-                    cryoMetricCell(
-                        title: "AI 焦点占比",
-                        plainSubtitle: "期权异动校准占比",
-                        value: "\(cryo.coreConcentrationPct)%",
-                        badge: cryo.coreConcentrationLabel,
-                        detail: "贝叶斯平滑防跳变",
-                        progress: Double(cryo.coreConcentrationPct) / 100.0,
-                        color: IcePalette.indigo
-                    )
-                }
+            } else {
+                Text("ice.metrics.unavailable")
+                    .font(.footnote)
+                    .foregroundStyle(IcePalette.inkSecondary)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 18)
         .background(Color.white)
-    }
-
-    private func cryoMetricCell(
-        title: String,
-        plainSubtitle: String,
-        value: String,
-        badge: String,
-        detail: String,
-        progress: Double,
-        color: Color
-    ) -> some View {
-        Button {
-            showGlossary = true
-        } label: {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 4) {
-                    Text(title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(IcePalette.ink)
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(IcePalette.inkTertiary)
-                    Spacer(minLength: 2)
-                    Text(badge)
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(color)
-                        .lineLimit(1)
-                }
-
-                Text(plainSubtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(IcePalette.inkTertiary)
-
-                Text(value)
-                    .font(.title3.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(IcePalette.ink)
-
-                IceProgressBar(progress: progress, color: color, height: 4.5)
-
-                Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(IcePalette.inkTertiary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - 1.25 Independent Macro Ice Bed (Slow Liquidity & Financial Conditions Backdrop)
@@ -697,8 +578,8 @@ struct IceLabView: View {
         VStack(alignment: .leading, spacing: 0) {
             IceSectionHeader(
                 "冰裂背离监测",
-                subtitle: "跨市场或大盘与主线温差 ≥ 18° 时触发结构提醒",
-                trailingTitle: cracks.isEmpty ? "冰面完整" : "\(cracks.count) 组显著背离"
+                subtitle: String(localized: "ice.cracks.alerts.subtitle"),
+                trailingTitle: cracks.isEmpty ? String(localized: "ice.cracks.alerts.none") : "\(cracks.count) 组显著背离"
             )
             .padding(.horizontal, 16)
             .padding(.top, 16)
@@ -708,7 +589,7 @@ struct IceLabView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.seal.fill")
                         .foregroundStyle(IcePalette.aqua)
-                    Text("六大市场维度及 AI 主线温差均低于 18.0° 冰裂阈值，跨市场方向共识较一致。")
+                    Text("ice.cracks.alerts.empty")
                         .font(.footnote)
                         .foregroundStyle(IcePalette.inkSecondary)
                         .lineSpacing(3)
@@ -943,6 +824,9 @@ struct IceGlossarySheet: View {
                                 .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(3)
+                            if let example = IceIndicatorExample(rawValue: entry.key) {
+                                IceIndicatorPicker(example: example)
+                            }
                             if !entry.scaleHint.isEmpty {
                                 Text(entry.scaleHint)
                                     .font(.caption)
