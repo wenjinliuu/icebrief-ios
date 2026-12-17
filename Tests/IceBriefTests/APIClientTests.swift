@@ -59,23 +59,54 @@ final class APIClientTests: XCTestCase {
             { "key": "GOLD", "name": "现货黄金", "price": 2684.5, "change": 24.5, "change_pct": 0.92, "display_value": "$2,685", "delta_text": "+0.92%", "tone": "up", "source": "COMEX", "as_of": "2026-12-12T12:00:00Z", "is_delayed_reference": true }
           ],
           "ice_index": {
-            "scale_version": 2,
+            "scale_version": 3,
             "min_temperature": -50.0,
             "max_temperature": 50.0,
             "day": "2026-12-12",
             "composite_temperature": 15.7,
-            "band": "偏热 · 升温",
-            "plain_summary": "乐观情绪扩散，追涨活跃",
+            "band": "偏暖 · 走强",
+            "plain_summary": "风险偏好强劲，多头趋势主导",
             "percentile_90d": 68,
             "dispersion_std": 8.4,
             "dispersion_label": "温和分化",
+            "macro_ice_bed": {
+              "temperature": 14.2,
+              "status_label": "宽松托底",
+              "nfci": -0.42,
+              "dfii10": 1.85,
+              "net_liquidity_4w_b": 65.0,
+              "spread_vs_market": -1.5,
+              "summary": "联储 NFCI -0.42 · 净流动性4周 +65B（宽松托底）",
+              "regime_note": "底层流动性宽松托底，支撑风险偏好稳步扩张"
+            },
+            "ai_chain_overlay": {
+              "temperature": 21.4,
+              "band": "偏暖 · 走强",
+              "spread_vs_market": 5.7,
+              "spread_label": "与大盘步调一致",
+              "regime_label": "全链景气主升",
+              "breadth_label": "20/27 环节偏暖 · 6/8 层共振",
+              "warm_segments": 20,
+              "active_segments": 27,
+              "warm_layers": 6,
+              "active_layers": 8,
+              "active_tickers": 108,
+              "pulse_temperature": 9.0,
+              "pulse_label": "今日盘前脉冲 +9°",
+              "scale_mode": "bottom_up_us_ai_chain",
+              "hottest_layer": "应用与端侧",
+              "coldest_layer": "原材料",
+              "hottest_segment": "网络安全",
+              "coldest_segment": "铜/稀土",
+              "summary": "AI 8 层全链 +21.4°（全链景气主升），较大盘 +5.7°（与大盘步调一致）"
+            },
             "facets": [
-              { "key": "momentum", "label": "趋势动量", "temperature": 20.0, "weight": 0.20, "baseline_30d": 12.0, "summary": "SPY 站上 125 日线" },
+              { "key": "momentum", "label": "趋势动量", "temperature": 20.0, "weight": 0.15, "baseline_30d": 12.0, "summary": "SPY 站上 125 日线" },
               { "key": "breadth", "label": "市场广度", "temperature": 18.0, "weight": 0.20, "baseline_30d": 10.0, "summary": "8/11 行业站上 50 日线" },
               { "key": "volatility", "label": "波动结构", "temperature": 14.0, "weight": 0.20, "baseline_30d": 8.0, "summary": "VIX 14.8" },
-              { "key": "credit", "label": "信用偏好", "temperature": 16.0, "weight": 0.15, "baseline_30d": 10.0, "summary": "HYG/IEF 走强" },
-              { "key": "safehaven", "label": "避险轮动", "temperature": 15.0, "weight": 0.15, "baseline_30d": 9.0, "summary": "股债轮动偏风险" },
-              { "key": "financial_conditions", "label": "金融条件", "temperature": 6.0, "weight": 0.10, "baseline_30d": 4.0, "summary": "NFCI 偏松" }
+              { "key": "credit", "label": "信用偏好", "temperature": 16.0, "weight": 0.15, "baseline_30d": 10.0, "summary": "HYG/IEI 全收益走强" },
+              { "key": "cyclical", "label": "周期轮动", "temperature": 15.0, "weight": 0.15, "baseline_30d": 9.0, "summary": "XLY/XLP 与 IWM 偏强" },
+              { "key": "speculation", "label": "投机拥挤", "temperature": 11.0, "weight": 0.15, "baseline_30d": 6.0, "summary": "SPHB/SPLV 温和升温" }
             ],
             "cracks": []
           },
@@ -145,6 +176,11 @@ final class APIClientTests: XCTestCase {
         XCTAssertFalse(first.isStale)
         XCTAssertEqual(first.etag, "W/\"etag-v1\"")
         XCTAssertEqual(first.value.iceIndex.compositeTemperature, 15.7, accuracy: 0.05)
+        XCTAssertEqual(first.value.iceIndex.macroIceBed?.statusLabel, "宽松托底")
+        XCTAssertEqual(first.value.iceIndex.macroIceBed?.netLiquidity4wB ?? 0, 65.0, accuracy: 0.01)
+        XCTAssertEqual(first.value.iceIndex.aiChainOverlay?.scaleMode, "bottom_up_us_ai_chain")
+        XCTAssertEqual(first.value.iceIndex.aiChainOverlay?.regimeLabel, "全链景气主升")
+        XCTAssertEqual(first.value.iceIndex.aiChainOverlay?.activeTickers, 108)
         XCTAssertEqual(first.value.watchlistRadar.first?.symbol, "NVDA")
 
         // 2. 二次请求携带 If-None-Match，命中 304 返回非陈旧缓存
@@ -353,10 +389,10 @@ final class APIClientTests: XCTestCase {
           "entitlement": { "is_pro": false, "status": "free", "product_id": null, "expires_at": null, "source": "none" },
           "cross_assets": [],
           "ice_index": {
-            "scale_version": 2,
+            "scale_version": 3,
             "day": "2026-12-13",
             "composite_temperature": 16.2,
-            "band": "偏热 · 升温",
+            "band": "偏暖 · 走强",
             "percentile_90d": 70,
             "dispersion_std": 6.1,
             "dispersion_label": "共识一致",

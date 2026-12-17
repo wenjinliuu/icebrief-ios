@@ -120,11 +120,54 @@ public struct CryoMetricsDTO: Codable, Equatable, Sendable {
     public let surfaceSummary: String
 }
 
+public struct MacroIceBedDTO: Codable, Equatable, Sendable {
+    public let temperature: Double
+    public let statusLabel: String
+    public let nfci: Double?
+    public let dfii10: Double?
+    public let netLiquidity4wB: Double?
+    public let spreadVsMarket: Double?
+    public let summary: String
+    public let regimeNote: String?
+
+    public init(
+        temperature: Double,
+        statusLabel: String,
+        nfci: Double? = nil,
+        dfii10: Double? = nil,
+        netLiquidity4wB: Double? = nil,
+        spreadVsMarket: Double? = nil,
+        summary: String,
+        regimeNote: String? = nil
+    ) {
+        self.temperature = temperature
+        self.statusLabel = statusLabel
+        self.nfci = nfci
+        self.dfii10 = dfii10
+        self.netLiquidity4wB = netLiquidity4wB
+        self.spreadVsMarket = spreadVsMarket
+        self.summary = summary
+        self.regimeNote = regimeNote
+    }
+}
+
 public struct IceChainOverlayDTO: Codable, Equatable, Sendable {
     public let temperature: Double
     public let band: String
     public let spreadVsMarket: Double
     public let spreadLabel: String
+    public let regimeLabel: String?
+    public let breadthLabel: String?
+    public let warmSegments: Int?
+    public let activeSegments: Int?
+    public let warmLayers: Int?
+    public let activeLayers: Int?
+    public let activeTickers: Int?
+    public let pulseTemperature: Double?
+    public let pulseLabel: String?
+    public let scaleMode: String?
+    public let hottestLayer: String?
+    public let coldestLayer: String?
     public let hottestSegment: String?
     public let coldestSegment: String?
     public let summary: String
@@ -155,6 +198,7 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
     public let coldestFacet: IceFacetCalloutDTO?
     public let facets: [IceFacetDTO]
     public let cracks: [IceCrackDTO]
+    public let macroIceBed: MacroIceBedDTO?
     public let aiChainOverlay: IceChainOverlayDTO?
     public let matrix: [IceMatrixTileDTO]?
     public let anchorLabel: String?
@@ -175,10 +219,11 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
         matrix: [IceMatrixTileDTO]?,
         anchorLabel: String?,
         cryoMetrics: CryoMetricsDTO? = nil,
-        scaleVersion: Int? = 2,
+        scaleVersion: Int? = 3,
         minTemperature: Double? = -50.0,
         maxTemperature: Double? = 50.0,
         plainSummary: String? = nil,
+        macroIceBed: MacroIceBedDTO? = nil,
         aiChainOverlay: IceChainOverlayDTO? = nil,
         dataSource: String? = nil
     ) {
@@ -196,6 +241,7 @@ public struct IceIndexDTO: Codable, Equatable, Sendable {
         self.coldestFacet = coldestFacet
         self.facets = facets
         self.cracks = cracks
+        self.macroIceBed = macroIceBed
         self.aiChainOverlay = aiChainOverlay
         self.matrix = matrix
         self.anchorLabel = anchorLabel
@@ -629,6 +675,7 @@ public struct IceHistoryPointDTO: Codable, Equatable, Identifiable, Sendable {
 public struct IceLabResponseDTO: Codable, Equatable, Sendable {
     public let asOf: String
     public let iceIndex: IceIndexDTO
+    public let macroIceBed: MacroIceBedDTO?
     public let cracks: [IceCrackDTO]
     public let history30d: [IceHistoryPointDTO]
     public let matrix: [IceMatrixTileDTO]
@@ -659,6 +706,10 @@ public struct ExploreSegmentDTO: Codable, Equatable, Identifiable, Sendable {
     public let segment: String
     public let temperature: Double
     public let band: String
+    public let heatSource: String?
+    public let relSpy20dPct: Double?
+    public let rvolRatio: Double?
+    public let above50maPct: Int?
     public let optionHeatX: Double?
     public let optionCp: Double?
     public let optionCpDev: Double?
@@ -670,15 +721,84 @@ public struct ExploreSegmentDTO: Codable, Equatable, Identifiable, Sendable {
     public let edgeCount: Int
     public let crossCount: Int
     public let members: [SegmentTickerDTO]
+
+    public init(
+        id: String,
+        layer: String,
+        segment: String,
+        temperature: Double,
+        band: String,
+        optionHeatX: Double?,
+        optionCp: Double?,
+        optionCpDev: Double?,
+        optionLeanLabel: String?,
+        premarketMedPct: Double?,
+        researchStance: String?,
+        researchView: String?,
+        coreCount: Int,
+        edgeCount: Int,
+        crossCount: Int,
+        members: [SegmentTickerDTO],
+        heatSource: String? = nil,
+        relSpy20dPct: Double? = nil,
+        rvolRatio: Double? = nil,
+        above50maPct: Int? = nil
+    ) {
+        self.id = id
+        self.layer = layer
+        self.segment = segment
+        self.temperature = temperature
+        self.band = band
+        self.heatSource = heatSource
+        self.relSpy20dPct = relSpy20dPct
+        self.rvolRatio = rvolRatio
+        self.above50maPct = above50maPct
+        self.optionHeatX = optionHeatX
+        self.optionCp = optionCp
+        self.optionCpDev = optionCpDev
+        self.optionLeanLabel = optionLeanLabel
+        self.premarketMedPct = premarketMedPct
+        self.researchStance = researchStance
+        self.researchView = researchView
+        self.coreCount = coreCount
+        self.edgeCount = edgeCount
+        self.crossCount = crossCount
+        self.members = members
+    }
 }
 
 public struct ExploreLayerDTO: Codable, Equatable, Identifiable, Sendable {
     public let layer: String
     public let temperature: Double
     public let band: String
+    public let weight: Double?
+    public let warmSegments: Int?
+    public let activeSegments: Int?
     public let segmentCount: Int
     public let tickerCount: Int
     public let segments: [ExploreSegmentDTO]
+
+    public init(
+        layer: String,
+        temperature: Double,
+        band: String,
+        segmentCount: Int,
+        tickerCount: Int,
+        segments: [ExploreSegmentDTO],
+        weight: Double? = nil,
+        warmSegments: Int? = nil,
+        activeSegments: Int? = nil
+    ) {
+        self.layer = layer
+        self.temperature = temperature
+        self.band = band
+        self.weight = weight
+        self.warmSegments = warmSegments
+        self.activeSegments = activeSegments
+        self.segmentCount = segmentCount
+        self.tickerCount = tickerCount
+        self.segments = segments
+    }
 
     public var id: String { layer }
 }

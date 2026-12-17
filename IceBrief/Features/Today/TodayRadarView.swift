@@ -261,6 +261,7 @@ struct TodayRadarView: View {
         let depth = cryo?.iceDepth ?? 74
         let crackIdx = cryo?.crackIndex ?? 0
         let aiOverlay = store.today?.iceIndex.aiChainOverlay ?? store.iceLab?.aiChainOverlay
+        let macroBed = store.today?.iceIndex.macroIceBed ?? store.iceLab?.macroIceBed ?? store.iceLab?.iceIndex.macroIceBed
         let plainSummary = store.today?.iceIndex.plainSummary ?? snapshot.band.plainSummary
 
         return Button {
@@ -273,7 +274,7 @@ struct TodayRadarView: View {
                             Text("今日冰度")
                                 .font(.footnote.weight(.bold))
                                 .foregroundStyle(IcePalette.sky)
-                            Text("· 美股情绪")
+                            Text("· 美股风险温度")
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(IcePalette.inkSecondary)
                             Text("· P\(snapshot.percentile90d)")
@@ -293,6 +294,9 @@ struct TodayRadarView: View {
                             IcePillBadge(snapshot.band.rawValue, color: tempColor)
                             if crackCount > 0 {
                                 IcePillBadge("\(crackCount) 处冰裂", color: IcePalette.amber)
+                            } else if let macroBed {
+                                let bedColor = macroBed.temperature >= 12 ? IcePalette.sage : macroBed.temperature <= -8 ? IcePalette.coral : IcePalette.indigo
+                                IcePillBadge("冰床 · \(macroBed.statusLabel)", color: bedColor)
                             }
                         }
 
