@@ -198,12 +198,9 @@ struct IceLabView: View {
                 Spacer(minLength: 6)
 
                 LivingIceCoreView(
-                    temperature: snapshot.compositeTemperature,
-                    iceDepth: cryo.iceDepth,
-                    crackCount: cracks.count,
-                    crackIndex: cryo.crackIndex,
+                    band: snapshot.band,
                     size: 110,
-                    animated: true
+                    animated: !showGlossary
                 )
             }
 
@@ -773,6 +770,7 @@ struct IceLabView: View {
 
 struct IceGlossarySheet: View {
     let entries: [IceGlossaryEntry]
+    @State private var previewBand: IceThermalBand?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -828,28 +826,39 @@ struct IceGlossarySheet: View {
                             .font(.headline.weight(.bold))
                             .foregroundStyle(IcePalette.ink)
 
+                        Text("ice.band.preview.hint")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
+
                         ForEach(IceThermalBand.allCases, id: \.rawValue) { band in
-                            let c = IcePalette.thermalColor(for: band.representativeTemperature)
-                            HStack(spacing: 10) {
-                                Circle()
-                                    .fill(c)
-                                    .frame(width: 8, height: 8)
-                                Text(band.rawValue)
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(IcePalette.ink)
-                                    .frame(width: 78, alignment: .leading)
-                                Text(band.rangeLabel)
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(c)
-                                    .frame(width: 78, alignment: .leading)
-                                Text(band.plainSummary)
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                                Spacer(minLength: 0)
+                            let expanded = previewBand == band
+                            Button {
+                                previewBand = expanded ? nil : band
+                            } label: {
+                                HStack(spacing: 12) {
+                                    LivingIceCoreView(band: band, size: expanded ? 104 : 48, animated: expanded)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(band.rawValue)
+                                            .font(.footnote.bold())
+                                            .foregroundStyle(IcePalette.ink)
+                                        Text(band.rangeLabel)
+                                            .font(.caption.monospacedDigit())
+                                            .foregroundStyle(IcePalette.thermalColor(for: band.representativeTemperature))
+                                        Text(band.plainSummary)
+                                            .font(.caption)
+                                            .foregroundStyle(IcePalette.inkSecondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.caption)
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                        .accessibilityHidden(true)
+                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(expanded ? .isSelected : [])
+                            .accessibilityIdentifier("preview-" + band.iceAssetName)
                         }
                     }
                     .padding(.horizontal, 16)

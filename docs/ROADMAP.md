@@ -36,6 +36,7 @@
 - [x] 建立 `IceBrief/Services/APIClient.swift`（缓存、ETag、离线降级与错误态）
 - [x] 实现升级版「今日」首页（对照 `docs/mockups/03-radar-and-ice-lab.png` & `01-today-and-explore.png`）：跨资产条、6 维冰度卡、我的自选雷达、盘前焦点、期权异动雷达、外资公开评级速览
 - [x] 实现「冰度全景 · Ice Lab」页面：六面冰块雷达图（SwiftUI `Canvas` / `Charts`）、冰裂背离卡片、30 日冰层剖面走势、8 格可点击冰块矩阵
+- [x] 今日及冰度全景接入七档冰块循环与静帧降级，指标说明支持逐档预览，覆盖温区边界和打包资源测试
 - [x] 补齐对应单测与 UI 流程测试
 
 ### M2-B：探索页（AI 8 层产业链 + 宏观脉冲 + 行业专题）（已完成 ✅）

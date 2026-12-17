@@ -463,10 +463,7 @@ public struct IceCubeEmblem: View, Equatable {
 
     public var body: some View {
         LivingIceCoreView(
-            temperature: temperature,
-            iceDepth: 76,
-            crackCount: 0,
-            crackIndex: 0,
+            band: IceThermalBand.from(temperature: temperature),
             size: size,
             animated: false
         )

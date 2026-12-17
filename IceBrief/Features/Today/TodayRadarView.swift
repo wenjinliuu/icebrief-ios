@@ -258,8 +258,6 @@ struct TodayRadarView: View {
         let crackCount = store.today?.iceIndex.cracks.count ?? snapshot.cracks.count
         let thermalProgress = IceIndexCalculator.normalizedProgress(for: snapshot.compositeTemperature)
         let tempColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
-        let depth = cryo?.iceDepth ?? 74
-        let crackIdx = cryo?.crackIndex ?? 0
         let aiOverlay = store.today?.iceIndex.aiChainOverlay ?? store.iceLab?.aiChainOverlay
         let plainSummary = store.today?.iceIndex.plainSummary ?? snapshot.band.plainSummary
 
@@ -305,12 +303,10 @@ struct TodayRadarView: View {
                     Spacer(minLength: 4)
 
                     LivingIceCoreView(
-                        temperature: snapshot.compositeTemperature,
-                        iceDepth: depth,
-                        crackCount: crackCount,
-                        crackIndex: crackIdx,
+                        band: snapshot.band,
                         size: 108,
-                        animated: true
+                        animated: store.selectedTab == .today && !store.showIceLab
+                            && !showPushSheet && !showFlashSheet && activeFlashURL == nil
                     )
                 }
 

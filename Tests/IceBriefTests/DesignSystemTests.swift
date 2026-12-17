@@ -38,11 +38,13 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(gauge.currentPosition ?? 0, 0.0)
     }
 
-    func testLivingIceCoreStateInitialization() {
-        let calm = LivingIceCoreView(temperature: 0.0, iceDepth: 82, crackCount: 0, crackIndex: 6.1, size: 108)
-        let cracked = LivingIceCoreView(temperature: -41.7, iceDepth: 34, crackCount: 2, crackIndex: 32.5, size: 108)
-        XCTAssertEqual(calm.size, 108)
-        XCTAssertEqual(cracked.crackCount, 2)
+    func testLivingIceCoreUsesSameBandAtBothDisplaySizes() {
+        let hero = LivingIceCoreView(band: .deepFreeze, size: 108)
+        let thumbnail = LivingIceCoreView(band: .deepFreeze, size: 48, animated: false)
+        XCTAssertEqual(hero.size, 108)
+        XCTAssertTrue(hero.animated)
+        XCTAssertFalse(thumbnail.animated)
+        XCTAssertEqual(hero.band, thumbnail.band)
     }
 
     func testTargetPriceChartOverlayMathProtectsCandleReadability() {
