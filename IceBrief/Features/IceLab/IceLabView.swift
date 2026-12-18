@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 struct IceLabView: View {
@@ -7,7 +6,8 @@ struct IceLabView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var selectedFacetKind: IceFacetKind?
-    @State private var selectedHistoryIndex: Int?
+    @State private var compareFacets = false
+    @State private var selectedLayer: String?
     @State private var radarAppeared = false
     @State private var showGlossary = false
 
@@ -46,20 +46,6 @@ struct IceLabView: View {
         store.iceLab?.cracks ?? store.today?.iceIndex.cracks ?? []
     }
 
-    private var history30d: [IceHistoryPointDTO] {
-        if let hist = store.iceLab?.history30d, !hist.isEmpty {
-            return hist
-        }
-        return [
-            IceHistoryPointDTO(
-                day: dto?.day ?? "今日",
-                composite: snapshot.compositeTemperature,
-                band: snapshot.band.rawValue,
-                anchorLabel: dto?.anchorLabel
-            )
-        ]
-    }
-
     private var matrixTiles: [IceMatrixTileDTO] {
         store.iceLab?.matrix ?? dto?.matrix ?? []
     }
@@ -68,21 +54,25 @@ struct IceLabView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    cryoHeroAndTelemetryStage
-                    if let bed = macroIceBed {
-                        IceSectionBand()
-                        macroIceBedSection(bed)
-                    }
+                    MarketIceHero(snapshot: snapshot, animated: !showGlossary)
+                        .padding(.horizontal, 16)
+                    MarketTrend(history: store.iceLab?.history30d ?? [], metrics: dto?.cryoMetrics, bed: macroIceBed)
+                        .padding(16)
+                    IceSectionBand()
+                    radarAndFacetsSection
                     if let overlay = aiOverlay {
                         IceSectionBand()
                         aiMainlineComparisonSection(overlay)
                     }
-                    IceSectionBand()
-                    radarAndFacetsSection
-                    IceSectionBand()
-                    cracksSection
-                    IceSectionBand()
-                    profile30dSection
+                    if !cracks.isEmpty {
+                        IceSectionBand()
+                        cracksSection
+                    }
+                    if let bed = macroIceBed {
+                        IceSectionBand()
+                        DisclosureGroup("market.bed") { macroIceBedSection(bed) }
+                            .padding(16)
+                    }
                     if !matrixTiles.isEmpty {
                         IceSectionBand()
                         matrixSection
@@ -122,6 +112,9 @@ struct IceLabView: View {
             .task {
                 await store.loadIceLab()
             }
+            .task {
+                await store.loadExplore()
+            }
             .onAppear {
                 if reduceMotion {
                     radarAppeared = true
@@ -135,110 +128,8 @@ struct IceLabView: View {
         }
     }
 
-    // MARK: - 1. Market temperature and independent V3 indicators
-
-    private var cryoHeroAndTelemetryStage: some View {
-        let tempColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
-        let plainSubtitle = dto?.plainSummary ?? snapshot.band.plainSummary
-
-        return VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 5) {
-                        Text("综合冰度 · 美股风险温度 · 90日 P\(snapshot.percentile90d)")
-                            .font(.footnote.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkSecondary)
-                        Button {
-                            showGlossary = true
-                        } label: {
-                            Image(systemName: "info.circle")
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(IcePalette.sky)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("查看冰度指标说明")
-                    }
-
-                    Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                        .font(.system(size: 46, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .tracking(-1.2)
-                        .foregroundStyle(IcePalette.ink)
-                        .contentTransition(.numericText(value: snapshot.compositeTemperature))
-
-                    HStack(spacing: 6) {
-                        IcePillBadge(snapshot.band.rawValue, color: tempColor)
-                        Text(plainSubtitle)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                    }
-                }
-
-                Spacer(minLength: 6)
-
-                LivingIceCoreView(
-                    band: snapshot.band,
-                    size: 110,
-                    animated: !showGlossary
-                )
-            }
-
-            VStack(spacing: 5) {
-                IceThermalTrackView(
-                    progress: IceIndexCalculator.normalizedProgress(for: snapshot.compositeTemperature),
-                    thumbColor: tempColor
-                )
-                HStack {
-                    Text("-50° 极寒")
-                    Spacer()
-                    Text("-15°")
-                    Spacer()
-                    Text("0° 冰点")
-                    Spacer()
-                    Text("+15°")
-                    Spacer()
-                    Text("+50° 沸腾")
-                }
-                .font(.system(size: 11, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(IcePalette.inkTertiary)
-            }
-
-            if let metrics = dto?.cryoMetrics {
-                Text(metrics.surfaceSummary)
-                    .font(.footnote)
-                    .foregroundStyle(IcePalette.inkSecondary)
-                    .lineSpacing(3)
-
-                IceTelemetryView(
-                    metrics: metrics,
-                    dispersion: dto?.dispersionStd,
-                    animated: !showGlossary
-                ) {
-                    showGlossary = true
-                }
-            } else {
-                Text("ice.metrics.unavailable")
-                    .font(.footnote)
-                    .foregroundStyle(IcePalette.inkSecondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 18)
-        .background(Color.white)
-    }
-
-    // MARK: - 1.25 Independent Macro Ice Bed (Slow Liquidity & Financial Conditions Backdrop)
-
     private func macroIceBedSection(_ bed: MacroIceBedDTO) -> some View {
-        let bedColor: Color = bed.temperature >= 12.0
-            ? IcePalette.sage
-            : bed.temperature <= -8.0
-                ? IcePalette.coral
-                : IcePalette.indigo
+        let bedColor = IcePalette.thermalColor(for: bed.temperature)
 
         return VStack(alignment: .leading, spacing: 12) {
             IceSectionHeader(
@@ -338,78 +229,42 @@ struct IceLabView: View {
 
     private func aiMainlineComparisonSection(_ overlay: IceChainOverlayDTO) -> some View {
         let aiColor = IcePalette.thermalColor(for: overlay.temperature)
-        let marketColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
         let spreadColor = abs(overlay.spreadVsMarket) >= 18
             ? (overlay.spreadVsMarket > 0 ? IcePalette.amber : IcePalette.sky)
             : IcePalette.aqua
-        let subtitle = overlay.scaleMode == "bottom_up_us_ai_chain"
-            ? "8 层 27 美股环节全量复权价量自下而上聚合"
-            : "同标尺对比美股大盘与 AI 产业链冷暖"
-
         return VStack(alignment: .leading, spacing: 12) {
             IceSectionHeader(
-                "AI 主线对照（副表）",
-                subtitle: subtitle,
-                trailingTitle: "探索 AI 链"
+                String(localized: "chain.title"),
+                trailingTitle: String(localized: "chain.explore")
             ) {
                 store.showIceLab = false
                 store.activeExploreTab = 0
-                store.activeExploreLayer = nil
+                store.activeExploreLayer = selectedLayer
                 store.activeExploreSegment = nil
                 store.selectedTab = .explore
             }
 
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("美股大盘")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(IcePalette.inkSecondary)
-                    Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(marketColor)
-                    Text(snapshot.band.shortLabel)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(IcePalette.inkTertiary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(11)
-                .iceSubTile(cornerRadius: 10)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(IceFormat.temperature(overlay.temperature, decimals: 1))
+                    .font(.title.bold().monospacedDigit())
+                Text("market.gap")
+                Text(IceFormat.deltaTemperature(overlay.spreadVsMarket))
+                    .foregroundStyle(spreadColor)
+            }
+            .font(.footnote.weight(.semibold))
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("AI 核心主线")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(IcePalette.inkSecondary)
-                    Text(IceFormat.temperature(overlay.temperature, decimals: 1))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(aiColor)
-                    Text(overlay.band)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(IcePalette.inkTertiary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(11)
-                .iceSubTile(cornerRadius: 10)
+            if let data = store.explore, !data.layers.isEmpty {
+                ChainHeatMap(layers: data.layers, selection: $selectedLayer)
+            }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("主线温差")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(IcePalette.inkSecondary)
-                    Text(IceFormat.deltaTemperature(overlay.spreadVsMarket, decimals: 1))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(spreadColor)
-                    Text(overlay.spreadLabel)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(spreadColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
+            if let metrics = dto?.cryoMetrics {
+                HStack {
+                    Text("ice.metrics.focus")
+                    Text("\(metrics.coreConcentrationPct)%").bold()
+                    Text(metrics.coreConcentrationLabel)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(11)
-                .iceSubTile(cornerRadius: 10)
+                .font(.caption)
+                .foregroundStyle(IcePalette.inkSecondary)
             }
 
             if overlay.regimeLabel != nil || overlay.breadthLabel != nil || overlay.pulseLabel != nil {
@@ -450,28 +305,35 @@ struct IceLabView: View {
 
     private var radarAndFacetsSection: some View {
         let facets = snapshot.facets
-        let activeFacet = facets.first(where: { $0.kind == selectedFacetKind })
+        let activeFacet = facets.first(where: { $0.kind == selectedFacetKind }) ?? (compareFacets ? nil : facets.first)
 
         return VStack(alignment: .leading, spacing: 16) {
-            IceSectionHeader(
-                "六大正交风险维度",
-                subtitle: "外圈 +50° · 中圈 0° 中枢 · 中心 -50°",
-                trailingTitle: "点维度看释义"
-            )
+            HStack {
+                Text("market.facets").font(.headline)
+                Spacer()
+                Picker("market.facets", selection: $compareFacets) {
+                    Text("market.radar").tag(false)
+                    Text("market.compare").tag(true)
+                }
+                .pickerStyle(.segmented).frame(maxWidth: 174)
+            }
+            Text(compareFacets ? LocalizedStringKey("market.baseline") : LocalizedStringKey("market.legend")).font(.caption).foregroundStyle(IcePalette.inkSecondary)
 
-            IceRadarHexagonChart(
-                facets: facets,
-                selectedFacet: $selectedFacetKind,
-                unfoldScale: radarAppeared ? 1.0 : 0.15
-            )
-            .frame(height: 242)
-            .sensoryFeedback(.selection, trigger: selectedFacetKind)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("ice_radar_canvas")
+            if !compareFacets {
+                IceRadarHexagonChart(
+                    facets: facets,
+                    selectedFacet: $selectedFacetKind,
+                    unfoldScale: radarAppeared ? 1.0 : 0.15
+                )
+                .frame(height: 292)
+                .sensoryFeedback(.selection, trigger: selectedFacetKind)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("ice_radar_canvas")
+            }
 
             if let activeFacet {
                 let delta = activeFacet.temperature - activeFacet.baseline30d
-                let c = IcePalette.thermalColor(for: activeFacet.temperature)
+                let c = IcePalette.wisteria
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -497,73 +359,66 @@ struct IceLabView: View {
                             .lineSpacing(2)
                     }
                     Spacer()
-                    Button {
-                        withAnimation(IceSpring.crisp) { selectedFacetKind = nil }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(IcePalette.inkTertiary)
-                    }
-                    .buttonStyle(.plain)
                 }
                 .padding(12)
                 .background(c.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .transition(.opacity)
             }
 
-            IceHairline()
-
-            VStack(spacing: 13) {
-                ForEach(facets) { facet in
-                    let delta = facet.temperature - facet.baseline30d
-                    let color = IcePalette.thermalColor(for: facet.temperature)
-                    let isFocused = selectedFacetKind == facet.kind
-                    Button {
-                        withAnimation(IceSpring.crisp) {
-                            selectedFacetKind = isFocused ? nil : facet.kind
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(spacing: 6) {
-                                Text(facet.kind.rawValue)
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(isFocused ? color : IcePalette.ink)
-                                Text("\(Int((facet.kind.defaultWeight * 100).rounded()))%")
-                                    .font(.caption)
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                                Text(facet.kind.plainTitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(IceFormat.deltaTemperature(delta, decimals: 1))
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(delta >= 5 ? IcePalette.amber : delta <= -5 ? IcePalette.sky : IcePalette.inkSecondary)
-                                Text(IceFormat.temperature(facet.temperature, decimals: 1))
-                                    .font(.footnote.weight(.bold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(color)
-                                    .frame(width: 52, alignment: .trailing)
+            if compareFacets {
+                VStack(spacing: 13) {
+                    ForEach(facets) { facet in
+                        let delta = facet.temperature - facet.baseline30d
+                        let color = IcePalette.wisteria
+                        let isFocused = selectedFacetKind == facet.kind
+                        Button {
+                            withAnimation(IceSpring.crisp) {
+                                selectedFacetKind = isFocused ? nil : facet.kind
                             }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(spacing: 6) {
+                                    Text(facet.kind.rawValue)
+                                        .font(.footnote.weight(.bold))
+                                        .foregroundStyle(isFocused ? color : IcePalette.ink)
+                                    Text("\(Int((facet.kind.defaultWeight * 100).rounded()))%")
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                    Text(facet.kind.plainTitle)
+                                        .font(.caption2)
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    Text(IceFormat.deltaTemperature(delta, decimals: 1))
+                                        .font(.caption.weight(.semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(delta >= 5 ? IcePalette.amber : delta <= -5 ? IcePalette.sky : IcePalette.inkSecondary)
+                                    Text(IceFormat.temperature(facet.temperature, decimals: 1))
+                                        .font(.footnote.weight(.bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(color)
+                                        .frame(width: 52, alignment: .trailing)
+                                }
 
-                            IceDivergingBar(
-                                temperature: facet.temperature,
-                                color: color,
-                                baselineTemperature: facet.baseline30d,
-                                height: isFocused ? 6.5 : 5.0
-                            )
+                                IceDivergingBar(
+                                    temperature: facet.temperature,
+                                    color: color,
+                                    baselineTemperature: facet.baseline30d,
+                                    height: isFocused ? 6.5 : 5.0
+                                )
 
-                            if !facet.summary.isEmpty {
-                                Text(facet.summary)
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(1)
+                                if !facet.summary.isEmpty {
+                                    Text(facet.summary)
+                                        .font(.caption)
+                                        .foregroundStyle(IcePalette.inkSecondary)
+                                        .lineLimit(1)
+                                }
                             }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
         }
@@ -624,121 +479,6 @@ struct IceLabView: View {
         .background(Color.white)
     }
 
-    // MARK: - 4. Interactive 30-Day Ice Profile (-50° ~ +50° with 0° Freezing Axis)
-
-    private var profile30dSection: some View {
-        let indexed = Array(history30d.enumerated())
-        let activePoint: IceHistoryPointDTO? = {
-            guard let idx = selectedHistoryIndex, idx >= 0, idx < history30d.count else { return nil }
-            return history30d[idx]
-        }()
-
-        return VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader("冰层剖面 · 30 日走势", subtitle: "虚线为 0° 冰点中轴", trailingTitle: "拖动查读数")
-
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let pt = activePoint ?? history30d.last {
-                    let c = IcePalette.thermalColor(for: pt.composite)
-                    Text(IceFormat.temperature(pt.composite, decimals: 1))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(c)
-                        .contentTransition(.numericText(value: pt.composite))
-                    Text(pt.day)
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(IcePalette.inkSecondary)
-                    IcePillBadge(pt.band, color: c)
-                    Spacer()
-                    if let anchor = pt.anchorLabel, !anchor.isEmpty {
-                        Text(anchor)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(IcePalette.amber)
-                            .lineLimit(1)
-                    }
-                }
-            }
-
-            Chart {
-                RuleMark(y: .value("冰点", 0))
-                    .foregroundStyle(IcePalette.inkTertiary.opacity(0.65))
-                    .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [4, 3]))
-
-                ForEach(indexed, id: \.element.id) { idx, point in
-                    LineMark(
-                        x: .value("序号", idx),
-                        y: .value("冰度", point.composite)
-                    )
-                    .interpolationMethod(.monotone)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [IcePalette.coral, IcePalette.amber, IcePalette.aqua, IcePalette.sky, IcePalette.deepFrost],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .lineStyle(StrokeStyle(lineWidth: 2.3, lineCap: .round, lineJoin: .round))
-
-                    if point.anchorLabel != nil || idx == indexed.count - 1 {
-                        PointMark(
-                            x: .value("序号", idx),
-                            y: .value("冰度", point.composite)
-                        )
-                        .foregroundStyle(idx == indexed.count - 1 ? IcePalette.thermalColor(for: point.composite) : IcePalette.amber)
-                        .symbolSize(44)
-                    }
-                }
-
-                if let sel = selectedHistoryIndex, sel >= 0, sel < history30d.count {
-                    let pt = history30d[sel]
-                    RuleMark(x: .value("选中日", sel))
-                        .foregroundStyle(IcePalette.ink.opacity(0.45))
-                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
-
-                    PointMark(
-                        x: .value("选中日", sel),
-                        y: .value("选中冰度", pt.composite)
-                    )
-                    .foregroundStyle(IcePalette.thermalColor(for: pt.composite))
-                    .symbolSize(70)
-                }
-            }
-            .chartXSelection(value: $selectedHistoryIndex)
-            .chartYScale(domain: -50...50)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: [-50, -30, 0, 30, 50]) { val in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
-                        .foregroundStyle(IcePalette.hairline)
-                    AxisValueLabel {
-                        if let n = val.as(Int.self) {
-                            Text(n > 0 ? "+\(n)°" : "\(n)°")
-                                .font(.system(size: 10.5))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
-                        }
-                    }
-                }
-            }
-            .frame(height: 174)
-            .sensoryFeedback(.selection, trigger: selectedHistoryIndex)
-
-            let anchors = history30d.compactMap(\.anchorLabel).prefix(4)
-            if !anchors.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(anchors), id: \.self) { label in
-                            IcePillBadge(label, color: IcePalette.amber)
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .background(Color.white)
-    }
 
     // MARK: - 5. 8-Tile Interactive Ice Matrix
 
@@ -943,15 +683,14 @@ struct IceRadarHexagonChart: View {
             let w = geo.size.width
             let h = geo.size.height
             let center = IceRadarGeometry.Point2D(x: w / 2.0, y: h / 2.0)
-            let maxRadius = min(w, h) * 0.345
-            let labelRadius = maxRadius + 28
+            let maxRadius = min(w * 0.31, h * 0.35)
+            let labelRadius = min(maxRadius + 34, h / 2 - 22)
 
             ZStack {
                 Canvas { context, _ in
                     let count = max(facets.count, 6)
 
-                    // 三环：0.20 (-30° 极寒线)、0.50 (0° 冰点中轴)、1.00 (+50° 沸腾外框)
-                    for (ringIdx, level) in [0.20, 0.50, 1.0].enumerated() {
+                    for (ringIdx, level) in [0.25, 0.50, 0.75, 1.0].enumerated() {
                         var gridPath = Path()
                         for i in 0..<count {
                             let pt = IceRadarGeometry.vertex(index: i, count: count, radius: maxRadius * level, center: center)
@@ -959,16 +698,13 @@ struct IceRadarHexagonChart: View {
                             else { gridPath.addLine(to: CGPoint(x: pt.x, y: pt.y)) }
                         }
                         gridPath.closeSubpath()
-                        if ringIdx == 2 {
-                            context.fill(gridPath, with: .color(IcePalette.subSurface.opacity(0.6)))
-                        }
                         let isZeroRing = ringIdx == 1
                         context.stroke(
                             gridPath,
-                            with: .color(isZeroRing ? IcePalette.aqua.opacity(0.55) : IcePalette.hairline),
+                            with: .color(isZeroRing ? IcePalette.inkTertiary.opacity(0.85) : IcePalette.hairline),
                             style: isZeroRing
-                                ? StrokeStyle(lineWidth: 1.1, dash: [3, 3])
-                                : StrokeStyle(lineWidth: ringIdx == 2 ? 1.0 : 0.75)
+                                ? StrokeStyle(lineWidth: 1)
+                                : StrokeStyle(lineWidth: ringIdx == 3 ? 1.0 : 0.75)
                         )
                     }
 
@@ -980,7 +716,7 @@ struct IceRadarHexagonChart: View {
                         spoke.addLine(to: CGPoint(x: outer.x, y: outer.y))
                         context.stroke(
                             spoke,
-                            with: .color(isSelectedSpoke ? IcePalette.sky.opacity(0.75) : IcePalette.hairline),
+                            with: .color(isSelectedSpoke ? IcePalette.radarLine.opacity(0.75) : IcePalette.hairline),
                             lineWidth: isSelectedSpoke ? 1.6 : 0.75
                         )
                     }
@@ -999,7 +735,7 @@ struct IceRadarHexagonChart: View {
                         basePath.closeSubpath()
                         context.stroke(
                             basePath,
-                            with: .color(IcePalette.inkTertiary.opacity(0.6)),
+                            with: .color(IcePalette.inkSecondary),
                             style: StrokeStyle(lineWidth: 1.2, dash: [4, 4])
                         )
                     }
@@ -1021,20 +757,20 @@ struct IceRadarHexagonChart: View {
                         context.fill(
                             poly,
                             with: .linearGradient(
-                                Gradient(colors: [IcePalette.sky.opacity(0.22), IcePalette.aqua.opacity(0.12)]),
+                                Gradient(colors: [IcePalette.radarLine.opacity(0.22), IcePalette.radarLine.opacity(0.14)]),
                                 startPoint: CGPoint(x: center.x, y: center.y - maxRadius),
                                 endPoint: CGPoint(x: center.x, y: center.y + maxRadius)
                             )
                         )
                         context.stroke(
                             poly,
-                            with: .color(IcePalette.sky),
+                            with: .color(IcePalette.radarLine),
                             style: StrokeStyle(lineWidth: 2.2, lineJoin: .round)
                         )
 
                         for (idx, pt) in currentPts.enumerated() {
                             let isSelected = facets[idx].kind == selectedFacet
-                            let dotColor = IcePalette.thermalColor(for: facets[idx].temperature)
+                            let dotColor = IcePalette.radarLine
                             if isSelected {
                                 let halo = CGRect(x: pt.x - 10, y: pt.y - 10, width: 20, height: 20)
                                 context.fill(Path(ellipseIn: halo), with: .color(dotColor.opacity(0.22)))
@@ -1057,31 +793,25 @@ struct IceRadarHexagonChart: View {
                         center: center
                     )
                     let isSelected = selectedFacet == facet.kind
-                    let c = IcePalette.thermalColor(for: facet.temperature)
+                    let c = isSelected ? IcePalette.wisteria : IcePalette.ink
 
                     Button {
                         withAnimation(IceSpring.crisp) {
                             selectedFacet = isSelected ? nil : facet.kind
                         }
                     } label: {
-                        HStack(spacing: 3) {
-                            Text(facet.kind.rawValue)
-                                .font(.system(size: 11.5, weight: isSelected ? .bold : .semibold))
-                                .foregroundStyle(isSelected ? Color.white : IcePalette.ink)
-                            Text(IceFormat.temperature(facet.temperature, decimals: 0))
-                                .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(isSelected ? Color.white : c)
+                        VStack(spacing: 2) {
+                            Text(facet.kind.rawValue).font(.caption.weight(.medium))
+                            Text(IceFormat.temperature(facet.temperature, decimals: 1))
+                                .font(.footnote.bold().monospacedDigit())
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule(style: .continuous)
-                                .fill(isSelected ? c : IcePalette.subSurface)
-                        )
+                        .foregroundStyle(c)
+                        .lineLimit(1).minimumScaleFactor(0.72)
+                        .frame(width: 66, height: 44)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .position(x: pos.x, y: pos.y)
+                    .position(x: min(w - 33, max(33, pos.x)), y: pos.y)
                 }
             }
         }

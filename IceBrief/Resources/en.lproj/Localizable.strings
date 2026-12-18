@@ -13,3 +13,28 @@
 "ice.cracks.alerts.subtitle" = "Market, macro and AI divergences are listed separately from the index.";
 "ice.cracks.alerts.none" = "No alerts";
 "ice.cracks.alerts.empty" = "No named divergences reported. The index also measures the spread across six factors.";
+
+/* Market and chain charts */
+"market.temperature" = "US market";
+"market.trend" = "30-day trend";
+"market.panorama" = "Ice Lab";
+"market.change" = "Day change";
+"market.depth" = "Thickness";
+"market.depth.info" = "Thickness measures market stability on a scale of 0 to 100.";
+"market.cracks" = "Fracture";
+"market.bed" = "Macro base";
+"market.flashEmpty" = "Pull to refresh news.";
+"market.facets" = "Six factors";
+"market.radar" = "Radar";
+"market.compare" = "Compare";
+"market.legend" = "Purple shows today. The dashed line shows the 30-day baseline. Center −50°, outer edge +50°.";
+"market.baseline" = "Today vs. 30-day baseline";
+"market.gap" = "vs. market";
+"chain.title" = "AI supply chain";
+"chain.explore" = "Explore";
+"chain.map" = "Treemap";
+"chain.ring" = "Rings";
+"chain.mapKey" = "Area shows index weight. Blue is cold, orange is warm, grey is within ±5°.";
+"chain.ringKey" = "Equal sectors show layers inside and segments outside. A dash means no reading.";
+"chain.weight" = "Weight";
+"chain.observation" = "Outside index";

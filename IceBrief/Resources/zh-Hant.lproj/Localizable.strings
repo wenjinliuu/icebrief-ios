@@ -13,3 +13,28 @@
 "ice.cracks.alerts.subtitle" = "單列大盤、宏觀和 AI 主線的背離，AI 溫差不計入大盤冰裂指數。";
 "ice.cracks.alerts.none" = "暫無提醒";
 "ice.cracks.alerts.empty" = "目前暫無具名背離提醒。冰裂指數還反映六維之間的最大溫差。";
+
+/* Market and chain charts */
+"market.temperature" = "美股冰度";
+"market.trend" = "30 日冰度走勢";
+"market.panorama" = "冰度全景";
+"market.change" = "單日溫變";
+"market.depth" = "冰層厚度";
+"market.depth.info" = "冰層厚度衡量市場結構穩固度，範圍為 0 到 100 分。";
+"market.cracks" = "大盤冰裂";
+"market.bed" = "宏觀冰床";
+"market.flashEmpty" = "暫無快訊，下拉可重新整理。";
+"market.facets" = "大盤六維";
+"market.radar" = "雷達";
+"market.compare" = "對照";
+"market.legend" = "紫色為當日，虛線為 30 日基準。中心 −50°，外圈 +50°。";
+"market.baseline" = "當日與 30 日基準對照";
+"market.gap" = "與大盤溫差";
+"chain.title" = "AI 產業鏈";
+"chain.explore" = "探索 AI 鏈";
+"chain.map" = "矩形";
+"chain.ring" = "雙環";
+"chain.mapKey" = "面積表示全鏈權重，藍冷橙暖，±5° 內為灰色。";
+"chain.ringKey" = "內圈各層等角，外圈為細分環節。橫線表示暫無讀數。";
+"chain.weight" = "全鏈權重";
+"chain.observation" = "獨立觀察 · 不計權";

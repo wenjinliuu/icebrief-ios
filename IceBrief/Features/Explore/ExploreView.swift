@@ -4,7 +4,6 @@ struct ExploreView: View {
     @Bindable var store: AppStore
     @State private var activeExternalURL: IdentifiableURL?
 
-    private let layerGridCols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
     private let segmentGridCols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
     private let assetGridCols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
 
@@ -147,43 +146,8 @@ struct ExploreView: View {
                 }
             }
 
-            LazyVGrid(columns: layerGridCols, spacing: 8) {
-                ForEach(data.layers) { layer in
-                    let isSelected = store.activeExploreLayer == layer.layer
-                    let color = IcePalette.thermalColor(for: layer.temperature)
-                    Button {
-                        withAnimation(IceSpring.liquid) {
-                            store.activeExploreLayer = isSelected ? nil : layer.layer
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(shortLayerName(layer.layer))
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundStyle(isSelected ? Color.white : IcePalette.ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+            ChainHeatMap(layers: data.layers, selection: $store.activeExploreLayer)
 
-                            Text(IceFormat.temperature(layer.temperature, decimals: 0))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(isSelected ? Color.white : color)
-
-                            Capsule(style: .continuous)
-                                .fill(isSelected ? Color.white.opacity(0.85) : color.opacity(0.75))
-                                .frame(height: 2.5)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 9)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(isSelected ? IcePalette.ink : IcePalette.subSurface)
-                        )
-                    }
-                    .iceCrystallinePress(scale: 0.96)
-                }
-            }
-            .sensoryFeedback(.selection, trigger: store.activeExploreLayer)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)
@@ -265,15 +229,6 @@ struct ExploreView: View {
             if idx < sectors.count - 1 {
                 IceSectionBand()
             }
-        }
-    }
-
-    private func shortLayerName(_ name: String) -> String {
-        switch name {
-        case "服务器与数据中心": return "服务器"
-        case "应用与端侧": return "应用端侧"
-        case "医疗健康": return "医疗 AI"
-        default: return name
         }
     }
 
@@ -399,7 +354,7 @@ private struct ExploreSegmentCardView: View {
                             .foregroundStyle(IcePalette.ink)
                             .lineLimit(1)
                         Spacer(minLength: 2)
-                        Text(IceFormat.temperature(segment.temperature, decimals: 0))
+                        Text(segment.heatLabel)
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
                             .foregroundStyle(tempColor)
@@ -680,7 +635,7 @@ struct SegmentDetailView: View {
                     HStack(spacing: 8) {
                         IcePillBadge(segment.layer, color: IcePalette.wisteria)
                         IcePillBadge(
-                            "\(IceFormat.temperature(segment.temperature, decimals: 0)) \(segment.band)",
+                            segment.hasReading ? segment.heatLabel + " " + segment.band : "—",
                             color: IcePalette.thermalColor(for: segment.temperature)
                         )
                         Spacer()
@@ -980,7 +935,7 @@ struct SectorTopicDetailView: View {
                                             .foregroundStyle(IcePalette.inkSecondary)
                                     }
                                     Spacer()
-                                    Text(IceFormat.temperature(seg.temperature, decimals: 0))
+                                    Text(seg.heatLabel)
                                         .font(.subheadline.weight(.bold))
                                         .monospacedDigit()
                                         .foregroundStyle(IcePalette.thermalColor(for: seg.temperature))

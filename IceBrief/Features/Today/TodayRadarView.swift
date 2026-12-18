@@ -14,7 +14,6 @@ struct TodayRadarView: View {
     let zoomNamespace: Namespace.ID
 
     @State private var showPushSheet = false
-    @State private var flashFilter: FlashFilter = .all
     @State private var showFlashSheet = false
     @State private var activeFlashURL: IdentifiableURL?
 
@@ -29,38 +28,12 @@ struct TodayRadarView: View {
     }
 
     private var streamFlashes: [FlashItemDTO] {
-        guard flashFilter == .all else { return filteredFlashes }
         let pinnedIDs = Set(importantAlerts.map(\.id))
-        let deduped = filteredFlashes.filter { !pinnedIDs.contains($0.id) }
-        return deduped.isEmpty ? filteredFlashes : deduped
-    }
-
-    private var filteredFlashes: [FlashItemDTO] {
-        let watchSet = Set(store.watchlist.map { $0.uppercased() })
-        let segSet = Set(store.followedSegments)
-        switch flashFilter {
-        case .all:
-            return allFlashes
-        case .followed:
-            return allFlashes.filter { item in
-                item.inWatchlist
-                    || item.inFollowedSegment == true
-                    || item.tickers.contains(where: { watchSet.contains($0.uppercased()) })
-                    || item.resolvedSegments.contains(where: { segSet.contains($0) })
-            }
-        case .p0:
-            return allFlashes.filter { $0.tier == "P0" || $0.resolvedSourceCount >= 2 }
-        case .official:
-            return allFlashes.filter { $0.isOfficialPrimary }
-        }
+        return allFlashes.filter { !pinnedIDs.contains($0.id) }
     }
 
     private var snapshot: IceIndexSnapshot {
         store.currentIceSnapshot
-    }
-
-    private var cryo: CryoMetricsDTO? {
-        store.today?.iceIndex.cryoMetrics ?? store.iceLab?.iceIndex.cryoMetrics
     }
 
     private var reportChannels: [DailyReportChannelDTO] {
@@ -138,6 +111,7 @@ struct TodayRadarView: View {
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.loadToday(forceRefresh: true)
+                await store.loadIceLab(forceRefresh: true)
                 await store.loadFlashes(forceRefresh: true)
                 await store.loadReports(forceRefresh: true)
             }
@@ -255,149 +229,39 @@ struct TodayRadarView: View {
     // MARK: - 1. Frameless Pure-White Living Ice Core Stage
 
     private var livingIceHeroStage: some View {
-        let crackCount = store.today?.iceIndex.cracks.count ?? snapshot.cracks.count
-        let thermalProgress = IceIndexCalculator.normalizedProgress(for: snapshot.compositeTemperature)
-        let tempColor = IcePalette.thermalColor(for: snapshot.compositeTemperature)
-        let aiOverlay = store.today?.iceIndex.aiChainOverlay ?? store.iceLab?.aiChainOverlay
-        let macroBed = store.today?.iceIndex.macroIceBed ?? store.iceLab?.macroIceBed ?? store.iceLab?.iceIndex.macroIceBed
-        let plainSummary = store.today?.iceIndex.plainSummary ?? snapshot.band.plainSummary
-
-        return Button {
-            store.showIceLab = true
-        } label: {
-            VStack(alignment: .leading, spacing: 15) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 6) {
-                            Text("今日冰度")
-                                .font(.footnote.weight(.bold))
-                                .foregroundStyle(IcePalette.sky)
-                            Text("· 美股风险温度")
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                            Text("· P\(snapshot.percentile90d)")
-                                .font(.footnote.weight(.medium))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
-                        }
-
-                        Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                            .font(.system(size: 48, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .tracking(-1.4)
-                            .foregroundStyle(IcePalette.ink)
-                            .contentTransition(.numericText(value: snapshot.compositeTemperature))
-
-                        HStack(spacing: 6) {
-                            IcePillBadge(snapshot.band.rawValue, color: tempColor)
-                            if crackCount > 0 {
-                                IcePillBadge("\(crackCount) 处冰裂", color: IcePalette.amber)
-                            } else if let macroBed {
-                                let bedColor = macroBed.temperature >= 12 ? IcePalette.sage : macroBed.temperature <= -8 ? IcePalette.coral : IcePalette.indigo
-                                IcePillBadge("冰床 · \(macroBed.statusLabel)", color: bedColor)
-                            }
-                        }
-
-                        Text(plainSummary)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 4)
-
-                    LivingIceCoreView(
-                        band: snapshot.band,
-                        size: 108,
-                        animated: store.selectedTab == .today && !store.showIceLab
-                            && !showPushSheet && !showFlashSheet && activeFlashURL == nil
-                    )
-                }
-
-                if let cryo {
-                    HStack(spacing: 14) {
-                        cryoInlineStat("冰厚", "\(cryo.iceDepth)")
-                        cryoInlineStat("冰裂", String(format: "%.1f°", cryo.crackIndex))
-                        if let aiOverlay {
-                            cryoInlineStat("AI 主线", IceFormat.temperature(aiOverlay.temperature, decimals: 0))
-                        } else {
-                            cryoInlineStat("AI 核", "\(cryo.coreConcentrationPct)%")
-                        }
-                        Spacer()
-                        HStack(spacing: 3) {
-                            Text("冰度全景")
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 10, weight: .bold))
-                        }
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(IcePalette.sky)
-                    }
-                }
-
-                VStack(spacing: 5) {
-                    IceThermalTrackView(progress: thermalProgress, thumbColor: tempColor)
-                    HStack {
-                        Text("-50° 极寒")
-                        Spacer()
-                        Text("-15°")
-                        Spacer()
-                        Text("0° 冰点")
-                        Spacer()
-                        Text("+15°")
-                        Spacer()
-                        Text("+50° 沸腾")
-                    }
-                    .font(.system(size: 11, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(IcePalette.inkTertiary)
-                }
-
-                // 6 维宽槽瑞士网格（直铺纯白）
-                let columns = Array(repeating: GridItem(.flexible(), spacing: 18), count: 3)
-                LazyVGrid(columns: columns, spacing: 11) {
-                    ForEach(snapshot.facets) { facet in
-                        let c = IcePalette.thermalColor(for: facet.temperature)
-                        HStack(spacing: 4.5) {
-                            Circle()
-                                .fill(c)
-                                .frame(width: 5, height: 5)
-                            Text(facet.kind.rawValue)
-                                .font(.footnote.weight(.medium))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.9)
-                            Spacer(minLength: 4)
-                            Text(IceFormat.temperature(facet.temperature, decimals: 0))
-                                .font(.footnote.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.ink)
-                                .contentTransition(.numericText(value: facet.temperature))
-                        }
-                    }
-                }
-                .padding(.top, 2)
+        let index = store.today?.iceIndex ?? store.iceLab?.iceIndex
+        let lab = store.iceLab.flatMap { $0.iceIndex.day == index?.day ? $0 : nil }
+        return VStack(spacing: 8) {
+            Button {
+                store.showIceLab = true
+            } label: {
+                MarketIceHero(snapshot: snapshot, animated: store.selectedTab == .today && !store.showIceLab
+                    && !showPushSheet && !showFlashSheet && activeFlashURL == nil)
+                    .contentShape(Rectangle())
+                    .matchedTransitionSource(id: "living_ice_core", in: zoomNamespace)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 4)
-            .padding(.bottom, 18)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
-            .matchedTransitionSource(id: "living_ice_core", in: zoomNamespace)
-        }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.45), trigger: store.showIceLab)
-        .accessibilityIdentifier("ice_index_card")
-    }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("ice_index_card")
 
-    private func cryoInlineStat(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 4) {
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(IcePalette.inkTertiary)
-            Text(value)
-                .font(.caption.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(IcePalette.ink)
+            MarketTrend(history: lab?.history30d ?? [],
+                        metrics: index?.cryoMetrics ?? lab?.iceIndex.cryoMetrics,
+                        bed: index?.macroIceBed ?? lab?.macroIceBed ?? lab?.iceIndex.macroIceBed)
+            Button {
+                store.showIceLab = true
+            } label: {
+                Label("market.panorama", systemImage: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 36)
+            }
+            .tint(IcePalette.deepFrost)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.45), trigger: store.showIceLab)
+        .task(id: index?.day) {
+            if index != nil, lab == nil || lab?.history30d.isEmpty == true {
+                await store.loadIceLab()
+            }
         }
     }
 
@@ -424,24 +288,14 @@ struct TodayRadarView: View {
                 IceHairline()
             }
 
-            // 筛选条
-            IceLiquidFilterStrip(
-                items: FlashFilter.allCases,
-                selection: $flashFilter,
-                accent: IcePalette.ink
-            ) { $0.rawValue }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
-
             // 下半区：支持上下滑动的实时快讯流（自动剔除已在上方置顶的条目）
             if items.isEmpty {
-                Text(flashEmptyMessage)
-                    .font(.footnote)
-                    .foregroundStyle(IcePalette.inkSecondary)
-                    .lineSpacing(3)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 18)
+                if alerts.isEmpty {
+                    Text("market.flashEmpty")
+                        .font(.footnote)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .padding(16)
+                }
             } else {
                 let visibleItems = Array(items.prefix(24))
                 let useBoundedScroll = visibleItems.count >= 4
@@ -508,22 +362,14 @@ struct TodayRadarView: View {
     private func pinnedAlertsBlock(_ alerts: [FlashItemDTO]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                IceLivePulseDot(color: IcePalette.coral, size: 6)
+                IceLivePulseDot(color: IcePalette.amber, size: 6)
                 Text("每日重点催化")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.coral)
+                    .foregroundStyle(IcePalette.amber)
                 Text("时效轮排")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(IcePalette.inkTertiary)
                 Spacer()
-                Button {
-                    flashFilter = .p0
-                } label: {
-                    Text("仅看 P0")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(IcePalette.sky)
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
@@ -552,7 +398,7 @@ struct TodayRadarView: View {
                         HStack(spacing: 6) {
                             Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : "P0")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(IcePalette.coral)
+                                .foregroundStyle(IcePalette.amber)
                             Text(item.source)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(IcePalette.inkSecondary)
@@ -602,7 +448,7 @@ struct TodayRadarView: View {
             }
         }
         .padding(.bottom, 2)
-        .background(IcePalette.coral.opacity(0.035))
+        .background(IcePalette.amber.opacity(0.035))
         .accessibilityIdentifier("today_important_alerts_card")
     }
 
@@ -767,19 +613,6 @@ struct TodayRadarView: View {
         }
         .background(Color.white)
         .accessibilityIdentifier("watchlist_radar_card")
-    }
-
-    private var flashEmptyMessage: String {
-        switch flashFilter {
-        case .followed:
-            return "近期自选股与关注行业暂无新触发事件，可在「探索」页点亮更多 AI 产业链环节。"
-        case .p0:
-            return "近期暂无 P0 或多源共振重磅事件，切回「全部」可查看常规官方与财经要闻。"
-        case .official:
-            return "近期暂无新增 SEC 8-K/6-K、官方通讯社或宏观政府公告。"
-        case .all:
-            return "一手官方公告与多源聚簇流正在同步中，下拉可刷新。"
-        }
     }
 
     // MARK: - 7. Premarket Focus

@@ -5,18 +5,18 @@ import SwiftUI
 /// - 通过 `0.5pt` 极细分割线、超大等宽数值对比与局部悬浮 iOS 26 Liquid Glass 建立精致层级
 public enum IcePalette {
     // 品牌光学冰色（克制单主交互色）
-    public static let deepFrost = Color(red: 3 / 255, green: 105 / 255, blue: 161 / 255)   // #0369A1 极寒深冰蓝
-    public static let sky = Color(red: 13 / 255, green: 138 / 255, blue: 232 / 255)         // #0D8AE8 冰晶蓝
+    public static let deepFrost = HeatScale.color(0x0066ac)
+    public static let sky = HeatScale.color(0x008be2)
     public static let aqua = Color(red: 11 / 255, green: 181 / 255, blue: 170 / 255)        // #0BB5AA 冰川青
     public static let glacier = Color(red: 237 / 255, green: 246 / 255, blue: 254 / 255)    // #EDF6FE 轻冰高光
     public static let iceMist = Color(red: 247 / 255, green: 250 / 255, blue: 253 / 255)    // #F7FAFD
 
     // 金融语义色（高对比校准：美股绿涨红跌）
-    public static let sage = Color(red: 16 / 255, green: 146 / 255, blue: 100 / 255)        // #109264 涨 / Call
-    public static let amber = Color(red: 201 / 255, green: 115 / 255, blue: 18 / 255)       // #C97312 升温 / 提醒
-    public static let coral = Color(red: 218 / 255, green: 58 / 255, blue: 68 / 255)        // #DA3A44 跌 / Put / 沸腾
+    public static let sage = HeatScale.color(0x077956)
+    public static let amber = HeatScale.color(0xb03c0d)
+    public static let coral = HeatScale.color(0xc72f46)
     public static let indigo = Color(red: 52 / 255, green: 92 / 255, blue: 209 / 255)       // #345CD1 宏观 / 利率
-    public static let wisteria = Color(red: 110 / 255, green: 82 / 255, blue: 212 / 255)    // #6E52D4 期权 / 产业链
+    public static let wisteria = HeatScale.color(0x7855cf)
     public static let rose = Color(red: 207 / 255, green: 78 / 255, blue: 122 / 255)
 
     // 纯白画布与瑞士中性阶梯
@@ -26,23 +26,20 @@ public enum IcePalette {
     public static let subSurface = Color(red: 245 / 255, green: 247 / 255, blue: 250 / 255) // #F5F7FA 轻中性槽
     public static let sectionBand = Color(red: 246 / 255, green: 248 / 255, blue: 251 / 255) // #F6F8FB 分区浅带
     public static let editorialWhite = Color.white
-    public static let ink = Color(red: 11 / 255, green: 18 / 255, blue: 32 / 255)            // #0B1220 终端黑曜墨
-    public static let inkSecondary = Color(red: 92 / 255, green: 105 / 255, blue: 124 / 255) // #5C697C 中性次文
+    public static let ink = HeatScale.color(0x192331)
+    public static let inkSecondary = HeatScale.color(0x626976)
     public static let inkTertiary = Color(red: 142 / 255, green: 154 / 255, blue: 172 / 255) // #8E9AAC 刻度脚注
     public static let hairline = Color(red: 232 / 255, green: 237 / 255, blue: 243 / 255)    // #E8EDF3 0.5pt 券商细线
     public static let heroBorder = Color(red: 222 / 255, green: 232 / 255, blue: 244 / 255)  // #DEE8F4 极轻棱边
 
-    /// -50° ～ +50° 对称 7 档冰度语义色（0° 冰点为晶青，负温越深越冷蓝，正温越热越琥珀/珊瑚）
+    public static let warming = HeatScale.color(0xff5811)
+    public static let radarLine = HeatScale.color(0x805ce0)
+
+    /// Text uses high-contrast inks. The gradient endpoints are for chart fills.
     public static func thermalColor(for temperature: Double) -> Color {
-        switch temperature {
-        case ..<(-30.0): return deepFrost
-        case (-30.0)..<(-15.0): return sky
-        case (-15.0)..<(-5.0): return Color(red: 14 / 255, green: 165 / 255, blue: 233 / 255)
-        case (-5.0)...5.0: return aqua
-        case ...15.0: return Color(red: 217 / 255, green: 148 / 255, blue: 24 / 255)
-        case ...30.0: return amber
-        default: return coral
-        }
+        if temperature < -5 { return deepFrost }
+        if temperature > 5 { return amber }
+        return inkSecondary
     }
 
     /// 温标极淡底色
@@ -271,9 +268,9 @@ public struct IceThermalTrackView: View, Equatable {
                     Gradient(stops: [
                         .init(color: IcePalette.deepFrost.opacity(0.95), location: 0.0),
                         .init(color: IcePalette.sky.opacity(0.92), location: 0.28),
-                        .init(color: IcePalette.aqua.opacity(0.90), location: 0.50),
-                        .init(color: IcePalette.amber.opacity(0.92), location: 0.74),
-                        .init(color: IcePalette.coral.opacity(0.95), location: 1.0),
+                        .init(color: IcePalette.hairline, location: 0.50),
+                        .init(color: IcePalette.warming.opacity(0.8), location: 0.74),
+                        .init(color: IcePalette.warming, location: 1.0),
                     ]),
                     startPoint: CGPoint(x: 0, y: size.height / 2),
                     endPoint: CGPoint(x: size.width, y: size.height / 2)
