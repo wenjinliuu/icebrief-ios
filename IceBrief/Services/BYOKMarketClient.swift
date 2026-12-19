@@ -45,6 +45,52 @@ public enum BYOKProvider: String, CaseIterable, Identifiable, Codable, Sendable 
         }
     }
 
+    public var freeQuotaBadge: String {
+        switch self {
+        case .finnhub: return "免费 · 60次/分"
+        case .twelveData: return "免费 · 800次/天"
+        case .massive: return "免费 · 5次/分"
+        }
+    }
+
+    public var registerURL: URL {
+        switch self {
+        case .finnhub: return URL(string: "https://finnhub.io/register")!
+        case .twelveData: return URL(string: "https://twelvedata.com/register")!
+        case .massive: return URL(string: "https://massive.com/dashboard/signup")!
+        }
+    }
+
+    public var dashboardURL: URL {
+        switch self {
+        case .finnhub: return URL(string: "https://finnhub.io/dashboard")!
+        case .twelveData: return URL(string: "https://twelvedata.com/account/api-keys")!
+        case .massive: return URL(string: "https://massive.com/dashboard/keys")!
+        }
+    }
+
+    public var freeTierSteps: [String] {
+        switch self {
+        case .finnhub:
+            return [
+                "点击「免费注册」用邮箱或 Google 登录 Finnhub（无需绑卡）",
+                "进入 Dashboard 首页即可直接看到你的 API Key（点复制按钮）",
+                "回到此处点击「粘贴」并保存，立刻解锁自选与个股实时报价、PE/估值与媒体新闻",
+            ]
+        case .twelveData:
+            return [
+                "点击「免费注册」创建 Twelve Data 免费账户（Basic 档 800 次/天、无需绑卡）",
+                "打开控制台 API Keys 页面，复制 Default API Key",
+                "回到此处粘贴并保存，解锁专业日 K 线与 MA/EMA/BOLL/MACD/RSI/KDJ 指标",
+            ]
+        case .massive:
+            return [
+                "点击「免费注册」登录 Massive（原 Polygon.io，兼容旧 Polygon Key）",
+                "在 Keys 页面复制个人 API Key，用作日 K 线备选兜底数据源",
+            ]
+        }
+    }
+
     var keychainAccount: String {
         switch self {
         case .finnhub: return KeychainKeys.byokFinnhubKey
@@ -508,7 +554,26 @@ public actor BYOKMarketClient {
 
     // MARK: - Daily OHLCV Bars (Twelve Data -> Massive Failover + Trading-Day Disk Cache)
 
+    /// 拉取带技术指标预热窗口（+65 交易日）的 K 线全量序列，同交易日单次拉取 1 年全量缓存在本机磁盘，
+    /// 切换 1M/3M/6M/1Y 零额外消耗 Twelve Data 额度，并让 MA60/MACD/BOLL/RSI/KDJ 从首根蜡烛即精准。
+    public func fetchBarsWithWarmup(symbol: String, range: ChartTimeRange, now: Date = Date()) async throws -> (bars: [OHLCBar], visibleCount: Int) {
+        let allBars = try await fetchFullDailyBars(symbol: symbol, range: range, now: now)
+        let warmup = 65
+        let targetVisible = min(allBars.count, range.tradingBarLimit)
+        let needed = min(allBars.count, targetVisible + warmup)
+        let sliced = needed < allBars.count ? Array(allBars.suffix(needed)) : allBars
+        return (sliced, targetVisible)
+    }
+
     public func fetchBars(symbol: String, range: ChartTimeRange, now: Date = Date()) async throws -> [OHLCBar] {
+        let allBars = try await fetchFullDailyBars(symbol: symbol, range: range, now: now)
+        if allBars.count > range.tradingBarLimit {
+            return Array(allBars.suffix(range.tradingBarLimit))
+        }
+        return allBars
+    }
+
+    private func fetchFullDailyBars(symbol: String, range: ChartTimeRange, now: Date) async throws -> [OHLCBar] {
         let multi = multiConfig()
         let candidates = multi.chartProvidersOrdered
         guard !candidates.isEmpty else {
@@ -519,9 +584,9 @@ public actor BYOKMarketClient {
 
         var lastError: Error = BYOKError.emptySeries
         for (provider, apiKey) in candidates {
-            let cacheKey = "bars_\(provider.rawValue)_\(cleanSym)_\(range.rawValue)"
+            let cacheKey = "bars_full_v2_\(provider.rawValue)_\(cleanSym)"
 
-            // 1. 内存缓存命中（同交易日且 18 小时内免重复请求）
+            // 1. 内存缓存命中（同交易日且 18 小时内免重复请求，切周期零消耗）
             if let hit = barMemCache[cacheKey], hit.dayKey == todayKey, now.timeIntervalSince(hit.fetchedAt) < 18 * 3600 {
                 return hit.bars
             }
@@ -533,7 +598,7 @@ public actor BYOKMarketClient {
             }
 
             do {
-                let url = try buildURL(provider: provider, apiKey: apiKey, symbol: cleanSym, range: range, now: now)
+                let url = try buildURL(provider: provider, apiKey: apiKey, symbol: cleanSym, range: .oneYear, extraWarmupDays: 95, now: now)
                 let data = try await performGET(url: url, timeout: 15)
                 let bars = try Self.parseBars(provider: provider, data: data)
                 guard !bars.isEmpty else {
@@ -545,11 +610,79 @@ public actor BYOKMarketClient {
                 return bars
             } catch {
                 lastError = error
-                // 若还有备用 K 线源（例如 Twelve Data 与 Massive 双配），自动无缝回退
                 continue
             }
         }
         throw lastError
+    }
+
+    /// 批量拉取自选股实时报价（仅在已配置 Finnhub 或 Twelve Data 时生效，带 45s 缓存且限制并发数防限流）
+    public func fetchBatchLiveQuotes(symbols: [String], now: Date = Date()) async -> [String: BYOKLiveQuote] {
+        let multi = multiConfig()
+        guard let target = multi.quoteProvider else { return [:] }
+        // Finnhub 60次/分可查最多 12 只；Twelve Data 8次/分保守限 4 只避免触发分钟限流
+        let maxCount = target.provider == .finnhub ? 12 : 4
+        let unique = Array(NSOrderedSet(array: symbols.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }.filter { !$0.isEmpty }).array as? [String] ?? []).prefix(maxCount)
+
+        var out: [String: BYOKLiveQuote] = [:]
+        await withTaskGroup(of: (String, BYOKLiveQuote?).self) { group in
+            for sym in unique {
+                group.addTask {
+                    let quote = try? await self.fetchLiveQuote(symbol: sym, now: now)
+                    return (sym, quote)
+                }
+            }
+            for await (sym, quote) in group {
+                if let quote {
+                    out[sym] = quote
+                }
+            }
+        }
+        return out
+    }
+
+    /// 即时连通性测试：用于 BYOK 配置页保存前验证用户刚申请的免费 API Key 是否有效
+    public func testConnection(provider: BYOKProvider, apiKey: String) async -> (ok: Bool, message: String) {
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return (false, "请先粘贴 API Key")
+        }
+        let encodedKey = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+        do {
+            switch provider {
+            case .finnhub:
+                guard let url = URL(string: "https://finnhub.io/api/v1/quote?symbol=AAPL&token=\(encodedKey)") else {
+                    return (false, "请求地址无效")
+                }
+                let data = try await performGET(url: url, timeout: 10)
+                if let q = try Self.parseFinnhubQuote(data) {
+                    return (true, String(format: "连通成功 · AAPL $%.2f", q.price))
+                }
+                return (false, "密钥无效或未返回行情，请检查 Finnhub Token")
+            case .twelveData:
+                guard let url = URL(string: "https://api.twelvedata.com/time_series?symbol=AAPL&interval=1day&outputsize=3&apikey=\(encodedKey)") else {
+                    return (false, "请求地址无效")
+                }
+                let data = try await performGET(url: url, timeout: 12)
+                let bars = try Self.parseBars(provider: .twelveData, data: data)
+                if let last = bars.last {
+                    return (true, String(format: "连通成功 · AAPL 日K最新 $%.2f", last.close))
+                }
+                return (false, "接口返回空序列，请核对 Twelve Data Key")
+            case .massive:
+                let url = try buildURL(provider: .massive, apiKey: trimmed, symbol: "AAPL", range: .oneMonth, extraWarmupDays: 0, now: Date())
+                let data = try await performGET(url: url, timeout: 12)
+                let bars = try Self.parseBars(provider: .massive, data: data)
+                if let last = bars.last {
+                    return (true, String(format: "连通成功 · AAPL 日K最新 $%.2f", last.close))
+                }
+                return (false, "接口未返回数据，请核对 Massive Key")
+            }
+        } catch let err as BYOKError {
+            return (false, err.localizedDescription)
+        } catch {
+            return (false, "网络异常：\(error.localizedDescription)")
+        }
     }
 
     // MARK: - Live Quote (Finnhub 优先 -> Twelve Data 兜底)
@@ -796,8 +929,9 @@ public actor BYOKMarketClient {
         }
     }
 
-    private func buildURL(provider: BYOKProvider, apiKey: String, symbol: String, range: ChartTimeRange, now: Date) throws -> URL {
-        let fromDate = Calendar(identifier: .gregorian).date(byAdding: .day, value: -range.calendarDays, to: now) ?? now
+    private func buildURL(provider: BYOKProvider, apiKey: String, symbol: String, range: ChartTimeRange, extraWarmupDays: Int = 0, now: Date) throws -> URL {
+        let totalCalendarDays = range.calendarDays + extraWarmupDays
+        let fromDate = Calendar(identifier: .gregorian).date(byAdding: .day, value: -totalCalendarDays, to: now) ?? now
         let fromStr = Self.isoDay(fromUnixSeconds: fromDate.timeIntervalSince1970)
         let toStr = Self.isoDay(fromUnixSeconds: now.timeIntervalSince1970)
         let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
@@ -806,13 +940,14 @@ public actor BYOKMarketClient {
         let urlString: String
         switch provider {
         case .massive:
-            urlString = "https://api.massive.com/v2/aggs/ticker/\(encodedSym)/range/1/day/\(fromStr)/\(toStr)?adjusted=true&sort=asc&limit=365&apiKey=\(encodedKey)"
+            urlString = "https://api.massive.com/v2/aggs/ticker/\(encodedSym)/range/1/day/\(fromStr)/\(toStr)?adjusted=true&sort=asc&limit=400&apiKey=\(encodedKey)"
         case .finnhub:
             let fromSec = Int(fromDate.timeIntervalSince1970)
             let toSec = Int(now.timeIntervalSince1970)
             urlString = "https://finnhub.io/api/v1/stock/candle?symbol=\(encodedSym)&resolution=D&from=\(fromSec)&to=\(toSec)&token=\(encodedKey)"
         case .twelveData:
-            urlString = "https://api.twelvedata.com/time_series?symbol=\(encodedSym)&interval=1day&outputsize=\(range.tradingBarLimit)&apikey=\(encodedKey)"
+            let barsLimit = min(330, range.tradingBarLimit + (extraWarmupDays > 0 ? 65 : 0))
+            urlString = "https://api.twelvedata.com/time_series?symbol=\(encodedSym)&interval=1day&outputsize=\(barsLimit)&apikey=\(encodedKey)"
         }
         guard let url = URL(string: urlString) else {
             throw BYOKError.invalidResponse

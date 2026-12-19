@@ -192,8 +192,8 @@ final class StockAndBYOKTests: XCTestCase {
     func testMultiBYOKDualCoreRoutingAndLegacyMigration() async {
         let store = InMemorySecretStore()
         // 模拟老用户单 Key（Massive）平滑迁移
-        store.set("massive", for: KeychainKeys.byokProvider)
-        store.set("legacy_ms_key", for: KeychainKeys.byokAPIKey)
+        _ = store.set("massive", for: KeychainKeys.byokProvider)
+        _ = store.set("legacy_ms_key", for: KeychainKeys.byokAPIKey)
 
         let client = BYOKMarketClient(session: .shared, secrets: store)
         let migrated = await client.multiConfig()

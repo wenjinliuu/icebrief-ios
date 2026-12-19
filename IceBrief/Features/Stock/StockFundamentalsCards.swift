@@ -1,5 +1,6 @@
 import Charts
 import SwiftUI
+import UIKit
 
 // MARK: - 1. Company Objective Profile Section (纯白券商级公司简况，零卡片框)
 
@@ -761,7 +762,7 @@ struct StockBYOKFundamentalsCard: View {
     }
 }
 
-// MARK: - 4. Multi-BYOK Dual-Core Keychain Configuration Sheet
+// MARK: - 4. Multi-BYOK Dual-Core Keychain Configuration Sheet (含免费申请教程 + 直达注册链接 + 实时连通校验)
 
 struct BYOKConfigSheet: View {
     var onSaved: (() -> Void)?
@@ -773,80 +774,72 @@ struct BYOKConfigSheet: View {
     @State private var showMassiveFallback = false
     @State private var hasExistingAny = false
 
+    @State private var expandedGuide: BYOKProvider?
+    @State private var activeGuideURL: IdentifiableURL?
+    @State private var testingProvider: BYOKProvider?
+    @State private var testStatusByProvider: [BYOKProvider: (ok: Bool, message: String)] = [:]
+
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("推荐免费双核组合：Finnhub + Twelve Data")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(IcePalette.ink)
-                        Text("系统自动按强项分工、互不浪费额度：Finnhub（60次/分）负责实时最新价、公司新闻、PE/估值与财报日历；Twelve Data（800次/天 + 交易日缓存）专职历史日 K 线。")
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(IcePalette.sky)
+                            Text("免费双核推荐：Finnhub + Twelve Data")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(IcePalette.ink)
+                        }
+                        Text("两家均提供长期免费档（无需绑卡）。Finnhub（60次/分）负责自选与个股实时价、PE/估值与媒体新闻；Twelve Data（800次/天 + 同日全量缓存）负责专业日 K 线与技术指标。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineSpacing(2)
+                            .lineSpacing(2.5)
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, 3)
                 }
 
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Finnhub（主力推荐）")
-                                .font(.subheadline.weight(.semibold))
-                            Spacer()
-                            if !finnhubKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                IcePillBadge("已填", color: IcePalette.sage)
-                            }
-                        }
-                        SecureField("粘贴个人 Finnhub Token", text: $finnhubKey)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Text(BYOKProvider.finnhub.capabilityHint)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.sky)
-                    }
-                    .padding(.vertical, 2)
+                    providerSlotView(
+                        provider: .finnhub,
+                        title: "Finnhub（主力推荐）",
+                        placeholder: "粘贴个人 Finnhub Token",
+                        keyBinding: $finnhubKey
+                    )
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text("Twelve Data（K 线推荐）")
-                                .font(.subheadline.weight(.semibold))
-                            Spacer()
-                            if !twelveDataKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                IcePillBadge("已填", color: IcePalette.sage)
-                            }
-                        }
-                        SecureField("粘贴个人 Twelve Data API Key", text: $twelveDataKey)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        Text(BYOKProvider.twelveData.capabilityHint)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.sky)
-                    }
-                    .padding(.vertical, 2)
+                    providerSlotView(
+                        provider: .twelveData,
+                        title: "Twelve Data（专业 K 线）",
+                        placeholder: "粘贴个人 Twelve Data API Key",
+                        keyBinding: $twelveDataKey
+                    )
                 } header: {
                     Text("双核免费 API Key 槽位（按需填 1 个或 2 个）")
                 }
 
                 Section {
                     DisclosureGroup("备选 K 线兜底：Massive (Polygon)", isExpanded: $showMassiveFallback) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            SecureField("粘贴个人 Massive / Polygon API Key", text: $massiveKey)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                            Text(BYOKProvider.massive.capabilityHint)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.vertical, 4)
+                        providerSlotView(
+                            provider: .massive,
+                            title: "Massive / Polygon",
+                            placeholder: "粘贴个人 Massive / Polygon API Key",
+                            keyBinding: $massiveKey
+                        )
                     }
                 }
 
                 Section {
-                    Text("所有 API Key 仅加密保存于本机 iOS Keychain，由本机 App 直接请求对应数据源，绝不会上传或经由冰块简报服务器中转。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: "lock.shield.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(IcePalette.sage)
+                            .padding(.top, 1)
+                        Text("隐私承诺：全部个人 API Key 仅加密保存在本机 iOS Keychain，行情与新闻由手机端直连官方数据源，绝不上传或经由冰块简报服务器中转。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineSpacing(2.5)
+                    }
                 }
 
                 if hasExistingAny {
@@ -858,6 +851,7 @@ struct BYOKConfigSheet: View {
                                 twelveDataKey = ""
                                 massiveKey = ""
                                 hasExistingAny = false
+                                testStatusByProvider.removeAll()
                                 onSaved?()
                                 dismiss()
                             }
@@ -865,7 +859,7 @@ struct BYOKConfigSheet: View {
                     }
                 }
             }
-            .navigationTitle("Multi-BYOK 双核配置")
+            .navigationTitle("个人数据源 Key（BYOK）")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -894,6 +888,174 @@ struct BYOKConfigSheet: View {
                 hasExistingAny = cfg.hasAnyKey
                 showMassiveFallback = cfg.hasMassive
             }
+            .sheet(item: $activeGuideURL) { item in
+                SafariSheetView(url: item.url)
+                    .ignoresSafeArea()
+            }
         }
+    }
+
+    private func providerSlotView(
+        provider: BYOKProvider,
+        title: String,
+        placeholder: String,
+        keyBinding: Binding<String>
+    ) -> some View {
+        let trimmed = keyBinding.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isGuideOpen = expandedGuide == provider
+        let status = testStatusByProvider[provider]
+        let isTesting = testingProvider == provider
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(IcePalette.ink)
+                Spacer(minLength: 4)
+                IcePillBadge(provider.freeQuotaBadge, color: IcePalette.sky)
+                if !trimmed.isEmpty {
+                    IcePillBadge(status?.ok == true ? "已连通" : "已填", color: IcePalette.sage)
+                }
+            }
+
+            HStack(spacing: 8) {
+                SecureField(placeholder, text: keyBinding)
+                    .font(.footnote)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                Button("粘贴") {
+                    if let pasted = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                       !pasted.isEmpty {
+                        keyBinding.wrappedValue = pasted
+                        testStatusByProvider[provider] = nil
+                    }
+                }
+                .font(.caption.weight(.bold))
+                .foregroundStyle(IcePalette.sky)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(IcePalette.glacier, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .buttonStyle(.plain)
+            }
+
+            Text(provider.capabilityHint)
+                .font(.caption)
+                .foregroundStyle(IcePalette.inkSecondary)
+
+            // 快捷操作：官方免费注册 + 控制台 + 连通性校验 + 3 步申请教程
+            HStack(spacing: 8) {
+                Button {
+                    activeGuideURL = IdentifiableURL(provider.registerURL)
+                } label: {
+                    Label("免费注册", systemImage: "arrow.up.right.square")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(IcePalette.sky)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(IcePalette.glacier, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("byok_register_\(provider.rawValue)")
+
+                Button {
+                    activeGuideURL = IdentifiableURL(provider.dashboardURL)
+                } label: {
+                    Text("控制台取 Key")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(IcePalette.inkSecondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(IcePalette.subSurface, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 2)
+
+                if !trimmed.isEmpty {
+                    Button {
+                        Task {
+                            testingProvider = provider
+                            let res = await BYOKMarketClient.shared.testConnection(provider: provider, apiKey: trimmed)
+                            testStatusByProvider[provider] = res
+                            testingProvider = nil
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            if isTesting {
+                                ProgressView().scaleEffect(0.65)
+                            }
+                            Text(isTesting ? "测试中" : "验证连通")
+                        }
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(IcePalette.sage)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(IcePalette.sage.opacity(0.10), in: Capsule(style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isTesting)
+                }
+            }
+
+            if let status {
+                HStack(spacing: 5) {
+                    Image(systemName: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.caption)
+                    Text(status.message)
+                        .font(.caption)
+                }
+                .foregroundStyle(status.ok ? IcePalette.sage : IcePalette.coral)
+            }
+
+            // 展开 3 步免费申请教程
+            Button {
+                withAnimation(IceSpring.crisp) {
+                    expandedGuide = isGuideOpen ? nil : provider
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "questionmark.circle")
+                        .font(.caption2)
+                    Text(isGuideOpen ? "收起申请步骤" : "查看 3 步免费申请教程（无需绑卡）")
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Image(systemName: isGuideOpen ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
+                .foregroundStyle(IcePalette.inkSecondary)
+                .padding(.top, 2)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("byok_guide_toggle_\(provider.rawValue)")
+
+            if isGuideOpen {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(provider.freeTierSteps.enumerated()), id: \.offset) { idx, step in
+                        HStack(alignment: .top, spacing: 7) {
+                            Text("\(idx + 1)")
+                                .font(.system(size: 10, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(.white)
+                                .frame(width: 16, height: 16)
+                                .background(IcePalette.sky, in: Circle())
+                            Text(step)
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.ink)
+                                .lineSpacing(2)
+                        }
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(IcePalette.subSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .transition(.opacity)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

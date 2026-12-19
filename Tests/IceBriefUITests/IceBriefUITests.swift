@@ -10,9 +10,12 @@ final class IceBriefUITests: XCTestCase {
         app.launchArguments += ["-icebrief-static-motion"]
         app.launch()
 
-        // 1. 验证首页纯白聚合雷达（活体冰核 + 跨资产条 + 右上角浮动搜索钮）
+        // 1. 验证首页纯白聚合雷达（活体冰核 + 指标说明入口 + 跨资产条 + 右上角浮动搜索钮）
         let iceCard = app.buttons["ice_index_card"]
         XCTAssertTrue(iceCard.waitForExistence(timeout: 10), "首页今日冰度主舞台未出现")
+
+        let glossaryBtn = app.buttons["home_glossary_button"]
+        XCTAssertTrue(glossaryBtn.waitForExistence(timeout: 5), "首页冰度指标说明入口未出现")
 
         let crossStrip = app.descendants(matching: .any)["cross_asset_strip"]
         XCTAssertTrue(crossStrip.waitForExistence(timeout: 5), "跨资产参考条未出现")
@@ -25,7 +28,6 @@ final class IceBriefUITests: XCTestCase {
         let doneButton = app.buttons["ice_lab_done_button"]
         XCTAssertTrue(doneButton.waitForExistence(timeout: 6), "冰度全景页未弹出")
         let radarCanvas = app.descendants(matching: .any)["ice_radar_canvas"]
-        // The V3 macro and AI sections may put the lazy radar below the initial viewport.
         for _ in 0..<3 {
             if radarCanvas.waitForExistence(timeout: 1) { break }
             app.swipeUp()
@@ -68,6 +70,212 @@ final class IceBriefUITests: XCTestCase {
             settingsTab.tap()
             XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
         }
+    }
+
+    /// 全应用 6.9 英寸全屏视觉审计与关键交互回归测试：
+    /// 逐屏覆盖首页冰度（多周期/0° 轴/四维展开）、跨资产详情 K 线与副图指标、
+    /// 冰度指标说明（7 档直出 + 3D 厚薄/冰裂图）、冰度全景、个股详情（折叠简况/热讯轮播/目标价）、
+    /// 探索、冰析、自选报价与 BYOK 申请引导页，并保留所有截图附件供 CI 逐屏复查。
+    func testFullAppVisualAuditScreenshots() throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-icebrief-static-motion"]
+        app.launch()
+
+        let iceCard = app.buttons["ice_index_card"]
+        XCTAssertTrue(iceCard.waitForExistence(timeout: 12), "首页冰度主舞台加载超时")
+
+        // 等首页跨资产与冰度历史加载稳定
+        let statCracks = app.buttons["ice_stat_cracks"]
+        _ = statCracks.waitForExistence(timeout: 8)
+        capture("01_today_top")
+
+        // 1. 首页多周期切换（90日）+ 展开「大盘冰裂」四维抽屉（走势曲线 + 背离明细 + 3D 图）
+        let range90 = app.buttons["ice_trend_range_90日"]
+        if range90.waitForExistence(timeout: 4) {
+            range90.tap()
+        }
+        if statCracks.exists && statCracks.isEnabled {
+            statCracks.tap()
+            let cracksDrawer = app.descendants(matching: .any)["ice_metric_drawer_2"]
+            XCTAssertTrue(cracksDrawer.waitForExistence(timeout: 4), "点击大盘冰裂应展开详情抽屉")
+            capture("02_today_90d_cracks_drawer")
+        }
+
+        // 2. 切换展开「冰层厚度」抽屉（验证 3D 冰层厚度图与曲线）
+        let statDepth = app.buttons["ice_stat_depth"]
+        if statDepth.waitForExistence(timeout: 3) && statDepth.isEnabled {
+            statDepth.tap()
+            let depthDrawer = app.descendants(matching: .any)["ice_metric_drawer_1"]
+            XCTAssertTrue(depthDrawer.waitForExistence(timeout: 4), "点击冰层厚度应展开详情抽屉")
+            capture("03_today_depth_drawer")
+            // 收起抽屉还原紧凑空间
+            statDepth.tap()
+        }
+
+        // 3. 点击黄金跨资产进入全屏 K 线详情页，校验主图 BOLL + 副图 MACD/RSI/KDJ
+        let goldTile = app.buttons["cross_asset_GOLD"]
+        if goldTile.waitForExistence(timeout: 5) {
+            goldTile.tap()
+            let detailView = app.descendants(matching: .any)["cross_asset_detail_view"]
+            XCTAssertTrue(detailView.waitForExistence(timeout: 8), "跨资产详情页未推入")
+
+            let macdBtn = app.buttons["sub_indicator_MACD"]
+            if macdBtn.waitForExistence(timeout: 10) {
+                capture("04_cross_asset_gold_candle")
+
+                let bollBtn = app.buttons["chart_overlay_BOLL"]
+                if bollBtn.waitForExistence(timeout: 3) {
+                    bollBtn.tap()
+                }
+                macdBtn.tap()
+                capture("05_cross_asset_gold_boll_macd")
+
+                let rsiBtn = app.buttons["sub_indicator_RSI"]
+                if rsiBtn.waitForExistence(timeout: 3) {
+                    rsiBtn.tap()
+                    capture("06_cross_asset_gold_rsi")
+                }
+
+                let kdjBtn = app.buttons["sub_indicator_KDJ"]
+                if kdjBtn.waitForExistence(timeout: 3) {
+                    kdjBtn.tap()
+                    capture("07_cross_asset_gold_kdj")
+                }
+            } else {
+                capture("04_cross_asset_gold_fallback")
+            }
+
+            let backBtn = app.navigationBars.buttons.element(boundBy: 0)
+            if backBtn.waitForExistence(timeout: 4) {
+                backBtn.tap()
+            }
+            _ = iceCard.waitForExistence(timeout: 6)
+        }
+
+        // 4. 首页下滚截「自选与行业联动」（核对价格 + 涨跌幅胶囊）
+        for _ in 0..<2 {
+            app.swipeUp()
+        }
+        capture("08_today_watchlist_radar")
+        for _ in 0..<2 {
+            app.swipeDown()
+        }
+        _ = iceCard.waitForExistence(timeout: 5)
+
+        // 5. 首页直接进入「冰度指标说明」：核对 7 档冰块直接渲染 + 3D 冰层厚度/冰裂图
+        let glossaryBtn = app.buttons["home_glossary_button"]
+        if glossaryBtn.waitForExistence(timeout: 4) {
+            glossaryBtn.tap()
+            let firstBand = app.buttons["preview-ice-deep-freeze"]
+            XCTAssertTrue(firstBand.waitForExistence(timeout: 5), "指标说明页 7 档冰度表未直接呈现")
+            capture("09_glossary_7bands_top")
+            app.swipeUp()
+            app.swipeUp()
+            capture("10_glossary_3d_indicators")
+            let closeGlossary = app.buttons["知道了"]
+            if closeGlossary.waitForExistence(timeout: 4) {
+                closeGlossary.tap()
+            }
+            _ = iceCard.waitForExistence(timeout: 5)
+        }
+
+        // 6. 冰度全景页（Ice Lab）
+        iceCard.tap()
+        let labDone = app.buttons["ice_lab_done_button"]
+        if labDone.waitForExistence(timeout: 6) {
+            capture("11_ice_lab_top")
+            let radarCanvas = app.descendants(matching: .any)["ice_radar_canvas"]
+            for _ in 0..<3 {
+                if radarCanvas.waitForExistence(timeout: 1) { break }
+                app.swipeUp()
+            }
+            capture("12_ice_lab_radar")
+            labDone.tap()
+            _ = iceCard.waitForExistence(timeout: 5)
+        }
+
+        // 7. 全局搜索进入 NVDA 个股终端（核对折叠简介 + 热点资讯轮播 + K 线槽 + 概览目标价）
+        let searchBtn = app.buttons["global_floating_search_button"]
+        if searchBtn.waitForExistence(timeout: 4) {
+            searchBtn.tap()
+            let nvdaQuick = app.buttons["quick_ticker_NVDA"]
+            if nvdaQuick.waitForExistence(timeout: 5) {
+                nvdaQuick.tap()
+                let stockHub = app.descendants(matching: .any)["stock_hub_view"]
+                XCTAssertTrue(stockHub.waitForExistence(timeout: 8), "NVDA 个股详情页未打开")
+
+                let introBtn = app.buttons["stock_collapsible_intro"]
+                _ = introBtn.waitForExistence(timeout: 8)
+                capture("13_stock_nvda_top")
+
+                if introBtn.exists {
+                    introBtn.tap()
+                    capture("14_stock_nvda_intro_expanded")
+                    introBtn.tap()
+                }
+                app.swipeUp()
+                capture("15_stock_nvda_overview")
+
+                let backBtn = app.navigationBars.buttons.element(boundBy: 0)
+                if backBtn.waitForExistence(timeout: 4) {
+                    backBtn.tap()
+                }
+                _ = iceCard.waitForExistence(timeout: 5)
+            }
+        }
+
+        // 8. 探索 Tab（AI 链 + 宏观脉冲）
+        let exploreTab = tabButton(named: "探索", in: app)
+        if exploreTab.waitForExistence(timeout: 4) {
+            exploreTab.tap()
+            _ = app.navigationBars["探索"].waitForExistence(timeout: 5)
+            capture("16_explore_ai_chain")
+            let macroBtn = app.buttons["宏观脉冲"]
+            if macroBtn.waitForExistence(timeout: 3) {
+                macroBtn.tap()
+                capture("17_explore_macro")
+            }
+        }
+
+        // 9. 冰析 Tab
+        let digestTab = tabButton(named: "冰析", in: app)
+        if digestTab.waitForExistence(timeout: 4) {
+            digestTab.tap()
+            _ = app.navigationBars["冰析"].waitForExistence(timeout: 5)
+            capture("18_digest_list")
+        }
+
+        // 10. 自选 Tab（核对证券级实时/参考价格与涨跌幅胶囊）
+        let watchlistTab = tabButton(named: "自选", in: app)
+        if watchlistTab.waitForExistence(timeout: 4) {
+            watchlistTab.tap()
+            _ = app.navigationBars["自选"].waitForExistence(timeout: 5)
+            capture("19_watchlist_quotes")
+        }
+
+        // 11. 设置 Tab + Multi-BYOK 免费申请引导弹窗
+        let settingsTab = tabButton(named: "设置", in: app)
+        if settingsTab.waitForExistence(timeout: 4) {
+            settingsTab.tap()
+            _ = app.navigationBars["设置"].waitForExistence(timeout: 5)
+            capture("20_settings_tab")
+
+            let byokBtn = app.buttons["settings_byok_button"]
+            if byokBtn.waitForExistence(timeout: 4) {
+                byokBtn.tap()
+                let guideToggle = app.buttons["byok_guide_toggle_finnhub"]
+                XCTAssertTrue(guideToggle.waitForExistence(timeout: 5), "BYOK 免费申请引导按钮未出现")
+                guideToggle.tap()
+                capture("21_byok_guide_sheet")
+            }
+        }
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func tabButton(named title: String, in app: XCUIApplication) -> XCUIElement {

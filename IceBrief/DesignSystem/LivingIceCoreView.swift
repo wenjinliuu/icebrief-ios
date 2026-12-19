@@ -64,14 +64,60 @@ struct IceMotionContainer<Content: View>: View {
     }
 }
 
+/// Reliable loader for loose bundled `.jpg`/`.png` artwork outside Asset Catalogs.
+/// SwiftUI's `Image(decorative: "foo.jpg", bundle: .main)` can silently render empty on iOS 26
+/// for loose files with extensions, whereas `UIImage(named:)` + `Bundle.url` always resolves.
+public enum IceBundleImageLoader {
+    private static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 128
+        return c
+    }()
+
+    public static func image(named name: String) -> UIImage? {
+        if let hit = cache.object(forKey: name as NSString) {
+            return hit
+        }
+        if let direct = UIImage(named: name) {
+            cache.setObject(direct, forKey: name as NSString)
+            return direct
+        }
+        let ns = name as NSString
+        let ext = ns.pathExtension
+        let stem = ns.deletingPathExtension
+        if !ext.isEmpty,
+           let url = Bundle.main.url(forResource: stem, withExtension: ext),
+           let loaded = UIImage(contentsOfFile: url.path) {
+            cache.setObject(loaded, forKey: name as NSString)
+            return loaded
+        }
+        return nil
+    }
+}
+
+struct IceBundleImage: View {
+    let name: String
+
+    var body: some View {
+        if let uiImage = IceBundleImageLoader.image(named: name) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .renderingMode(.original)
+                .interpolation(.high)
+        } else {
+            Image(decorative: name, bundle: .main)
+                .resizable()
+                .renderingMode(.original)
+        }
+    }
+}
+
 struct IceLoopImage: View {
     let poster: String
     let url: URL?
 
     var body: some View {
-        Image(decorative: poster, bundle: .main)
-            .resizable()
-            .renderingMode(.original)
+        IceBundleImage(name: poster)
             .overlay {
                 if let url {
                     IceLoopSurface(url: url).id(url)

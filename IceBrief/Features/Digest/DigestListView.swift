@@ -119,6 +119,9 @@ struct DigestListView: View {
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
             }
+            .navigationDestination(for: CrossAssetRoute.self) { route in
+                CrossAssetDetailView(route: route, store: store)
+            }
         }
     }
 
@@ -371,6 +374,7 @@ struct DigestListView: View {
         do {
             let res = try await store.api.fetchDigests(category: selectedCategory, forceRefresh: forceRefresh)
             listData = res.value
+            store.registerDigests(res.value.items)
             loadState = .loaded(isStale: res.isStale)
         } catch {
             if listData == nil {

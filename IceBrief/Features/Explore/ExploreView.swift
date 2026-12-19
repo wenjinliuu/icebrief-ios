@@ -89,6 +89,9 @@ struct ExploreView: View {
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
             }
+            .navigationDestination(for: CrossAssetRoute.self) { route in
+                CrossAssetDetailView(route: route, store: store)
+            }
             .sheet(item: $activeExternalURL) { item in
                 SafariSheetView(url: item.url)
                     .ignoresSafeArea()
@@ -238,21 +241,32 @@ struct ExploreView: View {
 
             LazyVGrid(columns: assetGridCols, spacing: 10) {
                 ForEach(pulse.crossAssets) { a in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(a.name)
-                                .font(.caption)
-                                .foregroundStyle(IcePalette.inkSecondary)
-                            Text(a.displayValue)
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.ink)
+                    Button {
+                        store.openCrossAsset(a)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.name)
+                                    .font(.caption)
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                Text(a.displayValue)
+                                    .font(.subheadline.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.ink)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                IcePillBadge(a.deltaText, color: IcePalette.toneColor(a.tone))
+                                Text("看 K 线 ›")
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                            }
                         }
-                        Spacer()
-                        IcePillBadge(a.deltaText, color: IcePalette.toneColor(a.tone))
+                        .padding(11)
+                        .iceSubTile(cornerRadius: 10)
+                        .contentShape(Rectangle())
                     }
-                    .padding(11)
-                    .iceSubTile(cornerRadius: 10)
+                    .iceCrystallinePress(scale: 0.97)
                 }
             }
 

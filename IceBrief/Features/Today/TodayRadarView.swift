@@ -15,6 +15,8 @@ struct TodayRadarView: View {
 
     @State private var showPushSheet = false
     @State private var showFlashSheet = false
+    @State private var showGlossarySheet = false
+    @State private var showMoreFlashesInline = false
     @State private var activeFlashURL: IdentifiableURL?
 
     private var allFlashes: [FlashItemDTO] {
@@ -58,8 +60,10 @@ struct TodayRadarView: View {
 
                     IceHairline()
 
-                    // 2. 纯白无框横向 6 项跨资产刻度带
-                    CrossAssetInstrumentBar(assets: store.today?.crossAssets)
+                    // 2. 纯白无框横向 6 项跨资产刻度带（点击任意品种全屏查看 K 线与技术指标）
+                    CrossAssetInstrumentBar(assets: store.today?.crossAssets) { asset in
+                        store.openCrossAsset(asset)
+                    }
 
                     // 3. 重点催化 + 冰脉冲实时快讯一体化板块（上固定高优催化，下可上下滚动实时快讯）
                     IceSectionBand()
@@ -118,6 +122,9 @@ struct TodayRadarView: View {
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
             }
+            .navigationDestination(for: CrossAssetRoute.self) { route in
+                CrossAssetDetailView(route: route, store: store)
+            }
             .task {
                 if store.today == nil { await store.loadToday() }
                 if store.flashes.isEmpty { await store.loadFlashes() }
@@ -131,6 +138,19 @@ struct TodayRadarView: View {
             }
             .sheet(isPresented: $showFlashSheet) {
                 FlashFeedSheet(store: store)
+                    .presentationCornerRadius(24)
+            }
+            .sheet(isPresented: $showGlossarySheet) {
+                let entries: [IceGlossaryEntry] = {
+                    if let server = store.iceLab?.glossary, !server.isEmpty {
+                        return server.map {
+                            IceGlossaryEntry(key: $0.key, term: $0.term, plainTitle: $0.plainTitle, summary: $0.summary, scaleHint: $0.scaleHint)
+                        }
+                    }
+                    return IceGlossaryEntry.defaultEntries
+                }()
+                IceGlossarySheet(entries: entries)
+                    .presentationDetents([.large])
                     .presentationCornerRadius(24)
             }
             .sheet(item: $activeFlashURL) { item in
@@ -231,21 +251,55 @@ struct TodayRadarView: View {
     private var livingIceHeroStage: some View {
         let index = store.today?.iceIndex ?? store.iceLab?.iceIndex
         let lab = store.iceLab.flatMap { $0.iceIndex.day == index?.day ? $0 : nil }
-        return VStack(spacing: 8) {
+        let activeCracks = store.iceLab?.cracks ?? index?.cracks ?? []
+        let heroAnimated = store.selectedTab == .today && !store.showIceLab
+            && !showPushSheet && !showFlashSheet && !showGlossarySheet && activeFlashURL == nil
+
+        return VStack(spacing: 6) {
+            // 顶部独立标题与「指标说明」入口（不嵌套在 ice_index_card 按钮内，确保点击与无障碍完全独立）
+            HStack(spacing: 8) {
+                Text("market.temperature")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(IcePalette.ink)
+                Button {
+                    showGlossarySheet = true
+                } label: {
+                    HStack(spacing: 3.5) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("指标说明")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(IcePalette.sky)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
+                    .background(IcePalette.glacier, in: Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("冰度指标说明")
+                .accessibilityIdentifier("home_glossary_button")
+                Spacer()
+            }
+
             Button {
                 store.showIceLab = true
             } label: {
-                MarketIceHero(snapshot: snapshot, animated: store.selectedTab == .today && !store.showIceLab
-                    && !showPushSheet && !showFlashSheet && activeFlashURL == nil)
+                MarketIceHero(snapshot: snapshot, animated: heroAnimated, showTitle: false)
                     .contentShape(Rectangle())
                     .matchedTransitionSource(id: "living_ice_core", in: zoomNamespace)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("ice_index_card")
 
-            MarketTrend(history: lab?.history30d ?? [],
-                        metrics: index?.cryoMetrics ?? lab?.iceIndex.cryoMetrics,
-                        bed: index?.macroIceBed ?? lab?.macroIceBed ?? lab?.iceIndex.macroIceBed)
+            MarketTrend(
+                history: store.resolvedIceHistory,
+                metrics: index?.cryoMetrics ?? lab?.iceIndex.cryoMetrics,
+                bed: index?.macroIceBed ?? lab?.macroIceBed ?? lab?.iceIndex.macroIceBed,
+                cracks: activeCracks,
+                facets: snapshot.facets,
+                animated: heroAnimated
+            )
+
             Button {
                 store.showIceLab = true
             } label: {
@@ -259,7 +313,7 @@ struct TodayRadarView: View {
         .padding(.bottom, 8)
         .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.45), trigger: store.showIceLab)
         .task(id: index?.day) {
-            if index != nil, lab == nil || lab?.history30d.isEmpty == true {
+            if index != nil, store.resolvedIceHistory.isEmpty {
                 await store.loadIceLab()
             }
         }
@@ -288,7 +342,7 @@ struct TodayRadarView: View {
                 IceHairline()
             }
 
-            // 下半区：支持上下滑动的实时快讯流（自动剔除已在上方置顶的条目）
+            // 下半区：纯白直铺实时快讯流（消除双层嵌套垂直 ScrollView 滑动冲突）
             if items.isEmpty {
                 if alerts.isEmpty {
                     Text("market.flashEmpty")
@@ -297,28 +351,30 @@ struct TodayRadarView: View {
                         .padding(16)
                 }
             } else {
-                let visibleItems = Array(items.prefix(24))
-                let useBoundedScroll = visibleItems.count >= 4
+                let limit = showMoreFlashesInline ? 12 : 5
+                let visibleItems = Array(items.prefix(limit))
+                flashRowsStack(visibleItems)
 
-                Group {
-                    if useBoundedScroll {
-                        ScrollView(.vertical) {
-                            flashRowsStack(visibleItems)
-                        }
-                        .frame(height: 316)
-                        .scrollIndicators(.visible)
-                    } else {
-                        flashRowsStack(visibleItems)
-                    }
-                }
-
-                if items.count > 4 {
+                if items.count > 5 {
                     IceHairline()
-                    HStack {
-                        Text("上下滑动浏览实时快讯 · 共 \(items.count) 条")
-                            .font(.caption2)
-                            .foregroundStyle(IcePalette.inkTertiary)
+                    HStack(spacing: 12) {
+                        Button {
+                            withAnimation(IceSpring.crisp) {
+                                showMoreFlashesInline.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(showMoreFlashesInline ? "收起快讯" : "展开更多快讯（共 \(items.count) 条）")
+                                Image(systemName: showMoreFlashesInline ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 9.5, weight: .bold))
+                            }
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(IcePalette.inkSecondary)
+                        }
+                        .buttonStyle(.plain)
+
                         Spacer()
+
                         Button {
                             showFlashSheet = true
                         } label: {
@@ -333,7 +389,7 @@ struct TodayRadarView: View {
                         .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, 10)
                 }
             }
         }
@@ -540,58 +596,59 @@ struct TodayRadarView: View {
             .padding(.bottom, 8)
 
             if items.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("关注标的或产业链环节触发快讯、盘前异动、期权放量或评级变更时，将自动汇总于此。")
-                        .font(.footnote)
-                        .foregroundStyle(IcePalette.inkSecondary)
-                        .lineSpacing(3)
-                        .padding(.horizontal, 16)
-
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(store.watchlist.prefix(6), id: \.self) { sym in
-                                Button {
-                                    store.openStock(sym)
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        StockLogoView(symbol: sym, size: 22)
+                VStack(alignment: .leading, spacing: 0) {
+                    if store.watchlist.isEmpty {
+                        Text("关注标的或产业链环节触发快讯、盘前异动、期权放量或评级变更时，将自动汇总于此。")
+                            .font(.footnote)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .lineSpacing(3)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 16)
+                    } else {
+                        ForEach(Array(store.watchlist.prefix(5).enumerated()), id: \.element) { idx, sym in
+                            let q = store.resolvedQuote(for: sym)
+                            Button {
+                                store.openStock(sym)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    StockLogoView(symbol: sym, size: 36)
+                                    VStack(alignment: .leading, spacing: 2.5) {
                                         Text(sym)
-                                            .font(.footnote.weight(.bold))
+                                            .font(.subheadline.weight(.bold))
                                             .foregroundStyle(IcePalette.ink)
+                                        Text("自选跟踪中 · 暂无新触发")
+                                            .font(.caption)
+                                            .foregroundStyle(IcePalette.inkSecondary)
                                     }
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
-                                    .iceSubTile(cornerRadius: 10)
+                                    Spacer(minLength: 6)
+                                    BrokerageQuoteTrailingView(price: q.price, changePct: q.changePct, isLive: q.isLive)
                                 }
-                                .iceCrystallinePress()
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 11)
+                                .contentShape(Rectangle())
                             }
-                            ForEach(store.followedSegments.prefix(4), id: \.self) { seg in
-                                Button {
-                                    store.openSegment(seg)
-                                } label: {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "star.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(IcePalette.amber)
-                                        Text(seg)
-                                            .font(.footnote.weight(.semibold))
-                                            .foregroundStyle(IcePalette.ink)
-                                    }
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
-                                    .iceSubTile(cornerRadius: 10)
-                                }
-                                .iceCrystallinePress()
+                            .buttonStyle(.plain)
+                            if idx < min(store.watchlist.count, 5) - 1 {
+                                IceHairline(insetLeading: 64)
                             }
                         }
-                        .padding(.horizontal, 16)
                     }
-                    .scrollIndicators(.hidden)
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, 6)
             } else {
                 ForEach(Array(items.prefix(6).enumerated()), id: \.element.id) { idx, item in
-                    WatchlistRadarRow(item: item) {
+                    let resolved = (item.matchKind == "followed_segment" || item.matchKind == "chain_ripple")
+                        ? (price: Double?.none, changePct: Double?.none, isLive: false)
+                        : store.resolvedQuote(for: item.symbol)
+                    let displayPrice = resolved.price ?? item.price
+                    let displayChg = resolved.changePct ?? item.changePct
+
+                    WatchlistRadarRow(
+                        item: item,
+                        price: displayPrice,
+                        changePct: displayChg,
+                        isLiveQuote: resolved.isLive
+                    ) {
                         if item.matchKind == "followed_segment" || item.matchKind == "chain_ripple" {
                             if let raw = item.url, let u = URL(string: raw) {
                                 activeFlashURL = IdentifiableURL(u)
@@ -883,8 +940,9 @@ struct TodayRadarView: View {
 
 // MARK: - Frameless Swiss Tabular Cross-Asset Strip (6 Assets Horizontal Scroll)
 
-private struct CrossAssetInstrumentBar: View, Equatable {
+private struct CrossAssetInstrumentBar: View {
     let assets: [CrossAssetDTO]?
+    let onSelect: (CrossAssetDTO) -> Void
 
     private var resolvedAssets: [CrossAssetDTO] {
         assets ?? [
@@ -915,26 +973,39 @@ private struct CrossAssetInstrumentBar: View, Equatable {
                 HStack(spacing: 0) {
                     let list = Array(resolvedAssets.prefix(6))
                     ForEach(Array(list.enumerated()), id: \.element.id) { idx, asset in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(shortName(asset))
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(IcePalette.inkTertiary)
-                                .lineLimit(1)
-                            Text(asset.displayValue)
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.ink)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.76)
-                            Text(asset.deltaText)
-                                .font(.system(size: 11, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.toneColor(asset.tone))
-                                .lineLimit(1)
+                        Button {
+                            onSelect(asset)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 3) {
+                                    Text(shortName(asset))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .foregroundStyle(IcePalette.inkTertiary.opacity(0.65))
+                                }
+                                Text(asset.displayValue)
+                                    .font(.subheadline.weight(.bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.ink)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.76)
+                                Text(asset.deltaText)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.toneColor(asset.tone))
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 98, alignment: .leading)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 12)
+                            .contentShape(Rectangle())
                         }
-                        .frame(width: 96, alignment: .leading)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 13)
+                        .iceCrystallinePress(scale: 0.96)
+                        .accessibilityIdentifier("cross_asset_\(asset.key)")
 
                         if idx < list.count - 1 {
                             Rectangle()
@@ -948,7 +1019,7 @@ private struct CrossAssetInstrumentBar: View, Equatable {
             .scrollIndicators(.hidden)
             .background(Color.white)
 
-            Text("公开延迟参考快照 · 左右滑动查看 6 项跨资产 · 非实时交易所报价")
+            Text("公开延迟参考快照 · 轻点任意跨资产查看 K 线与技术指标 · 非实时交易所报价")
                 .font(.system(size: 10.5))
                 .foregroundStyle(IcePalette.inkTertiary)
                 .padding(.horizontal, 16)
@@ -960,10 +1031,55 @@ private struct CrossAssetInstrumentBar: View, Equatable {
     }
 }
 
+// MARK: - Shared Brokerage Quote Trailing Pill (等宽现价 + 红绿涨跌幅胶囊)
+
+struct BrokerageQuoteTrailingView: View {
+    let price: Double?
+    let changePct: Double?
+    var isLive: Bool = false
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            if let price {
+                HStack(spacing: 3) {
+                    if isLive {
+                        Circle()
+                            .fill(IcePalette.sage)
+                            .frame(width: 5, height: 5)
+                    }
+                    Text(price >= 1000 ? String(format: "$%.1f", price) : String(format: "$%.2f", price))
+                        .font(.subheadline.weight(.bold))
+                        .monospacedDigit()
+                        .foregroundStyle(IcePalette.ink)
+                        .contentTransition(.numericText(value: price))
+                }
+            }
+            if let chg = changePct {
+                let c = chg >= 0 ? IcePalette.sage : IcePalette.coral
+                Text(IceFormat.signedPercent(chg, digits: 2))
+                    .font(.system(size: 11, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(c, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else if price == nil {
+                Text("查看详情")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(IcePalette.sky)
+            }
+        }
+        .frame(minWidth: 68, alignment: .trailing)
+    }
+}
+
 // MARK: - Editorial Pure-White Row Components
 
 private struct WatchlistRadarRow: View {
     let item: WatchlistRadarItemDTO
+    let price: Double?
+    let changePct: Double?
+    let isLiveQuote: Bool
     let onTap: () -> Void
 
     private var isSegmentRow: Bool {
@@ -972,7 +1088,7 @@ private struct WatchlistRadarRow: View {
 
     var body: some View {
         Button(action: onTap) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 11) {
                 if isSegmentRow {
                     let accent = item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo
                     Image(systemName: item.matchKind == "chain_ripple" ? "arrow.triangle.branch" : "square.stack.3d.up.fill")
@@ -984,32 +1100,58 @@ private struct WatchlistRadarRow: View {
                     StockLogoView(symbol: item.symbol, size: 36, accentTone: item.tone)
                 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.headline)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(IcePalette.ink)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 3.5) {
+                    HStack(spacing: 5) {
+                        if !isSegmentRow {
+                            Text(item.symbol)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(IcePalette.ink)
+                            if !item.name.isEmpty && item.name != item.symbol {
+                                Text(item.name)
+                                    .font(.caption)
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .lineLimit(1)
+                            }
+                            IcePillBadge(
+                                item.badge,
+                                color: IcePalette.toneColor(item.tone)
+                            )
+                        } else {
+                            Text(item.headline)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(IcePalette.ink)
+                                .lineLimit(1)
+                        }
+                    }
+
                     Text(item.detail)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkSecondary)
                         .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                 }
 
                 Spacer(minLength: 6)
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    IcePillBadge(
-                        item.badge,
-                        color: isSegmentRow
-                            ? (item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo)
-                            : IcePalette.toneColor(item.tone)
-                    )
-                    if !item.timestampLabel.isEmpty {
-                        Text(item.timestampLabel.count > 10 ? String(item.timestampLabel.prefix(10)) : item.timestampLabel)
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
+                if isSegmentRow {
+                    VStack(alignment: .trailing, spacing: 4) {
+                        IcePillBadge(
+                            item.badge,
+                            color: item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo
+                        )
+                        if !item.timestampLabel.isEmpty {
+                            Text(item.timestampLabel.count > 10 ? String(item.timestampLabel.prefix(10)) : item.timestampLabel)
+                                .font(.system(size: 10.5))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
                     }
+                } else {
+                    BrokerageQuoteTrailingView(
+                        price: price,
+                        changePct: changePct,
+                        isLive: isLiveQuote
+                    )
                 }
             }
             .padding(.horizontal, 16)

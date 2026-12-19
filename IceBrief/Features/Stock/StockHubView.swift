@@ -4,13 +4,6 @@ import SwiftUI
 @preconcurrency import Translation
 #endif
 
-private enum StockChartStyle: String, CaseIterable, Identifiable {
-    case candle = "K 线"
-    case line = "走势"
-
-    var id: String { rawValue }
-}
-
 private enum StockDetailTab: String, CaseIterable, Identifiable {
     case overview = "概览"
     case financials = "财报"
@@ -20,7 +13,7 @@ private enum StockDetailTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// 专业券商级全屏个股终端（无抽屉、无卡片堆叠、纯白全宽 K 线直铺 + 成交量 + 目标价参考线 + 吸顶四分段）
+/// 专业券商级全屏个股终端（纯白直铺报价 + 可折叠简介 + 热点资讯轮播 + 全指标 K 线 + 右侧投行目标价悬浮窗）
 struct StockHubView: View {
     let symbol: String
     @Bindable var store: AppStore
@@ -28,16 +21,18 @@ struct StockHubView: View {
     @State private var hub: StockHubResponseDTO?
     @State private var loadState: LoadState = .idle
     @State private var activeTab: StockDetailTab = .overview
-    @State private var chartStyle: StockChartStyle = .candle
-    @State private var showTargetOverlay = true
     @State private var optionWindowDays: Int = 14
     @State private var selectedBarIndex: Int?
     @State private var selectedOptionIndex: Int?
+    @State private var isIntroExpanded = false
+    @State private var selectedOverviewTargetCluster: AnalystTargetCluster?
+    @State private var overviewTargetPopoverIdx = 0
 
-    // Multi-BYOK 状态（K 线、实时价/估值与公司媒体新闻各自按能力分工、独立降级）
+    // Multi-BYOK 状态（K 线含 65 根指标预热、实时价/估值与公司媒体新闻各自按能力分工、独立降级）
     @State private var selectedRange: ChartTimeRange = .threeMonths
     @State private var byokConfig: BYOKMultiConfig = BYOKMultiConfig()
-    @State private var byokBars: [OHLCBar] = []
+    @State private var byokAllBars: [OHLCBar] = []
+    @State private var byokVisibleCount: Int = 65
     @State private var byokError: String?
     @State private var byokLoading = false
     @State private var byokNews: [StockNewsItemDTO] = []
@@ -53,6 +48,12 @@ struct StockHubView: View {
     @State private var manualBYOKTranslateToken = 0
     @State private var nativeTranslateText: String = ""
     @State private var showNativeTranslation = false
+
+    private var visibleBYOKBars: [OHLCBar] {
+        guard !byokAllBars.isEmpty else { return [] }
+        let count = max(1, min(byokVisibleCount, byokAllBars.count))
+        return byokAllBars.count > count ? Array(byokAllBars.suffix(count)) : byokAllBars
+    }
 
     private var pendingBYOKTexts: [String] {
         guard store.newsLanguageMode != .original else { return [] }
@@ -93,12 +94,38 @@ struct StockHubView: View {
                 } else if let err = loadState.errorMessage, hub == nil {
                     errorStateView(err)
                 } else if let hub {
-                    let effectivePrice = byokEnrichment.quote?.price ?? byokBars.last?.close ?? hub.quoteSnapshot?.price
+                    let effectivePrice = byokEnrichment.quote?.price ?? visibleBYOKBars.last?.close ?? hub.quoteSnapshot?.price
+                    let hotNews = mergedNews(for: hub)
 
                     // 1. 纯白直铺报价头 + 盘口/关键指标横带
                     brokerageQuoteHeader(hub, effectivePrice: effectivePrice)
 
-                    // 2. 全宽无框直铺 K 线 + 底部成交量柱 + 外资目标价参考线
+                    // 1.5 可折叠精简公司简介（默认紧凑 2 行，点击原地展开全貌）
+                    if let profile = hub.fundamentals?.profile,
+                       let summary = profile.summaryZh, !summary.isEmpty {
+                        collapsibleCompanyIntro(profile: profile, summary: summary)
+                    }
+
+                    // 1.8 K 线上方独立热点资讯轮播条（专业券商终端跑马灯）
+                    if !hotNews.isEmpty {
+                        IceHairline()
+                        StockHotNewsTickerBar(
+                            items: Array(hotNews.prefix(6)),
+                            mode: store.newsLanguageMode,
+                            translations: onDemandTranslations
+                        ) { tapped in
+                            if let raw = tapped.url, let u = URL(string: raw) {
+                                activeNewsURL = IdentifiableURL(u)
+                            } else {
+                                withAnimation(IceSpring.crisp) {
+                                    activeTab = .news
+                                }
+                            }
+                        }
+                        IceHairline()
+                    }
+
+                    // 2. 全宽专业 K 线 + MA/EMA/BOLL + VOL/MACD/RSI/KDJ + 右侧投行目标价悬浮窗
                     edgeToEdgeChartStage(hub, effectivePrice: effectivePrice)
 
                     IceSectionBand()
@@ -187,8 +214,21 @@ struct StockHubView: View {
             BYOKConfigSheet {
                 Task { await refreshBYOKIfConfigured() }
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
             .presentationCornerRadius(24)
+        }
+        .sheet(item: $selectedOverviewTargetCluster) { cluster in
+            ScrollView {
+                AnalystTargetPopoverCard(
+                    cluster: cluster,
+                    selectedIndex: $overviewTargetPopoverIdx,
+                    fixedWidth: nil
+                )
+            }
+            .background(Color.white)
+            .presentationDetents([.height(300), .medium])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(22)
         }
         .sheet(item: $activeNewsURL) { item in
             SafariSheetView(url: item.url)
@@ -242,7 +282,8 @@ struct StockHubView: View {
         let cfg = await BYOKMarketClient.shared.multiConfig()
         byokConfig = cfg
         guard cfg.hasAnyKey else {
-            byokBars = []
+            byokAllBars = []
+            byokVisibleCount = selectedRange.tradingBarLimit
             byokError = nil
             byokNews = []
             byokNewsError = nil
@@ -265,15 +306,16 @@ struct StockHubView: View {
 
         if let res = await barsResult {
             switch res {
-            case .success(let bars):
-                byokBars = bars
+            case .success(let payload):
+                byokAllBars = payload.bars
+                byokVisibleCount = payload.visibleCount
                 selectedBarIndex = nil
             case .failure(let error):
-                byokBars = []
+                byokAllBars = []
                 byokError = error.localizedDescription
             }
         } else {
-            byokBars = []
+            byokAllBars = []
             byokError = nil
         }
         byokLoading = false
@@ -290,10 +332,10 @@ struct StockHubView: View {
         byokEnrichment = await enrichTask
     }
 
-    private func loadOptionalBYOKBarsResult(symbol: String, range: ChartTimeRange, enabled: Bool) async -> Result<[OHLCBar], Error>? {
+    private func loadOptionalBYOKBarsResult(symbol: String, range: ChartTimeRange, enabled: Bool) async -> Result<(bars: [OHLCBar], visibleCount: Int), Error>? {
         guard enabled else { return nil }
         do {
-            return .success(try await BYOKMarketClient.shared.fetchBars(symbol: symbol, range: range))
+            return .success(try await BYOKMarketClient.shared.fetchBarsWithWarmup(symbol: symbol, range: range))
         } catch {
             return .failure(error)
         }
@@ -327,9 +369,10 @@ struct StockHubView: View {
     // MARK: - 1. Pure-White Brokerage Quote Header
 
     private func brokerageQuoteHeader(_ hub: StockHubResponseDTO, effectivePrice: Double?) -> some View {
+        let bars = visibleBYOKBars
         let activeBar: OHLCBar? = {
-            guard let idx = selectedBarIndex, idx >= 0, idx < byokBars.count else { return nil }
-            return byokBars[idx]
+            guard let idx = selectedBarIndex, idx >= 0, idx < bars.count else { return nil }
+            return bars[idx]
         }()
         let liveQuote = byokEnrichment.quote
         let displayPrice = activeBar?.close ?? effectivePrice
@@ -342,7 +385,7 @@ struct StockHubView: View {
                 return ((activeBar.close - activeBar.open) / activeBar.open) * 100.0
             }
             if let liveChg = liveQuote?.changePct { return liveChg }
-            if byokBars.count >= 2, let last = byokBars.last, let prev = byokBars.dropLast().last, prev.close > 0 {
+            if bars.count >= 2, let last = bars.last, let prev = bars.dropLast().last, prev.close > 0 {
                 return ((last.close - prev.close) / prev.close) * 100.0
             }
             return hub.quoteSnapshot?.changePct
@@ -479,7 +522,65 @@ struct StockHubView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - 2. Full-Bleed Edge-to-Edge Candlestick + Volume + Target Price Overlay Stage
+    // MARK: - 1.5 Collapsible Brief Company Intro (顶部可收缩公司简介)
+
+    private func collapsibleCompanyIntro(profile: StockCompanyProfileDTO, summary: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation(IceSpring.crisp) {
+                    isIntroExpanded.toggle()
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text("公司简况")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(IcePalette.inkSecondary)
+                        if let ind = profile.industryZh, !ind.isEmpty {
+                            Text("· \(ind)")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(IcePalette.sky)
+                                .lineLimit(1)
+                        }
+                        if let hq = profile.headquarters, !hq.isEmpty {
+                            Text("· \(hq)")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(IcePalette.inkTertiary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        HStack(spacing: 2) {
+                            Text(isIntroExpanded ? "收起" : "展开")
+                            Image(systemName: isIntroExpanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(IcePalette.sky)
+                    }
+
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.ink.opacity(0.88))
+                        .lineSpacing(3)
+                        .lineLimit(isIntroExpanded ? nil : 2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(IcePalette.subSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("stock_collapsible_intro")
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+        .background(Color.white)
+    }
+
+    // MARK: - 2. Full-Bleed Pro Candlestick + Technical Indicators + Right-Edge Analyst Target Stage
 
     private func edgeToEdgeChartStage(_ hub: StockHubResponseDTO, effectivePrice: Double?) -> some View {
         let usdTargetMedian: Double? = (hub.ratings.currency == "美元") ? hub.ratings.median : nil
@@ -487,119 +588,53 @@ struct StockHubView: View {
             guard let med = usdTargetMedian, let cur = effectivePrice else { return nil }
             return TargetPriceGeometry.impliedDeltaPct(target: med, current: cur)
         }()
+        let analystPoints = AnalystTargetPoint.buildPoints(
+            targets: hub.ratings.targets,
+            recentViews: hub.ratings.recentViews,
+            currentPrice: effectivePrice,
+            primaryCurrency: hub.ratings.currency
+        )
         let markers = BYOKChartOverlay.annotate(
-            bars: byokBars,
+            bars: visibleBYOKBars,
             options: hub.options.series30d,
             targets: hub.ratings.targets
         )
 
-        return VStack(alignment: .leading, spacing: 10) {
-            // 图表顶部工具条（左：K 线 / 走势；右：外资目标价叠加开关）
-            if !byokBars.isEmpty {
-                HStack(spacing: 8) {
-                    HStack(spacing: 2) {
-                        ForEach(StockChartStyle.allCases) { style in
-                            let sel = chartStyle == style
-                            Button {
-                                withAnimation(IceSpring.crisp) { chartStyle = style }
-                            } label: {
-                                Text(style.rawValue)
-                                    .font(.caption.weight(sel ? .bold : .medium))
-                                    .foregroundStyle(sel ? IcePalette.ink : IcePalette.inkSecondary)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                            .fill(sel ? Color.white : Color.clear)
-                                            .shadow(color: sel ? Color.black.opacity(0.06) : .clear, radius: 2, y: 1)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(2)
-                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    .sensoryFeedback(.selection, trigger: chartStyle)
-
-                    Spacer()
-
-                    if let med = usdTargetMedian {
-                        Button {
-                            withAnimation(IceSpring.crisp) { showTargetOverlay.toggle() }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Circle()
-                                    .fill(showTargetOverlay ? IcePalette.sky : IcePalette.inkTertiary)
-                                    .frame(width: 6, height: 6)
-                                Text("目标价 \(IceFormat.currencyAmount(med, currency: "美元"))")
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                if let up = targetUpside {
-                                    Text(IceFormat.signedPercent(up, digits: 1))
-                                        .font(.caption.weight(.bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(up >= 0 ? IcePalette.sage : IcePalette.coral)
-                                }
-                            }
-                            .foregroundStyle(showTargetOverlay ? IcePalette.ink : IcePalette.inkTertiary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(showTargetOverlay ? IcePalette.glacier : IcePalette.subSurface)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .sensoryFeedback(.selection, trigger: showTargetOverlay)
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-
-            // 全宽直铺图表本体（无任何卡片边框）
+        return VStack(alignment: .leading, spacing: 8) {
             if byokConfig.hasTwelveData || byokConfig.hasMassive {
                 if byokLoading {
-                    ProgressView("加载 K 线与成交量…")
+                    ProgressView("加载 K 线与技术指标…")
                         .font(.footnote)
                         .foregroundStyle(IcePalette.inkSecondary)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 248)
+                        .frame(height: 296)
                 } else if let byokError {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(byokError)
                             .font(.footnote)
                             .foregroundStyle(IcePalette.coral)
-                        Button("检查个人行情 Key") { showBYOKSheet = true }
+                        Button("检查个人行情 Key 或按指南免费获取") { showBYOKSheet = true }
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(IcePalette.sky)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 24)
-                } else if !byokBars.isEmpty {
-                    fullBleedPriceAndVolumeChart(
-                        bars: byokBars,
-                        markers: markers,
-                        targetMedian: usdTargetMedian,
-                        targetUpside: targetUpside
+                } else if !byokAllBars.isEmpty {
+                    ProFinancialChartView(
+                        allBars: byokAllBars,
+                        visibleCount: byokVisibleCount,
+                        unitPrefix: "$",
+                        unitSuffix: "",
+                        priceDecimals: 2,
+                        currentPrice: effectivePrice,
+                        eventMarkers: markers,
+                        analystTargets: hub.ratings.currency == "美元" ? analystPoints : [],
+                        selectedBarIndex: $selectedBarIndex
                     )
-
-                    if !markers.isEmpty {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 6) {
-                                ForEach(markers.suffix(5)) { m in
-                                    IcePillBadge(
-                                        "\(m.date.suffix(5)) \(m.label)",
-                                        color: m.kind == .optionSurge ? IcePalette.sky : IcePalette.indigo
-                                    )
-                                }
-                            }
-                            .padding(.horizontal, 16)
-                        }
-                        .scrollIndicators(.hidden)
-                    }
+                    .padding(.top, 8)
                 }
 
-                // 券商级底部周期切换条（直铺纯白，零外框）
+                // 券商级底部周期切换条（同日全量缓存本地瞬切，零额外额度消耗）
                 HStack(spacing: 0) {
                     ForEach(ChartTimeRange.allCases) { r in
                         let sel = selectedRange == r
@@ -607,6 +642,7 @@ struct StockHubView: View {
                             guard selectedRange != r else { return }
                             withAnimation(IceSpring.crisp) {
                                 selectedRange = r
+                                selectedBarIndex = nil
                             }
                             Task { await refreshBYOKIfConfigured() }
                         } label: {
@@ -627,7 +663,7 @@ struct StockHubView: View {
                 .padding(.top, 2)
                 .sensoryFeedback(.selection, trigger: selectedRange)
             } else {
-                // 未配置 K 线 Key 时的清爽纯白引导槽（不抢财报与目标价主内容）
+                // 未配置 K 线 Key 时的清爽纯白引导槽（含 3 步免费申请引导入口 + 投行目标价快捷交互）
                 VStack(alignment: .leading, spacing: 10) {
                     if let med = usdTargetMedian {
                         HStack(spacing: 8) {
@@ -642,6 +678,22 @@ struct StockHubView: View {
                                 IcePillBadge("较现价 \(IceFormat.signedPercent(up, digits: 1))", color: up >= 0 ? IcePalette.sage : IcePalette.coral)
                             }
                             Spacer()
+                            if !analystPoints.isEmpty {
+                                Button {
+                                    overviewTargetPopoverIdx = 0
+                                    selectedOverviewTargetCluster = AnalystTargetCluster(
+                                        id: "summary-targets",
+                                        placement: .inChart,
+                                        anchorPrice: med,
+                                        items: analystPoints
+                                    )
+                                } label: {
+                                    Text("\(analystPoints.count) 家投行理由 ›")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(IcePalette.indigo)
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                     }
 
@@ -649,14 +701,19 @@ struct StockHubView: View {
                         showBYOKSheet = true
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "chart.bar.xaxis")
-                                .font(.title3)
+                            Image(systemName: "chart.xyaxis.line")
+                                .font(.title3.weight(.semibold))
                                 .foregroundStyle(IcePalette.sky)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("接入免费 K 线与实时报价（Multi-BYOK）")
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(IcePalette.ink)
-                                Text("支持 Twelve Data 日 K 线 + Finnhub 实时价与估值，仅存本机 Keychain 直连")
+                                .frame(width: 36, height: 36)
+                                .background(IcePalette.glacier, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text("解锁专业 K 线与技术指标")
+                                        .font(.footnote.weight(.bold))
+                                        .foregroundStyle(IcePalette.ink)
+                                    IcePillBadge("免费 · 含申请教程", color: IcePalette.sage)
+                                }
+                                Text("3 步零绑卡申请 Twelve Data / Finnhub 免费 Key，支持 MA/EMA/BOLL、MACD/RSI/KDJ 与投行打点")
                                     .font(.caption)
                                     .foregroundStyle(IcePalette.inkSecondary)
                                     .lineLimit(2)
@@ -666,198 +723,18 @@ struct StockHubView: View {
                                 .font(.caption.weight(.bold))
                                 .foregroundStyle(IcePalette.sky)
                         }
-                        .padding(14)
+                        .padding(13)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .iceCrystallinePress()
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .padding(.vertical, 10)
             }
         }
         .padding(.bottom, 12)
         .background(Color.white)
-    }
-
-    private func fullBleedPriceAndVolumeChart(
-        bars: [OHLCBar],
-        markers: [ChartEventMarker],
-        targetMedian: Double?,
-        targetUpside: Double?
-    ) -> some View {
-        let lowVal = bars.map(\.low).min() ?? 0
-        let highVal = bars.map(\.high).max() ?? 100
-        let yCalc = TargetPriceGeometry.chartYDomain(
-            candleLow: lowVal,
-            candleHigh: highVal,
-            targetMedian: targetMedian,
-            includeTargetOverlay: showTargetOverlay
-        )
-        let indexByDate = Dictionary(uniqueKeysWithValues: bars.enumerated().map { ($0.element.date, $0.offset) })
-        let maxVol = max(bars.map(\.volume).max() ?? 1, 1)
-
-        return VStack(spacing: 0) {
-            // 若目标价超出 K 线区间 ±55%，在图顶/底显示清晰指示条，保持蜡烛最佳纵横比
-            if showTargetOverlay, let med = targetMedian, !yCalc.targetFitsInChart {
-                HStack(spacing: 6) {
-                    Image(systemName: med > highVal ? "arrow.up.right" : "arrow.down.right")
-                        .font(.system(size: 10, weight: .bold))
-                    Text("外资目标中位 \(IceFormat.currencyAmount(med, currency: "美元"))")
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                    if let up = targetUpside {
-                        Text("(\(IceFormat.signedPercent(up, digits: 1)))")
-                            .font(.caption.weight(.bold))
-                            .monospacedDigit()
-                    }
-                    Spacer()
-                }
-                .foregroundStyle(IcePalette.sky)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 4)
-            }
-
-            // 上层：全宽 K 线 / 走势图（78%）
-            Chart {
-                if chartStyle == .candle {
-                    ForEach(Array(bars.enumerated()), id: \.element.id) { idx, bar in
-                        let color = bar.isGain ? IcePalette.sage : IcePalette.coral
-                        RuleMark(
-                            x: .value("日", idx),
-                            yStart: .value("最低", bar.low),
-                            yEnd: .value("最高", bar.high)
-                        )
-                        .foregroundStyle(color)
-                        .lineStyle(StrokeStyle(lineWidth: 1.2))
-
-                        RectangleMark(
-                            x: .value("日", idx),
-                            yStart: .value("开盘", min(bar.open, bar.close)),
-                            yEnd: .value("收盘", max(bar.open, bar.close)),
-                            width: .ratio(0.66)
-                        )
-                        .foregroundStyle(color)
-                        .cornerRadius(1)
-                    }
-                } else {
-                    let isPeriodGain = (bars.last?.close ?? 0) >= (bars.first?.open ?? 0)
-                    let lineColor = isPeriodGain ? IcePalette.sage : IcePalette.coral
-                    ForEach(Array(bars.enumerated()), id: \.element.id) { idx, bar in
-                        AreaMark(
-                            x: .value("日", idx),
-                            yStart: .value("底", yCalc.domain.lowerBound),
-                            yEnd: .value("收盘", bar.close)
-                        )
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [lineColor.opacity(0.16), lineColor.opacity(0.0)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .interpolationMethod(.monotone)
-
-                        LineMark(
-                            x: .value("日", idx),
-                            y: .value("收盘", bar.close)
-                        )
-                        .foregroundStyle(lineColor)
-                        .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
-                        .interpolationMethod(.monotone)
-                    }
-                }
-
-                // 外资目标价中位水平虚线直接叠加在 K 线上
-                if showTargetOverlay, let med = targetMedian, yCalc.targetFitsInChart {
-                    RuleMark(y: .value("目标中位", med))
-                        .foregroundStyle(IcePalette.sky.opacity(0.82))
-                        .lineStyle(StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
-                        .annotation(position: .top, alignment: .trailing) {
-                            let pctText = targetUpside.map { " \(IceFormat.signedPercent($0, digits: 1))" } ?? ""
-                            Text("目标中位 \(IceFormat.currencyAmount(med, currency: "美元"))\(pctText)")
-                                .font(.system(size: 10, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.sky)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.white.opacity(0.92), in: Capsule(style: .continuous))
-                        }
-                }
-
-                // 期权强异动 / 目标价调整事件打点
-                ForEach(markers) { m in
-                    if let idx = indexByDate[m.date] {
-                        PointMark(
-                            x: .value("日", idx),
-                            y: .value("事件价", m.price)
-                        )
-                        .foregroundStyle(m.kind == .optionSurge ? IcePalette.sky : IcePalette.indigo)
-                        .symbolSize(46)
-                    }
-                }
-
-                // 手指拖动十字准星竖线
-                if let sel = selectedBarIndex, sel >= 0, sel < bars.count {
-                    RuleMark(x: .value("选中", sel))
-                        .foregroundStyle(IcePalette.ink.opacity(0.45))
-                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
-                }
-            }
-            .chartXSelection(value: $selectedBarIndex)
-            .chartYScale(domain: yCalc.domain)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { val in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                        .foregroundStyle(IcePalette.hairline)
-                    AxisValueLabel {
-                        if let d = val.as(Double.self) {
-                            Text(String(format: "$%.0f", d))
-                                .font(.system(size: 10.5))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
-                        }
-                    }
-                }
-            }
-            .frame(height: 206)
-            .padding(.leading, 8)
-            .padding(.trailing, 10)
-            .sensoryFeedback(.selection, trigger: selectedBarIndex)
-
-            IceHairline()
-
-            // 下层：同步成交量柱图（22%）
-            Chart {
-                ForEach(Array(bars.enumerated()), id: \.element.id) { idx, bar in
-                    let isSel = selectedBarIndex == idx
-                    let c = bar.isGain ? IcePalette.sage : IcePalette.coral
-                    BarMark(
-                        x: .value("日", idx),
-                        y: .value("量", bar.volume)
-                    )
-                    .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.36))
-                    .cornerRadius(1)
-                }
-            }
-            .chartXSelection(value: $selectedBarIndex)
-            .chartYScale(domain: 0...(maxVol * 1.15))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: [maxVol]) { _ in
-                    AxisValueLabel {
-                        Text(formatVolume(maxVol))
-                            .font(.system(size: 9.5))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
-                    }
-                }
-            }
-            .frame(height: 48)
-            .padding(.leading, 8)
-            .padding(.trailing, 10)
-        }
     }
 
     // MARK: - 3A. Overview Tab (概览：目标价 + 估值共识 + 期权 + AI 链同环节 + 关联冰析)
@@ -1010,25 +887,49 @@ struct StockHubView: View {
                 }
 
                 if !ratings.targets.isEmpty {
+                    let enrichedTargets = AnalystTargetPoint.buildPoints(
+                        targets: ratings.targets,
+                        recentViews: ratings.recentViews,
+                        currentPrice: currentPrice,
+                        primaryCurrency: ratings.currency
+                    )
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
-                            ForEach(ratings.targets.suffix(8)) { t in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(t.org)
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(IcePalette.ink)
-                                    Text(IceFormat.currencyAmount(t.tp, currency: t.currency))
-                                        .font(.subheadline.weight(.bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(IcePalette.sky)
-                                    Text(String(t.date.suffix(5)))
-                                        .font(.system(size: 11))
-                                        .monospacedDigit()
-                                        .foregroundStyle(IcePalette.inkTertiary)
+                            ForEach(Array(enrichedTargets.enumerated()), id: \.element.id) { idx, pt in
+                                Button {
+                                    overviewTargetPopoverIdx = idx
+                                    selectedOverviewTargetCluster = AnalystTargetCluster(
+                                        id: "overview-targets-\(pt.id)",
+                                        placement: .inChart,
+                                        anchorPrice: pt.tp,
+                                        items: enrichedTargets
+                                    )
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 4) {
+                                            Text(pt.org)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(IcePalette.ink)
+                                            if pt.view != nil {
+                                                Image(systemName: "text.bubble.fill")
+                                                    .font(.system(size: 9))
+                                                    .foregroundStyle(IcePalette.indigo)
+                                            }
+                                        }
+                                        Text(IceFormat.currencyAmount(pt.tp, currency: pt.currency))
+                                            .font(.subheadline.weight(.bold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(IcePalette.sky)
+                                        Text(String(pt.date.suffix(5)))
+                                            .font(.system(size: 11))
+                                            .monospacedDigit()
+                                            .foregroundStyle(IcePalette.inkTertiary)
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .iceSubTile(cornerRadius: 10)
                                 }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .iceSubTile(cornerRadius: 10)
+                                .iceCrystallinePress()
                             }
                         }
                     }

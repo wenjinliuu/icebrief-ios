@@ -111,6 +111,7 @@ struct GlobalSearchView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityIdentifier("quick_ticker_\(item.symbol)")
 
                                 if idx < quickTickers.count - 1 {
                                     IceHairline(insetLeading: 64)

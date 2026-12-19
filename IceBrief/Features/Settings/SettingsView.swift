@@ -92,7 +92,7 @@ struct SettingsView: View {
                         byokConfig = await BYOKMarketClient.shared.multiConfig()
                     }
                 }
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationCornerRadius(24)
             }
             .sheet(isPresented: $showPaywall) {
@@ -201,6 +201,7 @@ struct SettingsView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("settings_byok_button")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)

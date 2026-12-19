@@ -24,16 +24,19 @@ struct IceIndicatorView: View {
     }
 }
 
-/// Animate only changes in the reading. Scrubbing back uses the same geometry in reverse.
-@Animatable
-private struct IcePose: View {
+/// Animate only changes in the reading. Uses `IceBundleImage` backed by `UIImage(named:)` so
+/// every pre-rendered strata/rift still frame displays reliably on device and simulator.
+private struct IcePose: View, Animatable {
     let sequence: IceIndicator.Sequence
     var position: Double
 
+    nonisolated var animatableData: Double {
+        get { position }
+        set { position = newValue }
+    }
+
     var body: some View {
-        Image(decorative: sequence.frameName(at: position), bundle: .main)
-            .resizable()
-            .renderingMode(.original)
+        IceBundleImage(name: sequence.frameName(at: position))
             .overlay {
                 if sequence == .strata {
                     // Project the left front edge using the fixed orthographic camera.

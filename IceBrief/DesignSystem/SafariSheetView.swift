@@ -12,7 +12,6 @@ public struct SafariSheetView: UIViewControllerRepresentable {
         let config = SFSafariViewController.Configuration()
         config.entersReaderIfAvailable = false
         let vc = SFSafariViewController(url: url, configuration: config)
-        vc.preferredControlTintColor = UIColor(IcePalette.sky)
         return vc
     }
 

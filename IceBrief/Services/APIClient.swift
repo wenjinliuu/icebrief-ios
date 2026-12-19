@@ -155,6 +155,11 @@ public actor APIClient {
         return cachedValue(for: "stock/\(encoded)")
     }
 
+    public func cachedCrossAssetDetail(key: String, range: String = "3m") -> CrossAssetDetailResponseDTO? {
+        let encoded = key.uppercased().addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key.uppercased()
+        return cachedValue(for: "cross-asset/\(encoded)", queryItems: [URLQueryItem(name: "range", value: range)])
+    }
+
     public func cachedDigests(category: String = "all") -> DigestListResponseDTO? {
         let items = category == "all" ? [] : [URLQueryItem(name: "category", value: category)]
         return cachedValue(for: "digests", queryItems: items)
@@ -232,6 +237,15 @@ public actor APIClient {
     public func fetchStock(symbol: String, forceRefresh: Bool = false) async throws -> CachedResponse<StockHubResponseDTO> {
         let encoded = symbol.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? symbol
         return try await get("stock/\(encoded)", forceRefresh: forceRefresh)
+    }
+
+    public func fetchCrossAssetDetail(key: String, range: String = "3m", forceRefresh: Bool = false) async throws -> CachedResponse<CrossAssetDetailResponseDTO> {
+        let encoded = key.uppercased().addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key.uppercased()
+        return try await get(
+            "cross-asset/\(encoded)",
+            queryItems: [URLQueryItem(name: "range", value: range)],
+            forceRefresh: forceRefresh
+        )
     }
 
     public func search(query: String) async throws -> SearchResponseDTO {

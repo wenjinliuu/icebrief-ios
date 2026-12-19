@@ -42,9 +42,19 @@ final class IceMotionAssetTests: XCTestCase {
         let names = Set(depth + cracks)
         XCTAssertEqual(names.count, 45 + 32)
         for name in names {
-            let image = try XCTUnwrap(UIImage(named: name)?.cgImage, name)
+            let image = try XCTUnwrap(IceBundleImageLoader.image(named: name)?.cgImage, name)
             XCTAssertEqual(image.width, 432)
             XCTAssertEqual(image.height, 268)
+        }
+        for band in IceThermalBand.allCases {
+            let poster = try XCTUnwrap(IceBundleImageLoader.image(named: band.posterName)?.cgImage, band.posterName)
+            XCTAssertEqual(poster.width, 304)
+            XCTAssertEqual(poster.height, 304)
+        }
+        for rate in IceIndicator.Rate.allCases {
+            let poster = try XCTUnwrap(IceBundleImageLoader.image(named: rate.poster)?.cgImage, rate.poster)
+            XCTAssertEqual(poster.width, 432)
+            XCTAssertEqual(poster.height, 268)
         }
     }
 

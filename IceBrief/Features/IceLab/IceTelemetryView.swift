@@ -24,7 +24,7 @@ enum IceIndicatorExample: String {
     func label(_ value: Int) -> String {
         switch self {
         case .rate: IceFormat.temperature(Double(value))
-        case .depth: String(value)
+        case .depth: "\(value)分"
         case .crack: "\(value)°"
         }
     }
@@ -37,9 +37,12 @@ struct IceIndicatorPicker: View {
 
     var body: some View {
         let value = selection ?? example.values.last ?? 0
-        VStack(spacing: 6) {
-            IceIndicatorView(indicator: example.indicator(value))
-                .frame(width: 196)
+        VStack(spacing: 8) {
+            IceIndicatorView(indicator: example.indicator(value), animated: true)
+                .frame(width: 216)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             Text("ice.metrics.example")
                 .font(.caption)
                 .foregroundStyle(IcePalette.inkSecondary)
@@ -53,6 +56,8 @@ struct IceIndicatorPicker: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("ice-example-" + example.rawValue)
         }
+        .padding(10)
+        .background(IcePalette.subSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .padding(.vertical, 4)
     }
 }

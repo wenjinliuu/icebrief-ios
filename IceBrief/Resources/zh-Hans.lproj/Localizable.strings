@@ -1,4 +1,4 @@
-"ice.band.preview.hint" = "轻点温区放大冰块，再次轻点收起。";
+"ice.band.preview.hint" = "全部 7 档温区直接展示，轻点任意档位可放大预览动态循环。";
 "ice.metrics.rate" = "温变速率";
 "ice.metrics.fiveDays" = "较 5 日前";
 "ice.metrics.depth" = "冰层厚度";
@@ -9,14 +9,14 @@
 "ice.metrics.focus" = "AI 焦点占比";
 "ice.metrics.focus.detail" = "期权异动占比，经贝叶斯平滑";
 "ice.metrics.unavailable" = "冰象指标暂无数据";
-"ice.metrics.example" = "示例读数 · 仅供预览";
+"ice.metrics.example" = "示例读数 · 切换档位查看形态变化";
 "ice.cracks.alerts.subtitle" = "单列大盘、宏观和 AI 主线的背离，AI 温差不计入大盘冰裂指数。";
 "ice.cracks.alerts.none" = "暂无提醒";
 "ice.cracks.alerts.empty" = "当前暂无具名背离提醒。冰裂指数还反映六维之间的最大温差。";
 
 /* Market and chain charts */
 "market.temperature" = "美股冰度";
-"market.trend" = "30 日冰度走势";
+"market.trend" = "冰度走势";
 "market.panorama" = "冰度全景";
 "market.change" = "单日温变";
 "market.depth" = "冰层厚度";

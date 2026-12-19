@@ -19,6 +19,18 @@ public struct DigestRoute: Hashable, Sendable {
     }
 }
 
+public struct CrossAssetRoute: Hashable, Sendable {
+    public let key: String
+    public let name: String
+    public let initialAsset: CrossAssetDTO?
+
+    public init(key: String, name: String, initialAsset: CrossAssetDTO? = nil) {
+        self.key = key.uppercased()
+        self.name = name
+        self.initialAsset = initialAsset
+    }
+}
+
 public enum LoadState: Equatable {
     case idle
     case loading
@@ -78,6 +90,10 @@ public final class AppStore {
 
     public var flashes: [FlashItemDTO] = []
     public var flashesState: LoadState = .idle
+
+    // 端侧 BYOK 实时自选报价覆盖 & 冰析标题索引（用于收藏列表展示中文标题而非原始 slug）
+    public var liveQuotes: [String: BYOKLiveQuote] = [:]
+    public var digestSummaryBySlug: [String: DigestSummaryDTO] = [:]
 
     // 新闻语言显示偏好（默认双语：中文译文 + 英文原文）
     public var newsLanguageMode: NewsLanguageMode {
@@ -232,6 +248,66 @@ public final class AppStore {
             return IceIndexCalculator.from(dto: dto)
         }
         return IceIndexCalculator.baselineNeutral
+    }
+
+    /// 优先取 1 年全量冰度历史（支持 7D/30D/90D/1Y 切换与 4 维遥测曲线），平滑回退 30 日历史
+    public var resolvedIceHistory: [IceHistoryPointDTO] {
+        if let h = iceLab?.history1y, !h.isEmpty { return h }
+        if let h = today?.iceHistory, !h.isEmpty { return h }
+        if let h = iceLab?.history30d, !h.isEmpty { return h }
+        return []
+    }
+
+    /// 合并端侧 BYOK 实时价 -> 后端自选行情快照 -> 盘前异动 -> 雷达字段，保证自选股列表每只都展示清晰价格与涨跌幅
+    public func resolvedQuote(for symbol: String) -> (price: Double?, changePct: Double?, isLive: Bool) {
+        let upper = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if let live = liveQuotes[upper] {
+            return (live.price, live.changePct, true)
+        }
+        if let q = today?.watchlistQuotes?[upper], q.price != nil || q.changePct != nil {
+            return (q.price, q.changePct, false)
+        }
+        if let radar = today?.watchlistRadar.first(where: { $0.symbol.uppercased() == upper && ($0.price != nil || $0.changePct != nil) }) {
+            return (radar.price, radar.changePct, false)
+        }
+        if let hi = today?.premarketFocus.highlights.first(where: { $0.symbol.uppercased() == upper }) {
+            return (hi.price, hi.changePct, false)
+        }
+        return (nil, nil, false)
+    }
+
+    public func refreshWatchlistLiveQuotes() async {
+        guard !watchlist.isEmpty else { return }
+        let fetched = await BYOKMarketClient.shared.fetchBatchLiveQuotes(symbols: watchlist)
+        if !fetched.isEmpty {
+            for (k, v) in fetched {
+                liveQuotes[k] = v
+            }
+        }
+    }
+
+    public func registerDigests(_ items: [DigestSummaryDTO]) {
+        for item in items {
+            digestSummaryBySlug[item.slug] = item
+        }
+    }
+
+    public func openCrossAsset(_ asset: CrossAssetDTO) {
+        showSearch = false
+        let route = CrossAssetRoute(key: asset.key, name: asset.name, initialAsset: asset)
+        switch selectedTab {
+        case .today:
+            todayPath.append(route)
+        case .explore:
+            explorePath.append(route)
+        case .digest:
+            digestPath.append(route)
+        case .watchlist:
+            watchlistPath.append(route)
+        case .settings:
+            selectedTab = .today
+            todayPath.append(route)
+        }
     }
 
     public func isWatched(_ symbol: String) -> Bool {
@@ -420,6 +496,7 @@ public final class AppStore {
         do {
             let res = try await api.fetchToday(watch: watchlist, segments: followedSegments, forceRefresh: forceRefresh)
             today = res.value
+            registerDigests(res.value.featuredDigests)
             if let reports = res.value.dailyReports, !reports.isEmpty, dailyReports.isEmpty {
                 dailyReports = reports
             }
@@ -428,6 +505,7 @@ public final class AppStore {
                 flashesState = .loaded(isStale: res.isStale)
             }
             todayState = .loaded(isStale: res.isStale)
+            Task { await refreshWatchlistLiveQuotes() }
         } catch {
             if today == nil {
                 todayState = .failed(error.localizedDescription)

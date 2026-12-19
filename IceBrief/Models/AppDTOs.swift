@@ -52,7 +52,7 @@ public struct EntitlementDTO: Codable, Equatable, Sendable {
     public let source: String?
 }
 
-public struct CrossAssetDTO: Codable, Equatable, Identifiable, Sendable {
+public struct CrossAssetDTO: Codable, Equatable, Hashable, Identifiable, Sendable {
     public let key: String
     public let name: String
     public let price: Double?
@@ -66,6 +66,57 @@ public struct CrossAssetDTO: Codable, Equatable, Identifiable, Sendable {
     public let isDelayedReference: Bool
 
     public var id: String { key }
+}
+
+public struct CrossAssetDetailStatsDTO: Codable, Equatable, Sendable {
+    public let latestPrice: Double?
+    public let prevClose: Double?
+    public let dayOpen: Double?
+    public let dayHigh: Double?
+    public let dayLow: Double?
+    public let highPeriod: Double?
+    public let lowPeriod: Double?
+    public let high52w: Double?
+    public let low52w: Double?
+}
+
+public struct CrossAssetDetailResponseDTO: Codable, Equatable, Sendable {
+    public let asOf: String
+    public let key: String
+    public let symbol: String
+    public let name: String
+    public let unit: String
+    public let range: String
+    public let visibleCount: Int
+    public let quote: CrossAssetDTO
+    public let stats: CrossAssetDetailStatsDTO
+    public let macroRole: String
+    public let iceLinkHint: String
+    public let bars: [OHLCBar]
+    public let isDelayedReference: Bool
+    public let disclaimer: String
+}
+
+public struct WatchlistQuoteDTO: Codable, Equatable, Sendable {
+    public let price: Double?
+    public let changePct: Double?
+    public let refClose: Double?
+    public let session: String?
+    public let isDelayedReference: Bool?
+
+    public init(
+        price: Double? = nil,
+        changePct: Double? = nil,
+        refClose: Double? = nil,
+        session: String? = nil,
+        isDelayedReference: Bool? = true
+    ) {
+        self.price = price
+        self.changePct = changePct
+        self.refClose = refClose
+        self.session = session
+        self.isDelayedReference = isDelayedReference
+    }
 }
 
 public struct IceFacetDTO: Codable, Equatable, Identifiable, Sendable {
@@ -265,6 +316,10 @@ public struct WatchlistRadarItemDTO: Codable, Equatable, Identifiable, Sendable 
     public let segmentMatch: String?
     public let url: String?
     public let sourceCount: Int?
+    public let price: Double?
+    public let changePct: Double?
+    public let refClose: Double?
+    public let session: String?
 
     public var id: String { "\(symbol)-\(segmentMatch ?? "")-\(category)-\(headline)" }
 }
@@ -647,7 +702,9 @@ public struct TodayResponseDTO: Codable, Equatable, Sendable {
     public let crossAssets: [CrossAssetDTO]
     public let macroCalendar: [OfficialMacroCalendarEventDTO]?
     public let iceIndex: IceIndexDTO
+    public let iceHistory: [IceHistoryPointDTO]?
     public let watchlistCount: Int
+    public let watchlistQuotes: [String: WatchlistQuoteDTO]?
     public let followedSegments: [String]?
     public let importantAlerts: [FlashItemDTO]?
     public let watchlistRadar: [WatchlistRadarItemDTO]
@@ -668,8 +725,32 @@ public struct IceHistoryPointDTO: Codable, Equatable, Identifiable, Sendable {
     public let composite: Double
     public let band: String
     public let anchorLabel: String?
+    public let meltRate1d: Double?
+    public let iceDepth: Int?
+    public let crackIndex: Double?
+    public let macroBedTemp: Double?
 
     public var id: String { day }
+
+    public init(
+        day: String,
+        composite: Double,
+        band: String,
+        anchorLabel: String? = nil,
+        meltRate1d: Double? = nil,
+        iceDepth: Int? = nil,
+        crackIndex: Double? = nil,
+        macroBedTemp: Double? = nil
+    ) {
+        self.day = day
+        self.composite = composite
+        self.band = band
+        self.anchorLabel = anchorLabel
+        self.meltRate1d = meltRate1d
+        self.iceDepth = iceDepth
+        self.crackIndex = crackIndex
+        self.macroBedTemp = macroBedTemp
+    }
 }
 
 public struct IceLabResponseDTO: Codable, Equatable, Sendable {
@@ -678,6 +759,7 @@ public struct IceLabResponseDTO: Codable, Equatable, Sendable {
     public let macroIceBed: MacroIceBedDTO?
     public let cracks: [IceCrackDTO]
     public let history30d: [IceHistoryPointDTO]
+    public let history1y: [IceHistoryPointDTO]?
     public let matrix: [IceMatrixTileDTO]
     public let aiChainOverlay: IceChainOverlayDTO?
     public let glossary: [IceGlossaryItemDTO]?
@@ -1044,8 +1126,32 @@ public struct StockTargetPriceDTO: Codable, Equatable, Identifiable, Sendable {
     public let rating: String
     public let ratingText: String
     public let date: String
+    public let view: String?
+    public let points: [String]?
 
     public var id: String { "\(org)-\(date)-\(tp)" }
+
+    public init(
+        org: String,
+        tp: Double,
+        tpOld: Double? = nil,
+        currency: String,
+        rating: String,
+        ratingText: String,
+        date: String,
+        view: String? = nil,
+        points: [String]? = nil
+    ) {
+        self.org = org
+        self.tp = tp
+        self.tpOld = tpOld
+        self.currency = currency
+        self.rating = rating
+        self.ratingText = ratingText
+        self.date = date
+        self.view = view
+        self.points = points
+    }
 }
 
 public struct StockResearchViewDTO: Codable, Equatable, Identifiable, Sendable {

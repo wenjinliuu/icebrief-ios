@@ -81,6 +81,17 @@ struct WatchlistAndSettingsView: View {
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
             }
+            .navigationDestination(for: CrossAssetRoute.self) { route in
+                CrossAssetDetailView(route: route, store: store)
+            }
+            .refreshable {
+                await store.loadToday(forceRefresh: true)
+                await store.refreshWatchlistLiveQuotes()
+            }
+            .task {
+                if store.today == nil { await store.loadToday() }
+                await store.refreshWatchlistLiveQuotes()
+            }
         }
     }
 
@@ -148,32 +159,33 @@ struct WatchlistAndSettingsView: View {
 
             ForEach(Array(store.watchlist.enumerated()), id: \.element) { idx, sym in
                 let snapshot = snapshotInfo(for: sym)
-                HStack(spacing: 12) {
+                let quote = store.resolvedQuote(for: sym)
+                HStack(spacing: 10) {
                     Button {
                         store.openStock(sym)
                     } label: {
                         HStack(spacing: 12) {
                             StockLogoView(symbol: sym, size: 38)
-                            VStack(alignment: .leading, spacing: 2.5) {
-                                Text(sym)
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(IcePalette.ink)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(sym)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(IcePalette.ink)
+                                    if let badge = snapshot.badge {
+                                        IcePillBadge(badge, color: snapshot.badgeColor)
+                                    }
+                                }
                                 Text(snapshot.subtitle)
                                     .font(.caption)
                                     .foregroundStyle(IcePalette.inkSecondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 6)
-                            if let badge = snapshot.badge {
-                                IcePillBadge(badge, color: snapshot.badgeColor)
-                            } else {
-                                Text("查看行情")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(IcePalette.sky)
-                            }
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.inkTertiary)
+                            BrokerageQuoteTrailingView(
+                                price: quote.price,
+                                changePct: quote.changePct,
+                                isLive: quote.isLive
+                            )
                         }
                         .contentShape(Rectangle())
                     }
@@ -187,7 +199,7 @@ struct WatchlistAndSettingsView: View {
                         Image(systemName: "minus.circle")
                             .font(.subheadline)
                             .foregroundStyle(IcePalette.inkTertiary)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 28, height: 32)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("移除 \(sym)")
@@ -204,19 +216,18 @@ struct WatchlistAndSettingsView: View {
 
     private func snapshotInfo(for symbol: String) -> (subtitle: String, badge: String?, badgeColor: Color) {
         let upper = symbol.uppercased()
+        if let radar = store.today?.watchlistRadar.first(where: { $0.symbol.uppercased() == upper && $0.matchKind == "watchlist" }) {
+            let sub = !radar.name.isEmpty && radar.name != upper ? "\(radar.name) · \(radar.segment)" : (radar.segment.isEmpty ? radar.detail : radar.segment)
+            return (sub, radar.badge, IcePalette.toneColor(radar.tone))
+        }
         if let hi = store.today?.premarketFocus.highlights.first(where: { $0.symbol.uppercased() == upper }) {
-            let pct = hi.changePct.map { IceFormat.signedPercent($0) }
-            let c: Color = (hi.changePct ?? 0) >= 0 ? IcePalette.sage : IcePalette.coral
-            return (hi.name.isEmpty ? hi.segment : hi.name, pct, c)
+            return (hi.name.isEmpty ? hi.segment : hi.name, "盘前焦点", IcePalette.amber)
         }
         if let opt = store.today?.optionRadar.top.first(where: { $0.symbol.uppercased() == upper }) {
             let text = opt.volumeX.map { String(format: "期权 %.1fx", $0) } ?? opt.biasDetail
             return (opt.name.isEmpty ? opt.segment : opt.name, text, IcePalette.optionLeanColor(opt.leanLabel))
         }
-        if let radar = store.today?.watchlistRadar.first(where: { $0.symbol.uppercased() == upper }) {
-            return (radar.name.isEmpty ? radar.segment : radar.name, radar.badge, IcePalette.toneColor(radar.tone))
-        }
-        return ("点击打开全屏 K 线与财报", nil, IcePalette.sky)
+        return ("公开参考行情 · 点击看全屏 K 线", nil, IcePalette.sky)
     }
 
     private func addTicker() {
@@ -330,6 +341,7 @@ struct WatchlistAndSettingsView: View {
             .padding(.vertical, 56)
         } else {
             ForEach(Array(store.bookmarkedSlugs.enumerated()), id: \.element) { idx, slug in
+                let digest = store.digestSummaryBySlug[slug]
                 Button {
                     store.openDigest(slug)
                 } label: {
@@ -337,17 +349,26 @@ struct WatchlistAndSettingsView: View {
                         Image(systemName: "bookmark.fill")
                             .font(.footnote)
                             .foregroundStyle(IcePalette.sky)
-                        Text(slug)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(IcePalette.ink)
-                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(digest?.title ?? slug.replacingOccurrences(of: "-", with: " "))
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(IcePalette.ink)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            if let digest {
+                                Text("\(digest.categoryLabel) · \(digest.date)")
+                                    .font(.caption)
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                            }
+                        }
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 13)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
