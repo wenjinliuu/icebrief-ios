@@ -70,4 +70,5 @@
 - [ ] Apple Developer 创建 APNs `.p8` 密钥并配置到 Cloudflare Worker（`APNS_KEY_ID` / `APNS_TEAM_ID` / `APNS_PRIVATE_KEY`），代码侧已就绪 `PUT /app/v1/push/device` 与 `gateway/src/app/apns.js`
 - [ ] 在 GitHub Pages 开启 `main /docs` 发布公开静态页（`docs/privacy.html`、`terms.html`、`support.html` 已入仓），并在 Google Auth Platform 填完品牌网域切换至「发布应用（In Production）」
 - [x] 扩充 `ReleaseHygieneTests`（全量扫描 Release Target 零 Mock/Demo 残留、违规措辞清零、合规声明完整、外链白名单）
-- [ ] 跑通全量 M2+M3 `Build & Test` 6.9" 自动截图、无障碍审计与 `TestFlight` 正式签名上传，并按 `docs/APP_STORE_REVIEW.md` 提交海外区审核
+- [x] 产品级全量 UI 视觉审计与 V5.1 升级（首页 `7日/30日/90日/1年` 冰度曲线 + 零度对称刻度 + 四维可展开趋势/背离抽屉；6 大跨资产全屏 K 线详情页；自选雷达与自选列表证券级价格/涨跌幅胶囊；指标说明 7 档冰块直出与 3D 冰厚/冰裂资源渲染修复；个股可折叠简介 + K 线上方热点轮播 + `MA/EMA/BOLL` & `VOL/MACD/RSI/KDJ` 专业指标 + 右侧投行目标价悬浮理由窗；BYOK 3 步免绑卡免费申请教程与连通验证；CI 58/58 全绿 + 22 屏 6.9" 视觉复核零告警）
+- [ ] 跑通 `TestFlight` 正式签名上传，并按 `docs/APP_STORE_REVIEW.md` 提交海外区审核
