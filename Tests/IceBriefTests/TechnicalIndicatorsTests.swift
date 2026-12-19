@@ -10,23 +10,22 @@ private struct TestCodingKey: CodingKey {
 
 final class TechnicalIndicatorsTests: XCTestCase {
     private func sampleBars(count: Int = 90) -> [OHLCBar] {
-        (0..<count).map { i in
+        var out: [OHLCBar] = []
+        out.reserveCapacity(count)
+        for i in 0..<count {
             let wave = sin(Double(i) * 0.25) * 6.0
             let base = 100.0 + Double(i) * 0.65 + wave
             let open = base - 0.8
             let close = base + (i % 3 == 0 ? -1.1 : 1.4)
             let high = max(open, close) + 2.2
             let low = min(open, close) - 1.9
-            let day = String(format: "2026-%02d-%02d", (i / 28) + 1, (i % 28) + 1)
-            return OHLCBar(
-                date: day,
-                open: open,
-                high: high,
-                low: low,
-                close: close,
-                volume: Double(10_000_000 + (i % 7) * 1_500_000)
-            )
+            let month = (i / 28) + 1
+            let dayNum = (i % 28) + 1
+            let day = String(format: "2026-%02d-%02d", month, dayNum)
+            let vol = Double(10_000_000 + (i % 7) * 1_500_000)
+            out.append(OHLCBar(date: day, open: open, high: high, low: low, close: close, volume: vol))
         }
+        return out
     }
 
     func testComputeAllMainAndSubIndicatorsAndSlicing() throws {
@@ -127,15 +126,23 @@ final class TechnicalIndicatorsTests: XCTestCase {
     }
 
     func testIceTrendRangeSlicingAndZeroAnchoredAxis() {
-        let history = (0..<260).map { i in
-            IceHistoryPointDTO(
-                day: String(format: "2026-%02d-%02d", (i / 28) + 1, (i % 28) + 1),
-                composite: Double((i % 40) - 20),
-                band: "中性",
-                meltRate1d: 1.5,
-                iceDepth: 68,
-                crackIndex: 14.0,
-                macroBedTemp: -2.0
+        var history: [IceHistoryPointDTO] = []
+        history.reserveCapacity(260)
+        for i in 0..<260 {
+            let month = (i / 28) + 1
+            let dayNum = (i % 28) + 1
+            let dayStr = String(format: "2026-%02d-%02d", month, dayNum)
+            let comp = Double((i % 40) - 20)
+            history.append(
+                IceHistoryPointDTO(
+                    day: dayStr,
+                    composite: comp,
+                    band: "中性",
+                    meltRate1d: 1.5,
+                    iceDepth: 68,
+                    crackIndex: 14.0,
+                    macroBedTemp: -2.0
+                )
             )
         }
         XCTAssertEqual(IceTrendRange.slice(history, range: .sevenDays).count, 7)
@@ -144,7 +151,12 @@ final class TechnicalIndicatorsTests: XCTestCase {
         XCTAssertEqual(IceTrendRange.slice(history, range: .oneYear).count, 260)
 
         // All-negative, all-positive, and crossing series must ALL contain 0° in domain & ticks
-        for series in [[-32.0, -18.0, -11.2], [8.0, 14.5, 22.0], [-25.0, 3.0, 29.0]] {
+        let cases: [[Double]] = [
+            [-32.0, -18.0, -11.2],
+            [8.0, 14.5, 22.0],
+            [-25.0, 3.0, 29.0],
+        ]
+        for series in cases {
             let spec = IceTrendRange.yAxisSpec(for: series)
             XCTAssertTrue(spec.domain.contains(0.0), "Y 轴域必须包含 0° 冰点基准线")
             XCTAssertTrue(spec.ticks.contains(where: { abs($0) < 0.01 }), "Y 轴刻度必须包含 0°")
