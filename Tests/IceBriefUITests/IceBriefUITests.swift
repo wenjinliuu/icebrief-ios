@@ -184,11 +184,7 @@ final class IceBriefUITests: XCTestCase {
         let labDone = app.buttons["ice_lab_done_button"]
         if labDone.waitForExistence(timeout: 6) {
             capture("11_ice_lab_top")
-            let radarCanvas = app.descendants(matching: .any)["ice_radar_canvas"]
-            for _ in 0..<3 {
-                if radarCanvas.waitForExistence(timeout: 1) { break }
-                app.swipeUp()
-            }
+            app.swipeUp()
             capture("12_ice_lab_radar")
             labDone.tap()
             _ = iceCard.waitForExistence(timeout: 5)
@@ -213,8 +209,20 @@ final class IceBriefUITests: XCTestCase {
                     capture("14_stock_nvda_intro_expanded")
                     introBtn.tap()
                 }
+                let firstTarget = app.buttons["overview_target_card_0"]
+                if firstTarget.waitForExistence(timeout: 3) {
+                    firstTarget.tap()
+                    let closeTarget = app.buttons["analyst_target_close_button"]
+                    _ = closeTarget.waitForExistence(timeout: 4)
+                    capture("15a_stock_nvda_target_thesis")
+                    if closeTarget.exists {
+                        closeTarget.tap()
+                    } else {
+                        app.swipeDown()
+                    }
+                }
                 app.swipeUp()
-                capture("15_stock_nvda_overview")
+                capture("15b_stock_nvda_overview")
 
                 let backBtn = app.navigationBars.buttons.element(boundBy: 0)
                 if backBtn.waitForExistence(timeout: 4) {

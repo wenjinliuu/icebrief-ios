@@ -76,8 +76,8 @@ struct ProFinancialChartView: View {
         let safeLow = min(lowVal, highVal)
         let safeHigh = max(safeLow + 0.01, max(lowVal, highVal))
         let span = max(safeHigh - safeLow, abs(safeHigh) * 0.03, 0.05)
-        let minY = safeLow >= 0 ? max(0, safeLow - span * 0.10) : safeLow - span * 0.10
-        let maxY = safeHigh + span * 0.12
+        let minY = safeLow >= 0 ? max(0, safeLow - span * 0.14) : safeLow - span * 0.14
+        let maxY = safeHigh + span * 0.16
         return minY...maxY
     }
 
@@ -143,7 +143,7 @@ struct ProFinancialChartView: View {
                 ForEach(ProChartStyle.allCases) { style in
                     let sel = chartStyle == style
                     Button {
-                        withAnimation(IceSpring.crisp) { chartStyle = style }
+                        chartStyle = style
                     } label: {
                         Text(style.rawValue)
                             .font(.system(size: 11.5, weight: sel ? .bold : .medium))
@@ -168,7 +168,7 @@ struct ProFinancialChartView: View {
                     ForEach(MainOverlayIndicator.allCases) { mode in
                         let sel = mainOverlay == mode
                         Button {
-                            withAnimation(IceSpring.crisp) { mainOverlay = mode }
+                            mainOverlay = mode
                         } label: {
                             Text(mode.rawValue)
                                 .font(.system(size: 11, weight: sel ? .bold : .medium))
@@ -276,6 +276,19 @@ struct ProFinancialChartView: View {
 
     // MARK: - 3. Main Candlestick / Line Chart + Right-Edge Analyst Target Markers
 
+    private func barSelectionBinding(count: Int) -> Binding<Double?> {
+        Binding(
+            get: { selectedBarIndex.map(Double.init) },
+            set: { newValue in
+                guard let v = newValue, count > 0 else {
+                    selectedBarIndex = nil
+                    return
+                }
+                selectedBarIndex = min(max(0, Int(v.rounded())), count - 1)
+            }
+        )
+    }
+
     private func mainChartView(
         bars: [OHLCBar],
         ind: TechnicalIndicatorSeries,
@@ -284,9 +297,11 @@ struct ProFinancialChartView: View {
     ) -> some View {
         let indexByDate = Dictionary(uniqueKeysWithValues: bars.enumerated().map { ($0.element.date, $0.offset) })
         let span = max(domain.upperBound - domain.lowerBound, 0.01)
-        let dojiHalfBody = span * 0.0028
+        let dojiHalfBody = span * 0.0032
+        let candleHalfWidth: Double = bars.count > 160 ? 0.34 : 0.38
+        let xDomain: ClosedRange<Double> = -0.6...(Double(max(bars.count, 1)) - 0.4)
         let latestPrice = currentPrice ?? bars.last?.close
-        let xTicks = evenlySpacedIndices(count: bars.count, desired: 4)
+        let xTicks = evenlySpacedIndices(count: bars.count, desired: 4).map(Double.init)
         let hiIdx = periodHighIndex
         let loIdx = periodLowIndex
 
@@ -296,7 +311,7 @@ struct ProFinancialChartView: View {
                 ForEach(bars.indices, id: \.self) { idx in
                     if let up = ind.bollUpper[idx], let dn = ind.bollLower[idx] {
                         AreaMark(
-                            x: .value("日", idx),
+                            x: .value("日", Double(idx)),
                             yStart: .value("下轨", dn),
                             yEnd: .value("上轨", up)
                         )
@@ -312,6 +327,7 @@ struct ProFinancialChartView: View {
             if chartStyle == .candle {
                 ForEach(bars.indices, id: \.self) { idx in
                     let bar = bars[idx]
+                    let xVal = Double(idx)
                     let color = bar.isGain ? IcePalette.sage : IcePalette.coral
                     let bodyLow = min(bar.open, bar.close)
                     let bodyHigh = max(bar.open, bar.close)
@@ -320,28 +336,28 @@ struct ProFinancialChartView: View {
                     let drawHigh = isFlat ? bar.close + dojiHalfBody : bodyHigh
 
                     RuleMark(
-                        x: .value("日", idx),
+                        x: .value("日", xVal),
                         yStart: .value("低", bar.low),
                         yEnd: .value("高", bar.high)
                     )
-                    .foregroundStyle(color.opacity(0.92))
-                    .lineStyle(StrokeStyle(lineWidth: 1.1))
+                    .foregroundStyle(color.opacity(0.95))
+                    .lineStyle(StrokeStyle(lineWidth: bars.count > 160 ? 0.85 : 1.1))
 
                     RectangleMark(
-                        x: .value("日", idx),
+                        xStart: .value("左", xVal - candleHalfWidth),
+                        xEnd: .value("右", xVal + candleHalfWidth),
                         yStart: .value("体底", drawLow),
-                        yEnd: .value("体顶", drawHigh),
-                        width: .ratio(bars.count > 120 ? 0.62 : 0.70)
+                        yEnd: .value("体顶", drawHigh)
                     )
                     .foregroundStyle(color)
-                    .cornerRadius(1.2)
+                    .cornerRadius(bars.count > 140 ? 0.5 : 1.0)
                 }
             } else {
                 let isGain = (bars.last?.close ?? 0) >= (bars.first?.open ?? 0)
                 let lineColor = isGain ? IcePalette.sage : IcePalette.coral
                 ForEach(bars.indices, id: \.self) { idx in
                     AreaMark(
-                        x: .value("日", idx),
+                        x: .value("日", Double(idx)),
                         yStart: .value("底", domain.lowerBound),
                         yEnd: .value("收", bars[idx].close)
                     )
@@ -355,7 +371,7 @@ struct ProFinancialChartView: View {
                     .interpolationMethod(.monotone)
 
                     LineMark(
-                        x: .value("日", idx),
+                        x: .value("日", Double(idx)),
                         y: .value("收", bars[idx].close),
                         series: .value("线", "价格")
                     )
@@ -378,29 +394,29 @@ struct ProFinancialChartView: View {
 
             // 区间最高/最低价微标注
             if let hiIdx, bars.indices.contains(hiIdx) {
-                PointMark(x: .value("日", hiIdx), y: .value("高点", bars[hiIdx].high))
+                PointMark(x: .value("日", Double(hiIdx)), y: .value("高点", bars[hiIdx].high))
                     .symbolSize(0)
-                    .annotation(position: .top, alignment: hiIdx > bars.count / 2 ? .trailing : .leading, spacing: 2) {
+                    .annotation(position: .top, alignment: hiIdx > bars.count / 2 ? .trailing : .leading, spacing: 3) {
                         Text("高 \(formatPrice(bars[hiIdx].high))")
                             .font(.system(size: 9.5, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(Color.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 3))
+                            .background(Color.white.opacity(0.90), in: RoundedRectangle(cornerRadius: 3))
                     }
             }
             if let loIdx, bars.indices.contains(loIdx), loIdx != hiIdx {
-                PointMark(x: .value("日", loIdx), y: .value("低点", bars[loIdx].low))
+                PointMark(x: .value("日", Double(loIdx)), y: .value("低点", bars[loIdx].low))
                     .symbolSize(0)
-                    .annotation(position: .bottom, alignment: loIdx > bars.count / 2 ? .trailing : .leading, spacing: 2) {
+                    .annotation(position: .bottom, alignment: loIdx > bars.count / 2 ? .trailing : .leading, spacing: 3) {
                         Text("低 \(formatPrice(bars[loIdx].low))")
                             .font(.system(size: 9.5, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(Color.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 3))
+                            .background(Color.white.opacity(0.90), in: RoundedRectangle(cornerRadius: 3))
                     }
             }
 
@@ -437,7 +453,7 @@ struct ProFinancialChartView: View {
             // 期权异动打点（极克制小圆点，保持画面干净）
             ForEach(eventMarkers.filter { $0.kind == .optionSurge }) { m in
                 if let idx = indexByDate[m.date] {
-                    PointMark(x: .value("日", idx), y: .value("事件", m.price))
+                    PointMark(x: .value("日", Double(idx)), y: .value("事件", m.price))
                         .foregroundStyle(IcePalette.sky)
                         .symbolSize(26)
                 }
@@ -445,29 +461,33 @@ struct ProFinancialChartView: View {
 
             // 手指拖动纵横联动十字准星
             if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                RuleMark(x: .value("选中日", sel))
+                RuleMark(x: .value("选中日", Double(sel)))
                     .foregroundStyle(IcePalette.ink.opacity(0.42))
                     .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                 RuleMark(y: .value("选中价", bars[sel].close))
                     .foregroundStyle(IcePalette.ink.opacity(0.32))
                     .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                PointMark(x: .value("选中日", sel), y: .value("选中价", bars[sel].close))
+                PointMark(x: .value("选中日", Double(sel)), y: .value("选中价", bars[sel].close))
                     .foregroundStyle(IcePalette.ink)
                     .symbolSize(34)
             }
         }
-        .chartXSelection(value: $selectedBarIndex)
+        .chartXSelection(value: barSelectionBinding(count: bars.count))
+        .chartXScale(domain: xDomain)
         .chartYScale(domain: domain)
         .chartXAxis {
             AxisMarks(values: xTicks) { mark in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [2, 3]))
                     .foregroundStyle(IcePalette.hairline.opacity(0.75))
                 AxisValueLabel {
-                    if let i = mark.as(Int.self), bars.indices.contains(i) {
-                        Text(String(bars[i].date.suffix(5)))
-                            .font(.system(size: 10))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
+                    if let d = mark.as(Double.self) {
+                        let i = Int(d.rounded())
+                        if bars.indices.contains(i) {
+                            Text(String(bars[i].date.suffix(5)))
+                                .font(.system(size: 10))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
                     }
                 }
             }
@@ -532,7 +552,7 @@ struct ProFinancialChartView: View {
         ForEach(values.indices, id: \.self) { idx in
             if let v = values[idx] {
                 LineMark(
-                    x: .value("日", idx),
+                    x: .value("日", Double(idx)),
                     y: .value(name, v),
                     series: .value("线", name)
                 )
@@ -624,7 +644,7 @@ struct ProFinancialChartView: View {
                 ForEach(availableSubIndicators) { mode in
                     let sel = subIndicator == mode
                     Button {
-                        withAnimation(IceSpring.crisp) { subIndicator = mode }
+                        subIndicator = mode
                     } label: {
                         Text(mode.rawValue)
                             .font(.system(size: 10.5, weight: sel ? .bold : .medium))
@@ -679,6 +699,8 @@ struct ProFinancialChartView: View {
 
     @ViewBuilder
     private func subChartView(bars: [OHLCBar], ind: TechnicalIndicatorSeries) -> some View {
+        let xDomain: ClosedRange<Double> = -0.6...(Double(max(bars.count, 1)) - 0.4)
+        let barHalfW: Double = bars.count > 160 ? 0.32 : 0.36
         switch subIndicator {
         case .volume:
             let maxVol = max(bars.map(\.volume).max() ?? 1, 1)
@@ -687,19 +709,25 @@ struct ProFinancialChartView: View {
                     let bar = bars[idx]
                     let isSel = selectedBarIndex == idx
                     let c = bar.isGain ? IcePalette.sage : IcePalette.coral
-                    BarMark(x: .value("日", idx), y: .value("量", bar.volume))
-                        .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.38))
-                        .cornerRadius(1)
+                    RectangleMark(
+                        xStart: .value("左", Double(idx) - barHalfW),
+                        xEnd: .value("右", Double(idx) + barHalfW),
+                        yStart: .value("底", 0.0),
+                        yEnd: .value("量", bar.volume)
+                    )
+                    .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.42))
+                    .cornerRadius(0.8)
                 }
                 lineOverlaySeries(ind.volMa5, name: "VMA5", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.0)
                 lineOverlaySeries(ind.volMa10, name: "VMA10", color: IcePalette.sky, width: 1.0)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", sel))
+                    RuleMark(x: .value("选中", Double(sel)))
                         .foregroundStyle(IcePalette.ink.opacity(0.4))
                         .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                 }
             }
-            .chartXSelection(value: $selectedBarIndex)
+            .chartXSelection(value: barSelectionBinding(count: bars.count))
+            .chartXScale(domain: xDomain)
             .chartYScale(domain: 0...(maxVol * 1.15))
             .chartXAxis(.hidden)
             .chartYAxis {
@@ -724,24 +752,26 @@ struct ProFinancialChartView: View {
                     .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
                 ForEach(bars.indices, id: \.self) { idx in
                     if let h = ind.macdHist[idx] {
-                        BarMark(
-                            x: .value("日", idx),
-                            yStart: .value("零", 0.0),
-                            yEnd: .value("柱", h),
-                            width: .ratio(0.55)
+                        RectangleMark(
+                            xStart: .value("左", Double(idx) - barHalfW * 0.85),
+                            xEnd: .value("右", Double(idx) + barHalfW * 0.85),
+                            yStart: .value("零", min(0.0, h)),
+                            yEnd: .value("柱", max(0.0, h))
                         )
-                        .foregroundStyle(h >= 0 ? IcePalette.sage.opacity(0.65) : IcePalette.coral.opacity(0.65))
+                        .foregroundStyle(h >= 0 ? IcePalette.sage.opacity(0.68) : IcePalette.coral.opacity(0.68))
+                        .cornerRadius(0.6)
                     }
                 }
                 lineOverlaySeries(ind.macdDif, name: "DIF", color: IcePalette.sky, width: 1.2)
                 lineOverlaySeries(ind.macdDea, name: "DEA", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.2)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", sel))
+                    RuleMark(x: .value("选中", Double(sel)))
                         .foregroundStyle(IcePalette.ink.opacity(0.4))
                         .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                 }
             }
-            .chartXSelection(value: $selectedBarIndex)
+            .chartXSelection(value: barSelectionBinding(count: bars.count))
+            .chartXScale(domain: xDomain)
             .chartYScale(domain: (-absMax)...absMax)
             .chartXAxis(.hidden)
             .chartYAxis {
@@ -771,12 +801,13 @@ struct ProFinancialChartView: View {
                 lineOverlaySeries(ind.rsi12, name: "RSI12", color: IcePalette.sky, width: 1.2)
                 lineOverlaySeries(ind.rsi24, name: "RSI24", color: IcePalette.wisteria, width: 1.1)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", sel))
+                    RuleMark(x: .value("选中", Double(sel)))
                         .foregroundStyle(IcePalette.ink.opacity(0.4))
                         .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                 }
             }
-            .chartXSelection(value: $selectedBarIndex)
+            .chartXSelection(value: barSelectionBinding(count: bars.count))
+            .chartXScale(domain: xDomain)
             .chartYScale(domain: 0...100)
             .chartXAxis(.hidden)
             .chartYAxis {
@@ -809,12 +840,13 @@ struct ProFinancialChartView: View {
                 lineOverlaySeries(ind.kdjD, name: "D", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.2)
                 lineOverlaySeries(ind.kdjJ, name: "J", color: IcePalette.wisteria, width: 1.15)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", sel))
+                    RuleMark(x: .value("选中", Double(sel)))
                         .foregroundStyle(IcePalette.ink.opacity(0.4))
                         .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                 }
             }
-            .chartXSelection(value: $selectedBarIndex)
+            .chartXSelection(value: barSelectionBinding(count: bars.count))
+            .chartXScale(domain: xDomain)
             .chartYScale(domain: lo...hi)
             .chartXAxis(.hidden)
             .chartYAxis {
@@ -879,6 +911,7 @@ struct AnalystTargetPopoverCard: View {
     let cluster: AnalystTargetCluster
     @Binding var selectedIndex: Int
     var fixedWidth: CGFloat? = 292
+    var onClose: (() -> Void)? = nil
 
     private var activePoint: AnalystTargetPoint? {
         guard !cluster.items.isEmpty else { return nil }
@@ -926,6 +959,16 @@ struct AnalystTargetPopoverCard: View {
                             .font(.caption2)
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.inkTertiary)
+                    }
+                    if let onClose {
+                        Button(action: onClose) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.body)
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("关闭投行目标价详情")
+                        .accessibilityIdentifier("analyst_target_close_button")
                     }
                 }
 
@@ -1024,9 +1067,17 @@ struct StockHotNewsTickerBar: View {
         }
     }
 
+    private func compactTime(_ raw: String) -> String {
+        if let range = raw.range(of: " · ") {
+            return String(raw[..<range.lowerBound])
+        }
+        return raw
+    }
+
     var body: some View {
         if !items.isEmpty {
             let item = items[safeIndex]
+            let shortTime = compactTime(item.timeLabel)
             HStack(spacing: 8) {
                 IceLivePulseDot(color: tagColor(for: item), size: 5.5)
 
@@ -1056,8 +1107,8 @@ struct StockHotNewsTickerBar: View {
                                     )
                             )
                         Spacer(minLength: 2)
-                        if !item.timeLabel.isEmpty {
-                            Text(item.timeLabel)
+                        if !shortTime.isEmpty {
+                            Text(shortTime)
                                 .font(.system(size: 10))
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.inkTertiary)

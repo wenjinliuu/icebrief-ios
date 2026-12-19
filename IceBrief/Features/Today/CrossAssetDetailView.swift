@@ -251,7 +251,7 @@ struct CrossAssetDetailView: View {
 
             if let hi = s.high52w, let lo = s.low52w, hi > lo, let cur = s.latestPrice {
                 let pos = TargetPriceGeometry.normalizedPosition(value: cur, low: lo, high: hi)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 7) {
                     HStack {
                         Text("52 周位置")
                             .font(.caption.weight(.semibold))
@@ -262,7 +262,33 @@ struct CrossAssetDetailView: View {
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.sky)
                     }
-                    IceRangeGaugeView(medianPosition: 0.5, currentPosition: pos)
+                    GeometryReader { geo in
+                        let w = max(geo.size.width, 1)
+                        let clamped = min(max(pos, 0), 1)
+                        let fillW = max(6, w * clamped)
+                        ZStack(alignment: .leading) {
+                            Capsule(style: .continuous)
+                                .fill(IcePalette.subSurface)
+                                .frame(height: 6)
+                            Capsule(style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [IcePalette.sky, IcePalette.aqua],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: fillW, height: 6)
+                            Circle()
+                                .fill(Color.white)
+                                .frame(width: 14, height: 14)
+                                .overlay(Circle().strokeBorder(IcePalette.sky, lineWidth: 3))
+                                .shadow(color: IcePalette.sky.opacity(0.25), radius: 2, y: 1)
+                                .offset(x: min(max(0, w * clamped - 7), w - 14))
+                        }
+                        .frame(maxHeight: .infinity)
+                    }
+                    .frame(height: 16)
                 }
             }
         }

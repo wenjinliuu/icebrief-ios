@@ -222,11 +222,12 @@ struct StockHubView: View {
                 AnalystTargetPopoverCard(
                     cluster: cluster,
                     selectedIndex: $overviewTargetPopoverIdx,
-                    fixedWidth: nil
+                    fixedWidth: nil,
+                    onClose: { selectedOverviewTargetCluster = nil }
                 )
             }
             .background(Color.white)
-            .presentationDetents([.height(300), .medium])
+            .presentationDetents([.height(320), .medium])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(22)
         }
@@ -527,9 +528,7 @@ struct StockHubView: View {
     private func collapsibleCompanyIntro(profile: StockCompanyProfileDTO, summary: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
-                withAnimation(IceSpring.crisp) {
-                    isIntroExpanded.toggle()
-                }
+                isIntroExpanded.toggle()
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -564,7 +563,7 @@ struct StockHubView: View {
                         .lineSpacing(3)
                         .lineLimit(isIntroExpanded ? nil : 2)
                         .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .transaction { $0.animation = nil }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -584,10 +583,6 @@ struct StockHubView: View {
 
     private func edgeToEdgeChartStage(_ hub: StockHubResponseDTO, effectivePrice: Double?) -> some View {
         let usdTargetMedian: Double? = (hub.ratings.currency == "美元") ? hub.ratings.median : nil
-        let targetUpside: Double? = {
-            guard let med = usdTargetMedian, let cur = effectivePrice else { return nil }
-            return TargetPriceGeometry.impliedDeltaPct(target: med, current: cur)
-        }()
         let analystPoints = AnalystTargetPoint.buildPoints(
             targets: hub.ratings.targets,
             recentViews: hub.ratings.recentViews,
@@ -663,40 +658,8 @@ struct StockHubView: View {
                 .padding(.top, 2)
                 .sensoryFeedback(.selection, trigger: selectedRange)
             } else {
-                // 未配置 K 线 Key 时的清爽纯白引导槽（含 3 步免费申请引导入口 + 投行目标价快捷交互）
-                VStack(alignment: .leading, spacing: 10) {
-                    if let med = usdTargetMedian {
-                        HStack(spacing: 8) {
-                            Text("外资目标中位")
-                                .font(.caption)
-                                .foregroundStyle(IcePalette.inkSecondary)
-                            Text(IceFormat.currencyAmount(med, currency: "美元"))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.sky)
-                            if let up = targetUpside {
-                                IcePillBadge("较现价 \(IceFormat.signedPercent(up, digits: 1))", color: up >= 0 ? IcePalette.sage : IcePalette.coral)
-                            }
-                            Spacer()
-                            if !analystPoints.isEmpty {
-                                Button {
-                                    overviewTargetPopoverIdx = 0
-                                    selectedOverviewTargetCluster = AnalystTargetCluster(
-                                        id: "summary-targets",
-                                        placement: .inChart,
-                                        anchorPrice: med,
-                                        items: analystPoints
-                                    )
-                                } label: {
-                                    Text("\(analystPoints.count) 家投行理由 ›")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(IcePalette.indigo)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-
+                // 未配置 K 线 Key 时的清爽纯白引导槽（含 3 步免费申请引导入口 + 投行理由快捷入口，避免与下方概览重复展示中位价）
+                VStack(alignment: .leading, spacing: 8) {
                     Button {
                         showBYOKSheet = true
                     } label: {
@@ -713,7 +676,7 @@ struct StockHubView: View {
                                         .foregroundStyle(IcePalette.ink)
                                     IcePillBadge("免费 · 含申请教程", color: IcePalette.sage)
                                 }
-                                Text("3 步零绑卡申请 Twelve Data / Finnhub 免费 Key，支持 MA/EMA/BOLL、MACD/RSI/KDJ 与投行打点")
+                                Text("3 步零绑卡申请 Twelve Data / Finnhub 免费 Key，支持 MA/EMA/BOLL、MACD/RSI/KDJ 与投行目标打点")
                                     .font(.caption)
                                     .foregroundStyle(IcePalette.inkSecondary)
                                     .lineLimit(2)
@@ -728,6 +691,36 @@ struct StockHubView: View {
                         .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .iceCrystallinePress()
+
+                    if let med = usdTargetMedian, !analystPoints.isEmpty {
+                        Button {
+                            overviewTargetPopoverIdx = 0
+                            selectedOverviewTargetCluster = AnalystTargetCluster(
+                                id: "summary-targets",
+                                placement: .inChart,
+                                anchorPrice: med,
+                                items: analystPoints
+                            )
+                        } label: {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(IcePalette.indigo)
+                                    .frame(width: 6, height: 6)
+                                Text("已收录 \(analystPoints.count) 家投行目标价与详细理由，开启 K 线后自动叠加右侧锚点")
+                                    .font(.caption)
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text("先看理由 ›")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(IcePalette.indigo)
+                                    .fixedSize()
+                            }
+                            .padding(.horizontal, 4)
+                            .padding(.top, 2)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
@@ -930,6 +923,7 @@ struct StockHubView: View {
                                     .iceSubTile(cornerRadius: 10)
                                 }
                                 .iceCrystallinePress()
+                                .accessibilityIdentifier("overview_target_card_\(idx)")
                             }
                         }
                     }

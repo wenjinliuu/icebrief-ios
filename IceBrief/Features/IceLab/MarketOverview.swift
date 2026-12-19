@@ -230,9 +230,68 @@ struct MarketTrend: View {
         let values = visibleHistory.map(\.composite)
         let spec = IceTrendRange.yAxisSpec(for: values)
         let domain = spec.domain
-        let zeroFraction = min(max((domain.upperBound - 0.0) / max(domain.upperBound - domain.lowerBound, 1.0), 0.01), 0.99)
+        let dataMin = values.min() ?? 0.0
+        let dataMax = values.max() ?? 0.0
         let xTicks = evenlySpacedIndices(count: visibleHistory.count, desired: 4)
         let activeColor = IcePalette.thermalColor(for: visibleHistory[activeIdx].composite)
+
+        // Swift Charts applies LinearGradient across the mark's OWN plotted Y bounds, not chartYScale.
+        // Anchor color splits strictly against actual plotted min/max so sub-zero curves never bleed orange.
+        let areaGradient: LinearGradient = {
+            if dataMax <= 0.0 {
+                return LinearGradient(
+                    colors: [IcePalette.sky.opacity(0.03), IcePalette.sky.opacity(0.24)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            if dataMin >= 0.0 {
+                return LinearGradient(
+                    colors: [IcePalette.warming.opacity(0.24), IcePalette.warming.opacity(0.03)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            let z = min(max(dataMax / max(dataMax - dataMin, 0.01), 0.01), 0.99)
+            return LinearGradient(
+                stops: [
+                    .init(color: IcePalette.warming.opacity(0.22), location: 0.0),
+                    .init(color: IcePalette.warming.opacity(0.03), location: z),
+                    .init(color: IcePalette.sky.opacity(0.03), location: z),
+                    .init(color: IcePalette.sky.opacity(0.24), location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }()
+
+        let lineGradient: LinearGradient = {
+            if dataMax <= 0.0 {
+                return LinearGradient(
+                    colors: [IcePalette.sky, IcePalette.deepFrost],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            if dataMin >= 0.0 {
+                return LinearGradient(
+                    colors: [IcePalette.warming, IcePalette.amber],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            let z = min(max(dataMax / max(dataMax - dataMin, 0.01), 0.01), 0.99)
+            return LinearGradient(
+                stops: [
+                    .init(color: IcePalette.warming, location: 0.0),
+                    .init(color: IcePalette.warming, location: max(0.0, z - 0.008)),
+                    .init(color: IcePalette.sky, location: min(1.0, z + 0.008)),
+                    .init(color: IcePalette.deepFrost, location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }()
 
         return Chart {
             // 0° 冰点硬中轴线（明确标注 0° 冰点，绝不杂乱）
@@ -254,36 +313,14 @@ struct MarketTrend: View {
                     yStart: .value("零轴", 0.0),
                     yEnd: .value("冰度", point.composite)
                 )
-                .foregroundStyle(
-                    LinearGradient(
-                        stops: [
-                            .init(color: IcePalette.warming.opacity(0.22), location: 0.0),
-                            .init(color: IcePalette.warming.opacity(0.03), location: zeroFraction),
-                            .init(color: IcePalette.sky.opacity(0.03), location: zeroFraction),
-                            .init(color: IcePalette.sky.opacity(0.24), location: 1.0),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .foregroundStyle(areaGradient)
                 .interpolationMethod(.monotone)
 
                 LineMark(
                     x: .value("日", i),
                     y: .value("冰度", point.composite)
                 )
-                .foregroundStyle(
-                    LinearGradient(
-                        stops: [
-                            .init(color: IcePalette.warming, location: 0.0),
-                            .init(color: IcePalette.warming, location: max(0.0, zeroFraction - 0.01)),
-                            .init(color: IcePalette.sky, location: min(1.0, zeroFraction + 0.01)),
-                            .init(color: IcePalette.deepFrost, location: 1.0),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .foregroundStyle(lineGradient)
                 .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                 .interpolationMethod(.monotone)
 

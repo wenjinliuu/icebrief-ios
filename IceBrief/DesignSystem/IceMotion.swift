@@ -92,13 +92,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                     let isSelected = selection == opt.id
                     Button {
                         guard selection != opt.id else { return }
-                        if reduceMotion {
-                            selection = opt.id
-                        } else {
-                            withAnimation(IceSpring.crisp) {
-                                selection = opt.id
-                            }
-                        }
+                        selection = opt.id
                     } label: {
                         VStack(spacing: 9) {
                             Text(opt.title)
@@ -130,6 +124,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
             }
             .padding(.horizontal, equalWidth ? 8 : 16)
             .background(Color.white)
+            .animation(reduceMotion ? nil : IceSpring.crisp, value: selection)
 
             IceHairline()
         }

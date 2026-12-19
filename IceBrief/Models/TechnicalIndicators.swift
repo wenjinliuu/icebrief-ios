@@ -438,42 +438,41 @@ public enum IceTrendRange: String, CaseIterable, Identifiable, Sendable {
         return Array(history.suffix(range.tradingDays))
     }
 
-    /// Computes a crisp Y-axis domain and round ticks that ALWAYS include the `0°` freezing anchor
-    /// without cluttering or clipping the temperature curve.
+    /// Computes a crisp Y-axis domain and evenly-spaced ticks strictly stepped outward from `0°`
+    /// so the `0°` freezing anchor is always naturally on the grid with zero label crowding.
     public static func yAxisSpec(for values: [Double]) -> (domain: ClosedRange<Double>, ticks: [Double]) {
-        let minVal = min(values.min() ?? -10.0, -5.0)
-        let maxVal = max(values.max() ?? 5.0, 5.0)
-        let rawSpan = max(maxVal - minVal, 20.0)
+        let dataMin = values.min() ?? -10.0
+        let dataMax = values.max() ?? 5.0
+        let rawSpan = max(dataMax, 0.0) - min(dataMin, 0.0)
 
         let step: Double
-        if rawSpan <= 36 {
+        if rawSpan <= 28 {
             step = 10.0
-        } else if rawSpan <= 60 {
+        } else if rawSpan <= 52 {
             step = 15.0
-        } else if rawSpan <= 85 {
+        } else if rawSpan <= 78 {
             step = 20.0
         } else {
             step = 25.0
         }
 
-        let lower = max(-50.0, floor((minVal - 3.0) / step) * step)
-        let upper = min(50.0, ceil((maxVal + 3.0) / step) * step)
-        let safeLower = min(lower, -step)
-        let safeUpper = max(upper, step)
+        let negNeed = max(step, ceil(max(0.0, -(dataMin - 2.5)) / step) * step)
+        let posNeed = max(step, ceil(max(0.0, dataMax + 2.5) / step) * step)
+        let safeLower = max(-50.0, -negNeed)
+        let safeUpper = min(50.0, posNeed)
 
-        var ticks: [Double] = []
-        var cursor = safeLower
-        while cursor <= safeUpper + 0.001 {
-            let rounded = (cursor * 10).rounded() / 10
-            if abs(rounded) <= 50.0 {
-                ticks.append(rounded)
-            }
-            cursor += step
+        var ticks: [Double] = [0.0]
+        var k = 1
+        while Double(k) * step <= safeUpper + 0.001 {
+            ticks.append(Double(k) * step)
+            k += 1
         }
-        if !ticks.contains(where: { abs($0) < 0.01 }) {
-            ticks.append(0.0)
-            ticks.sort()
+        k = 1
+        while -Double(k) * step >= safeLower - 0.001 {
+            ticks.append(-Double(k) * step)
+            k += 1
         }
+        ticks.sort()
         return (safeLower...safeUpper, ticks)
     }
 }

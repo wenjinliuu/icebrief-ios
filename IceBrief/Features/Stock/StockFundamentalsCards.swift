@@ -951,12 +951,16 @@ struct BYOKConfigSheet: View {
                 Button {
                     activeGuideURL = IdentifiableURL(provider.registerURL)
                 } label: {
-                    Label("免费注册", systemImage: "arrow.up.right.square")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(IcePalette.sky)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(IcePalette.glacier, in: Capsule(style: .continuous))
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.right.square")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("免费注册")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(IcePalette.sky)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(IcePalette.glacier, in: Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("byok_register_\(provider.rawValue)")
@@ -1013,13 +1017,11 @@ struct BYOKConfigSheet: View {
 
             // 展开 3 步免费申请教程
             Button {
-                withAnimation(IceSpring.crisp) {
-                    expandedGuide = isGuideOpen ? nil : provider
-                }
+                expandedGuide = isGuideOpen ? nil : provider
             } label: {
-                HStack(spacing: 4) {
+                HStack(alignment: .center, spacing: 5) {
                     Image(systemName: "questionmark.circle")
-                        .font(.caption2)
+                        .font(.system(size: 12, weight: .medium))
                     Text(isGuideOpen ? "收起申请步骤" : "查看 3 步免费申请教程（无需绑卡）")
                         .font(.caption.weight(.medium))
                     Spacer()

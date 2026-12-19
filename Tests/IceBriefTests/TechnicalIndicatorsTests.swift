@@ -152,6 +152,7 @@ final class TechnicalIndicatorsTests: XCTestCase {
 
         // All-negative, all-positive, and crossing series must ALL contain 0° in domain & ticks
         let cases: [[Double]] = [
+            [-44.2, -18.0, -1.5],
             [-32.0, -18.0, -11.2],
             [8.0, 14.5, 22.0],
             [-25.0, 3.0, 29.0],
@@ -162,6 +163,10 @@ final class TechnicalIndicatorsTests: XCTestCase {
             XCTAssertTrue(spec.ticks.contains(where: { abs($0) < 0.01 }), "Y 轴刻度必须包含 0°")
             XCTAssertGreaterThanOrEqual(spec.domain.lowerBound, -50.0)
             XCTAssertLessThanOrEqual(spec.domain.upperBound, 50.0)
+            // Verify every adjacent tick pair is evenly spaced (>= 10°) with zero crowding around 0°
+            for idx in 1..<spec.ticks.count {
+                XCTAssertGreaterThanOrEqual(spec.ticks[idx] - spec.ticks[idx - 1], 10.0, "相邻刻度间距不得小于 10° 导致挤压")
+            }
         }
     }
 
