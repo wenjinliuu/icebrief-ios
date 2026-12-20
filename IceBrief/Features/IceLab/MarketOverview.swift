@@ -107,12 +107,10 @@ struct MarketTrend: View {
                             let sel = selectedRange == r
                             Button {
                                 guard selectedRange != r else { return }
-                                withAnimation(reduceMotion ? nil : IceSpring.crisp) {
-                                    selectedRange = r
-                                    selection = nil
-                                }
+                                selectedRange = r
+                                selection = nil
                             } label: {
-                                Text(r.rawValue)
+                                Text(LocalizedStringKey(r.rawValue))
                                     .font(.system(size: 12, weight: sel ? .bold : .medium))
                                     .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                     .padding(.horizontal, 8)
@@ -129,6 +127,7 @@ struct MarketTrend: View {
                     }
                     .padding(2)
                     .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .animation(reduceMotion ? nil : IceSpring.crisp, value: selectedRange)
                     .sensoryFeedback(.selection, trigger: selectedRange)
                 }
 
@@ -160,6 +159,7 @@ struct MarketTrend: View {
 
                 // 精修带 0° 冰点线与右侧刻度的走势图
                 mainTrendChart(at: activeIdx)
+                    .transaction { $0.animation = nil }
             }
 
             IceHairline()

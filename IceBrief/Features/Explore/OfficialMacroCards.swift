@@ -9,7 +9,11 @@ struct OfficialMacroDashboardSection: View {
     @State private var selectedSpreadIdx: Int?
     @State private var selectedCurveTenor: String?
 
-    private let metricCols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var metricCols: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 12), count: type.isAccessibilitySize ? 2 : 3)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -196,7 +200,7 @@ struct OfficialMacroDashboardSection: View {
             }
 
             LazyVGrid(columns: metricCols, alignment: .leading, spacing: 14) {
-                ForEach(cells) { spec in
+                ForEach(cells.filter { $0.item?.value != nil }) { spec in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(spec.title)
                             .font(.caption)
@@ -434,19 +438,16 @@ struct OfficialMacroDashboardSection: View {
                 let accent: Color = ev.importance == "P0" ? IcePalette.coral : IcePalette.sky
                 HStack(spacing: 12) {
                     Text(ev.countdownLabel ?? ev.date)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.caption.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(accent)
-                        .frame(minWidth: 56)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 5)
-                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(minWidth: 54, alignment: .leading)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(ev.title)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(IcePalette.ink)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         HStack(spacing: 5) {
                             Text(ev.displayScheduleText)
                                 .monospacedDigit()
@@ -461,8 +462,10 @@ struct OfficialMacroDashboardSection: View {
 
                     Spacer(minLength: 4)
 
-                    if let cat = ev.categoryLabel {
-                        IcePillBadge(cat, color: ev.importance == "P0" ? IcePalette.indigo : IcePalette.inkSecondary)
+                    if let cat = ev.categoryLabel, !type.isAccessibilitySize {
+                        Text(cat)
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
                     }
                 }
                 .padding(.horizontal, 16)

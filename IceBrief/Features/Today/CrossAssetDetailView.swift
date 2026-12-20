@@ -6,6 +6,7 @@ struct CrossAssetDetailView: View {
     let route: CrossAssetRoute
     @Bindable var store: AppStore
 
+    @State private var chartWindow = ChartHistory([]).window(count: 0)
     @State private var detail: CrossAssetDetailResponseDTO?
     @State private var loadState: LoadState = .idle
     @State private var selectedRange: ChartTimeRange = .threeMonths
@@ -39,10 +40,13 @@ struct CrossAssetDetailView: View {
         }
     }
 
-    private var visibleBars: [OHLCBar] {
-        guard let detail else { return [] }
-        let count = max(1, min(detail.visibleCount, detail.bars.count))
-        return detail.bars.count > count ? Array(detail.bars.suffix(count)) : detail.bars
+    private var visibleBars: [OHLCBar] { chartWindow.bars }
+
+    private func apply(_ value: CrossAssetDetailResponseDTO, stale: Bool) {
+        detail = value
+        chartWindow = ChartHistory(value.bars).window(count: value.visibleCount)
+        selectedBarIndex = nil
+        loadState = .loaded(isStale: stale)
     }
 
     var body: some View {
@@ -73,8 +77,7 @@ struct CrossAssetDetailView: View {
                 } else if let detail {
                     if !detail.bars.isEmpty {
                         ProFinancialChartView(
-                            allBars: detail.bars,
-                            visibleCount: detail.visibleCount,
+                            window: chartWindow,
                             unitPrefix: unitSpec.prefix,
                             unitSuffix: unitSpec.suffix,
                             priceDecimals: unitSpec.decimals,
@@ -82,6 +85,9 @@ struct CrossAssetDetailView: View {
                             selectedBarIndex: $selectedBarIndex
                         )
                         .padding(.top, 4)
+                        .opacity(loadState.isLoading ? 0.32 : 1)
+                        .allowsHitTesting(!loadState.isLoading)
+                        .overlay { if loadState.isLoading { ProgressView() } }
                     }
 
                     // 底部周期切换条
@@ -90,17 +96,14 @@ struct CrossAssetDetailView: View {
                             let sel = selectedRange == r
                             Button {
                                 guard selectedRange != r else { return }
-                                withAnimation(IceSpring.crisp) {
-                                    selectedRange = r
-                                    selectedBarIndex = nil
-                                }
-                                Task { await load(forceRefresh: false) }
+                                selectedRange = r
+                                selectedBarIndex = nil
                             } label: {
                                 Text(r.rawValue)
                                     .font(.footnote.weight(sel ? .bold : .medium))
                                     .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 34)
+                                    .frame(minHeight: 40)
                                     .background(
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                                             .fill(sel ? IcePalette.glacier : Color.clear)
@@ -112,6 +115,12 @@ struct CrossAssetDetailView: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .sensoryFeedback(.selection, trigger: selectedRange)
+                    if let error = loadState.errorMessage {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(IcePalette.coral)
+                            .padding(.horizontal, 16)
+                    }
 
                     IceSectionBand()
 
@@ -194,6 +203,8 @@ struct CrossAssetDetailView: View {
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .tracking(-1.0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .foregroundStyle(IcePalette.ink)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -240,7 +251,7 @@ struct CrossAssetDetailView: View {
     private func rangeStatsSection(_ detail: CrossAssetDetailResponseDTO) -> some View {
         let s = detail.stats
         return VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("区间波动与 52 周定位", trailingTitle: selectedRange.rawValue)
+            IceSectionHeader("区间波动与 52 周定位", trailingTitle: detail.range.uppercased())
 
             HStack(spacing: 0) {
                 miniCol("区间高点", s.highPeriod.map(formatValue) ?? "—")
@@ -358,26 +369,22 @@ struct CrossAssetDetailView: View {
     }
 
     private func load(forceRefresh: Bool) async {
-        if detail == nil {
-            if let cached = await store.api.cachedCrossAssetDetail(key: route.key, range: rangeAPIParam) {
-                detail = cached
-                loadState = .loaded(isStale: false)
-            } else {
-                loadState = .loading
+        let range = rangeAPIParam
+        if detail?.range.lowercased() != range {
+            loadState = .loading
+            if let cached = await store.api.cachedCrossAssetDetail(key: route.key, range: range) {
+                guard !Task.isCancelled, range == rangeAPIParam else { return }
+                apply(cached, stale: true)
             }
         }
         do {
-            let res = try await store.api.fetchCrossAssetDetail(
-                key: route.key,
-                range: rangeAPIParam,
-                forceRefresh: forceRefresh
-            )
-            detail = res.value
-            loadState = .loaded(isStale: res.isStale)
+            let res = try await store.api.fetchCrossAssetDetail(key: route.key, range: range, forceRefresh: forceRefresh)
+            guard !Task.isCancelled, range == rangeAPIParam else { return }
+            apply(res.value, stale: res.isStale)
         } catch {
-            if detail == nil {
-                loadState = .failed(error.localizedDescription)
-            }
+            guard !Task.isCancelled, range == rangeAPIParam else { return }
+            if detail?.range.lowercased() != range { detail = nil }
+            loadState = .failed(error.localizedDescription)
         }
     }
 }

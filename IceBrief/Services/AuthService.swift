@@ -171,20 +171,22 @@ public final class AuthService {
         }
     }
 
+    @discardableResult
     public func pushState(
         watchlist: [String],
         bookmarks: [String],
         followedSegments: [String] = [],
         pushRules: PushRulesDTO
-    ) async {
-        guard isSignedIn else { return }
-        _ = try? await api.saveUserState(
+    ) async -> Bool {
+        guard isSignedIn else { return false }
+        let result = try? await api.saveUserState(
             watchlist: watchlist,
             bookmarks: bookmarks,
             followedSegments: followedSegments,
             pushRules: pushRules,
             merge: false
         )
+        return result?.ok == true
     }
 
     public func signOut() {

@@ -30,8 +30,8 @@ struct StockHubView: View {
     // Multi-BYOK 状态（K 线含 65 根指标预热、实时价/估值与公司媒体新闻各自按能力分工、独立降级）
     @State private var selectedRange: ChartTimeRange = .threeMonths
     @State private var byokConfig: BYOKMultiConfig = BYOKMultiConfig()
-    @State private var byokAllBars: [OHLCBar] = []
-    @State private var byokVisibleCount: Int = 65
+    @State private var byokHistory = ChartHistory([])
+    @State private var chartWindow = ChartHistory([]).window(count: 0)
     @State private var byokError: String?
     @State private var byokLoading = false
     @State private var byokNews: [StockNewsItemDTO] = []
@@ -48,10 +48,13 @@ struct StockHubView: View {
     @State private var nativeTranslateText: String = ""
     @State private var showNativeTranslation = false
 
-    private var visibleBYOKBars: [OHLCBar] {
-        guard !byokAllBars.isEmpty else { return [] }
-        let count = max(1, min(byokVisibleCount, byokAllBars.count))
-        return byokAllBars.count > count ? Array(byokAllBars.suffix(count)) : byokAllBars
+    private var visibleBYOKBars: [OHLCBar] { chartWindow.bars }
+
+    private func updateChart(_ bars: [OHLCBar]) {
+        let history = ChartHistory(bars)
+        byokHistory = history
+        chartWindow = history.window(count: selectedRange.tradingBarLimit)
+        selectedBarIndex = nil
     }
 
     private var pendingBYOKTexts: [String] {
@@ -289,8 +292,7 @@ struct StockHubView: View {
         let cfg = await BYOKMarketClient.shared.multiConfig()
         byokConfig = cfg
         guard cfg.hasAnyKey else {
-            byokAllBars = []
-            byokVisibleCount = selectedRange.tradingBarLimit
+            updateChart([])
             byokError = nil
             byokNews = []
             byokNewsError = nil
@@ -305,24 +307,20 @@ struct StockHubView: View {
         byokNewsError = nil
 
         let sym = canonicalSymbol
-        let range = selectedRange
-
-        async let barsResult = loadOptionalBYOKBarsResult(symbol: sym, range: range, enabled: hasFreeChartProvider)
+        async let barsResult = loadOptionalBYOKBarsResult(symbol: sym, range: .oneYear, enabled: hasFreeChartProvider)
         async let newsResult = loadBYOKNewsResult(symbol: sym, hasNewsProvider: cfg.newsProvider != nil)
         async let enrichTask = BYOKMarketClient.shared.fetchStockEnrichment(symbol: sym)
 
         if let res = await barsResult {
             switch res {
             case .success(let payload):
-                byokAllBars = payload.bars
-                byokVisibleCount = payload.visibleCount
-                selectedBarIndex = nil
+                updateChart(payload.bars)
             case .failure(let error):
-                byokAllBars = []
+                updateChart([])
                 byokError = error.localizedDescription
             }
         } else {
-            byokAllBars = []
+            updateChart([])
             byokError = nil
         }
         byokLoading = false
@@ -559,10 +557,9 @@ struct StockHubView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 24)
-                } else if !byokAllBars.isEmpty {
+                } else if !visibleBYOKBars.isEmpty {
                     ProFinancialChartView(
-                        allBars: byokAllBars,
-                        visibleCount: byokVisibleCount,
+                        window: chartWindow,
                         unitPrefix: "$",
                         unitSuffix: "",
                         priceDecimals: 2,
@@ -580,17 +577,15 @@ struct StockHubView: View {
                         let sel = selectedRange == r
                         Button {
                             guard selectedRange != r else { return }
-                            withAnimation(IceSpring.crisp) {
-                                selectedRange = r
-                                selectedBarIndex = nil
-                            }
-                            Task { await refreshBYOKIfConfigured() }
+                            selectedRange = r
+                            selectedBarIndex = nil
+                            chartWindow = byokHistory.window(count: r.tradingBarLimit)
                         } label: {
                             Text(r.rawValue)
                                 .font(.footnote.weight(sel ? .bold : .medium))
                                 .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 34)
+                                .frame(minHeight: 40)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(sel ? IcePalette.glacier : Color.clear)

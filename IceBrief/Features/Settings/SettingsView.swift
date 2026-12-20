@@ -21,25 +21,6 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if let statusBanner {
-                        HStack(spacing: 10) {
-                            Image(systemName: "info.circle.fill")
-                                .foregroundStyle(IcePalette.sky)
-                            Text(statusBanner)
-                                .font(.footnote)
-                                .foregroundStyle(IcePalette.ink)
-                            Spacer()
-                            Button("知道了") {
-                                withAnimation(IceSpring.crisp) { self.statusBanner = nil }
-                            }
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(IcePalette.sky)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(IcePalette.glacier)
-                    }
-
                     // 1. IceBrief Pro 光学权益横幅
                     subscriptionBanner
                         .padding(.horizontal, 16)
@@ -75,6 +56,26 @@ struct SettingsView: View {
             }
             .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let statusBanner {
+                    HStack(spacing: 10) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundStyle(IcePalette.sky)
+                        Text(statusBanner)
+                            .font(.footnote)
+                            .foregroundStyle(IcePalette.ink)
+                        Spacer()
+                        Button("知道了") {
+                            withAnimation(IceSpring.crisp) { self.statusBanner = nil }
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(IcePalette.sky)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(IcePalette.glacier)
+                }
+            }
             .navigationTitle("设置")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -142,10 +143,9 @@ struct SettingsView: View {
                         Text(store.storeKit.isProActive ? "IceBrief Pro 生效中" : "升级 IceBrief Pro")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(IcePalette.ink)
-                        IcePillBadge(
-                            store.storeKit.isProActive ? "已解锁" : "7 天试用",
-                            color: store.storeKit.isProActive ? IcePalette.sage : IcePalette.sky
-                        )
+                        if store.storeKit.isProActive {
+                            IcePillBadge("已解锁", color: IcePalette.sage)
+                        }
                     }
                     Text(
                         store.storeKit.isProActive
@@ -241,20 +241,20 @@ struct SettingsView: View {
                             .foregroundStyle(IcePalette.inkSecondary)
                     }
                     Spacer()
-                    IcePillBadge("云端已同步", color: IcePalette.sage)
+                    IcePillBadge(String(localized: "account.signedIn"), color: IcePalette.sage)
                 }
 
                 HStack(spacing: 10) {
                     Button("立即同步") {
                         Task {
-                            await store.auth.pushState(
+                            let saved = await store.auth.pushState(
                                 watchlist: store.watchlist,
                                 bookmarks: store.bookmarkedSlugs,
                                 followedSegments: store.followedSegments,
                                 pushRules: store.pushRules
                             )
                             withAnimation(IceSpring.crisp) {
-                                statusBanner = "已同步至云端。"
+                                statusBanner = saved ? String(localized: "account.synced") : String(localized: "account.failed")
                             }
                         }
                     }
@@ -316,7 +316,7 @@ struct SettingsView: View {
                     }
                 }
                 .signInWithAppleButtonStyle(.black)
-                .frame(height: 46)
+                .frame(height: 48)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 Button {
@@ -345,7 +345,7 @@ struct SettingsView: View {
                     }
                     .foregroundStyle(IcePalette.ink)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 46)
+                    .frame(height: 48)
                     .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .iceCrystallinePress()
@@ -376,21 +376,7 @@ struct SettingsView: View {
             IceHairline()
 
             VStack(spacing: 12) {
-                Toggle("自选雷达推送提醒", isOn: $store.pushRules.enabled)
-                    .font(.subheadline.weight(.medium))
-                    .tint(IcePalette.sky)
-                    .onChange(of: store.pushRules.enabled) { _, enabled in
-                        if enabled {
-                            Task {
-                                let ok = await store.push.requestAuthorizationAndRegister()
-                                if !ok {
-                                    withAnimation(IceSpring.crisp) {
-                                        statusBanner = "系统未授予通知权限，可在 iOS 设置中开启。"
-                                    }
-                                }
-                            }
-                        }
-                    }
+                RadarNotificationToggle(store: store)
 
                 if store.pushRules.enabled {
                     Toggle("盘前焦点异动", isOn: $store.pushRules.premarketDigest)
@@ -457,5 +443,41 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Commit the preference only after iOS grants permission, from either settings entry.
+struct RadarNotificationToggle: View {
+    @Bindable var store: AppStore
+    @State private var requesting = false
+    @State private var denied = false
+
+    var body: some View {
+        Toggle("alerts.enable", isOn: Binding(
+            get: { store.pushRules.enabled },
+            set: { enabled in
+                denied = false
+                guard enabled else {
+                    store.pushRules.enabled = false
+                    return
+                }
+                requesting = true
+                Task {
+                    let granted = await store.push.requestAuthorizationAndRegister()
+                    store.pushRules.enabled = granted
+                    denied = !granted
+                    requesting = false
+                }
+            }
+        ))
+        .disabled(requesting)
+        .tint(IcePalette.sky)
+
+        if denied {
+            Text("alerts.denied")
+                .font(.footnote)
+                .foregroundStyle(IcePalette.coral)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

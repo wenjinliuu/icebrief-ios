@@ -60,7 +60,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                         selection = opt.id
                     } label: {
                         VStack(spacing: 9) {
-                            Text(opt.title)
+                            Text(LocalizedStringKey(opt.title))
                                 .font(.subheadline.weight(isSelected ? .bold : .medium))
                                 .foregroundStyle(isSelected ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                 .lineLimit(1)
@@ -135,7 +135,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                             Image(systemName: icon)
                                 .font(.caption.weight(.semibold))
                         }
-                        Text(opt.title)
+                        Text(LocalizedStringKey(opt.title))
                             .font(.footnote.weight(isSelected ? .bold : .medium))
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)

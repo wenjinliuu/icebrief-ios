@@ -13,8 +13,7 @@ public enum ProChartStyle: String, CaseIterable, Identifiable, Sendable {
 /// - 右侧边缘：投行目标价圆点/聚类锚点（点击弹出悬浮窗展示投行名、评级、目标价与具体理由，不遮挡蜡烛）
 /// - 副图：VOL / MACD / RSI / KDJ 切换，与主图共享 X 轴同步拖动
 struct ProFinancialChartView: View {
-    let allBars: [OHLCBar]
-    let visibleCount: Int
+    let window: ChartWindow
     var unitPrefix: String = "$"
     var unitSuffix: String = ""
     var priceDecimals: Int = 2
@@ -39,14 +38,8 @@ struct ProFinancialChartView: View {
         hasVolumeData ? SubChartIndicator.allCases : [.macd, .rsi, .kdj]
     }
 
-    private var visibleBars: [OHLCBar] {
-        let count = max(1, min(visibleCount, allBars.count))
-        return allBars.count > count ? Array(allBars.suffix(count)) : allBars
-    }
-
-    private var indicators: TechnicalIndicatorSeries {
-        TechnicalIndicatorSeries.compute(bars: allBars).sliced(last: visibleBars.count)
-    }
+    private var visibleBars: [OHLCBar] { window.bars }
+    private var indicators: TechnicalIndicatorSeries { window.indicators }
 
     private var activeIndex: Int? {
         guard !visibleBars.isEmpty else { return nil }
@@ -64,7 +57,7 @@ struct ProFinancialChartView: View {
             if let bLow = indicators.bollLower.compactMap({ $0 }).min() { lowVal = min(lowVal, bLow) }
             if let bHigh = indicators.bollUpper.compactMap({ $0 }).max() { highVal = max(highVal, bHigh) }
         } else if mainOverlay == .ma {
-            let maVals = (indicators.ma5 + indicators.ma10 + indicators.ma20).compactMap { $0 }
+            let maVals = [indicators.ma5, indicators.ma10, indicators.ma20, indicators.ma60].joined().compactMap { $0 }
             if let mLow = maVals.min() { lowVal = min(lowVal, mLow) }
             if let mHigh = maVals.max() { highVal = max(highVal, mHigh) }
         } else if mainOverlay == .ema {
@@ -81,11 +74,6 @@ struct ProFinancialChartView: View {
         return minY...maxY
     }
 
-    private var targetClusters: [AnalystTargetCluster] {
-        guard showTargetMarkers, !analystTargets.isEmpty else { return [] }
-        return AnalystTargetCluster.cluster(points: analystTargets, domain: priceDomain)
-    }
-
     private var periodHighIndex: Int? {
         visibleBars.enumerated().max(by: { $0.element.high < $1.element.high })?.offset
     }
@@ -98,7 +86,7 @@ struct ProFinancialChartView: View {
         let bars = visibleBars
         let ind = indicators
         let domain = priceDomain
-        let clusters = targetClusters
+        let clusters = showTargetMarkers ? AnalystTargetCluster.cluster(points: analystTargets, domain: domain) : []
 
         VStack(alignment: .leading, spacing: 6) {
             // 1. 顶部紧凑工具条（左：K线/走势；右：主图叠加 MA/EMA/BOLL + 投行点开关）
@@ -128,6 +116,10 @@ struct ProFinancialChartView: View {
                 }
             }
         }
+        .onChange(of: window.bars) {
+            activeCluster = nil
+            activeBankIndexInPopover = 0
+        }
         .onChange(of: hasVolumeData) { _, hasVol in
             if !hasVol && subIndicator == .volume {
                 subIndicator = .macd
@@ -149,7 +141,7 @@ struct ProFinancialChartView: View {
                             .font(.system(size: 11.5, weight: sel ? .bold : .medium))
                             .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .frame(minHeight: 32)
                             .background(
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                                     .fill(sel ? Color.white : Color.clear)
@@ -171,16 +163,17 @@ struct ProFinancialChartView: View {
                             mainOverlay = mode
                         } label: {
                             Text(mode.rawValue)
-                                .font(.system(size: 11, weight: sel ? .bold : .medium))
-                                .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                                .font(.caption.weight(sel ? .bold : .medium))
+                                .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .frame(minHeight: 32)
                                 .background(
                                     Capsule(style: .continuous)
                                         .fill(sel ? IcePalette.glacier : IcePalette.subSurface.opacity(0.8))
                                 )
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(sel ? .isSelected : [])
                         .accessibilityIdentifier("chart_overlay_\(mode.rawValue)")
                     }
 
@@ -295,7 +288,7 @@ struct ProFinancialChartView: View {
         domain: ClosedRange<Double>,
         clusters: [AnalystTargetCluster]
     ) -> some View {
-        let indexByDate = Dictionary(uniqueKeysWithValues: bars.enumerated().map { ($0.element.date, $0.offset) })
+        let indexByDate = Dictionary(bars.enumerated().map { ($0.element.date, $0.offset) }, uniquingKeysWith: { _, last in last })
         let span = max(domain.upperBound - domain.lowerBound, 0.01)
         let dojiHalfBody = span * 0.0032
         let candleHalfWidth: Double = bars.count > 160 ? 0.34 : 0.38
@@ -647,16 +640,17 @@ struct ProFinancialChartView: View {
                         subIndicator = mode
                     } label: {
                         Text(mode.rawValue)
-                            .font(.system(size: 10.5, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? IcePalette.ink : IcePalette.inkTertiary)
+                            .font(.caption2.weight(sel ? .bold : .medium))
+                            .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                             .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .frame(minHeight: 32)
                             .background(
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                                     .fill(sel ? IcePalette.glacier : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(sel ? .isSelected : [])
                     .accessibilityIdentifier("sub_indicator_\(mode.rawValue)")
                 }
             }
@@ -1041,10 +1035,16 @@ struct StockHotNewsTickerBar: View {
     let translations: [String: String]
     let onTapItem: (StockNewsItemDTO) -> Void
 
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var currentIndex: Int = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
+
+    private var autoAdvance: Bool {
+        items.count > 1 && phase == .active && !reduceMotion && !voiceOver && !Self.forceStaticMotion
+    }
 
     private var safeIndex: Int {
         guard !items.isEmpty else { return 0 }
@@ -1063,7 +1063,7 @@ struct StockHotNewsTickerBar: View {
         case "期权催化": return IcePalette.wisteria
         case "SEC 公告": return IcePalette.indigo
         case "BYOK 媒体": return IcePalette.aqua
-        default: return IcePalette.coral
+        default: return IcePalette.sky
         }
     }
 
@@ -1146,10 +1146,10 @@ struct StockHotNewsTickerBar: View {
             .padding(.vertical, 8.5)
             .background(Color.white)
             .clipped()
-            .task(id: items.count) {
-                guard items.count > 1, !reduceMotion, !Self.forceStaticMotion else { return }
+            .task(id: autoAdvance ? items.count : 0) {
+                guard autoAdvance else { return }
                 while !Task.isCancelled {
-                    try? await Task.sleep(nanoseconds: 4_500_000_000)
+                    try? await Task.sleep(for: .seconds(6))
                     guard !Task.isCancelled else { break }
                     await MainActor.run {
                         withAnimation(IceSpring.crisp) {

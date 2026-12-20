@@ -4,8 +4,13 @@ struct ExploreView: View {
     @Bindable var store: AppStore
     @State private var activeExternalURL: IdentifiableURL?
 
-    private let segmentGridCols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 2)
-    private let assetGridCols = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var segmentGridCols: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 2)
+    }
+    private var assetGridCols: [GridItem] { segmentGridCols }
 
     private let perspectiveOptions: [IceUnderlineTabBar<Int>.Option] = [
         .init(id: 0, title: "AI 产业链"),
@@ -134,7 +139,7 @@ struct ExploreView: View {
                 }
                 if store.activeExploreLayer != nil {
                     Button("查看全部层") {
-                        withAnimation(IceSpring.liquid) { store.activeExploreLayer = nil }
+                        withAnimation(reduceMotion ? nil : IceSpring.liquid) { store.activeExploreLayer = nil }
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
@@ -168,7 +173,7 @@ struct ExploreView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
-        .animation(IceSpring.liquid, value: store.activeExploreLayer)
+        .animation(reduceMotion ? nil : IceSpring.liquid, value: store.activeExploreLayer)
 
         if !data.macroPulse.polymarketMacro.isEmpty {
             IceSectionBand()

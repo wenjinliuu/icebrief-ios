@@ -109,6 +109,10 @@ final class PersistenceAndAuthTests: XCTestCase {
         XCTAssertEqual(merged?.followedSegments, ["GPU/加速器", "光模块"])
         XCTAssertEqual(secrets.get(KeychainKeys.sessionAccessToken), "jwt-access-123")
 
+        // The stub rejects PUT. A failed manual sync must never show a success banner.
+        let saved = await auth.pushState(watchlist: ["NVDA"], bookmarks: [], pushRules: PushRulesDTO())
+        XCTAssertFalse(saved)
+
         let deleted = await auth.deleteAccount()
         XCTAssertTrue(deleted)
         XCTAssertFalse(auth.isSignedIn)

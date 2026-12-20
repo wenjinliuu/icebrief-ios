@@ -28,6 +28,20 @@ final class TechnicalIndicatorsTests: XCTestCase {
         return out
     }
 
+    func testSwitchingRangesKeepsWarmupAndMatchesIndicatorIndices() {
+        let bars = sampleBars(count: 317)
+        let history = ChartHistory(bars)
+        for range in ChartTimeRange.allCases {
+            let window = history.window(count: range.tradingBarLimit)
+            XCTAssertEqual(window.bars, Array(bars.suffix(range.tradingBarLimit)))
+            XCTAssertEqual(window.indicators.ma60.count, window.bars.count)
+            XCTAssertNotNil(window.indicators.ma60[0])
+            XCTAssertEqual(window.indicators.macdDif.last, history.indicators.macdDif.last)
+        }
+        XCTAssertTrue(ChartHistory([]).window(count: 65).bars.isEmpty)
+        XCTAssertEqual(ChartHistory(sampleBars(count: 4)).window(count: 65).bars.count, 4)
+    }
+
     func testComputeAllMainAndSubIndicatorsAndSlicing() throws {
         let bars = sampleBars(count: 90)
         let series = TechnicalIndicatorSeries.compute(bars: bars)

@@ -22,6 +22,27 @@ public enum SubChartIndicator: String, CaseIterable, Identifiable, Sendable {
 
 // MARK: - Technical Indicators Pure-Logic Engine (MA / EMA / BOLL / MACD / RSI / KDJ)
 
+/// Compute once per history update. Scrubbing and switching overlays reuse the same series.
+struct ChartHistory {
+    let bars: [OHLCBar]
+    let indicators: TechnicalIndicatorSeries
+
+    init(_ bars: [OHLCBar]) {
+        self.bars = bars
+        indicators = TechnicalIndicatorSeries.compute(bars: bars)
+    }
+
+    func window(count: Int) -> ChartWindow {
+        let visible = min(max(1, count), bars.count)
+        return ChartWindow(bars: Array(bars.suffix(visible)), indicators: indicators.sliced(last: visible))
+    }
+}
+
+struct ChartWindow {
+    let bars: [OHLCBar]
+    let indicators: TechnicalIndicatorSeries
+}
+
 public struct TechnicalIndicatorSeries: Equatable, Sendable {
     public let ma5: [Double?]
     public let ma10: [Double?]

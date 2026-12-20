@@ -138,7 +138,7 @@ struct TodayRadarView: View {
             }
             .sheet(isPresented: $showPushSheet) {
                 PushQuickSheet(store: store)
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
                     .presentationCornerRadius(24)
             }
             .sheet(isPresented: $showFlashSheet) {
@@ -1277,7 +1277,7 @@ private struct PushQuickSheet: View {
         NavigationStack {
             Form {
                 Section("自选雷达提醒规则") {
-                    Toggle("开启自选雷达提醒", isOn: $store.pushRules.enabled)
+                    RadarNotificationToggle(store: store)
                     Toggle("盘前焦点异动提醒", isOn: $store.pushRules.premarketDigest)
                         .disabled(!store.pushRules.enabled)
                     Toggle("期权强异动放量提醒", isOn: $store.pushRules.optionSurge)
@@ -1291,6 +1291,7 @@ private struct PushQuickSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            .tint(IcePalette.sky)
             .navigationTitle("雷达提醒")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

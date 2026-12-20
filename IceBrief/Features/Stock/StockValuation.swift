@@ -39,7 +39,7 @@ struct StockValuation {
             guard let value = quarter.epsDiluted, value.isFinite,
                   let end = try? format.parse(quarter.periodEnd) else { return nil }
             let days = next.timeIntervalSince(end) / 86_400
-            guard (index == 0 ? 0...150 : 75...105).contains(days) else { return nil }
+            guard (index == 0 ? 0.0...150.0 : 75.0...105.0).contains(days) else { return nil }
             next = end
             sum += value
         }

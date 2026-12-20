@@ -23,6 +23,7 @@ struct WatchlistAndSettingsView: View {
     @State private var activeSegment: WatchlistSegment = .stocks
     @FocusState private var addingSymbol: Bool
     @State private var editingStocks = false
+    private var inputIsBlank: Bool { newTickerInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     @State private var newTickerInput = ""
     @State private var statusBanner: String?
     @State private var addTickerPulse = 0
@@ -76,7 +77,7 @@ struct WatchlistAndSettingsView: View {
             .toolbar {
                 if activeSegment == .stocks && !store.watchlist.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(editingStocks ? "完成" : "编辑") {
+                        Button(editingStocks ? LocalizedStringKey("完成") : LocalizedStringKey("编辑")) {
                             addingSymbol = false
                             editingStocks.toggle()
                         }
@@ -85,7 +86,7 @@ struct WatchlistAndSettingsView: View {
                 }
             }
             .onChange(of: activeSegment) { editingStocks = false }
-            .onChange(of: store.watchlist.isEmpty) { if $1 { editingStocks = false } }
+            .onChange(of: store.watchlist.isEmpty) { _, empty in if empty { editingStocks = false } }
             .toolbarTitleDisplayMode(.large)
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
@@ -129,16 +130,16 @@ struct WatchlistAndSettingsView: View {
             Button(action: addTicker) {
                 Text("添加")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(newTickerInput.isEmpty ? IcePalette.inkSecondary : .white)
+                    .foregroundStyle(inputIsBlank ? IcePalette.inkSecondary : .white)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(newTickerInput.isEmpty ? IcePalette.subSurface : IcePalette.sky)
+                            .fill(inputIsBlank ? IcePalette.subSurface : IcePalette.sky)
                     )
             }
             .buttonStyle(.plain)
-            .disabled(newTickerInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(inputIsBlank)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -300,7 +301,7 @@ struct WatchlistAndSettingsView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "star.fill")
                                 .font(.footnote)
-                                .foregroundStyle(IcePalette.amber)
+                                .foregroundStyle(IcePalette.sky)
                             Text(seg)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(IcePalette.ink)
@@ -324,7 +325,7 @@ struct WatchlistAndSettingsView: View {
                         Image(systemName: "minus.circle")
                             .font(.subheadline)
                             .foregroundStyle(IcePalette.inkTertiary)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("取消关注 \(seg)")
@@ -396,6 +397,7 @@ struct WatchlistAndSettingsView: View {
 
 struct ProSubscriptionSheet: View {
     @Bindable var storeKit: StoreKitManager
+    @State private var eligibleTrials: Set<String> = []
     let onOpenLegalURL: (URL) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -405,7 +407,7 @@ struct ProSubscriptionSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            IcePillBadge("ICEBRIEF PRO · 7 天免费试用", color: IcePalette.sky)
+                            Text("IceBrief Pro").font(.headline).foregroundStyle(IcePalette.sky)
                             Spacer()
                             LivingIceCoreView(band: .hardFrost, size: 62, animated: false)
                         }
@@ -450,7 +452,7 @@ struct ProSubscriptionSheet: View {
                                                 Text(product.displayName)
                                                     .font(.headline.weight(.bold))
                                                     .foregroundStyle(IcePalette.ink)
-                                                if let trial = storeKit.trialDescription(for: product) {
+                                                if eligibleTrials.contains(product.id), let trial = storeKit.trialDescription(for: product) {
                                                     IcePillBadge(trial, color: IcePalette.sage)
                                                 }
                                             }
@@ -517,9 +519,18 @@ struct ProSubscriptionSheet: View {
                 }
             }
             .task {
-                if storeKit.products.isEmpty {
+                if storeKit.products.isEmpty, !storeKit.isLoading {
                     await storeKit.refreshProducts()
                 }
+            }
+            .task(id: storeKit.products.map(\.id)) {
+                var ids = Set<String>()
+                for product in storeKit.products {
+                    if let subscription = product.subscription, await subscription.isEligibleForIntroOffer {
+                        ids.insert(product.id)
+                    }
+                }
+                if !Task.isCancelled { eligibleTrials = ids }
             }
         }
     }
