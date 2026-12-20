@@ -23,7 +23,9 @@ final class IceBriefUITests: XCTestCase {
         let settings = app.buttons["home_settings_button"]
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         XCTAssertFalse(app.tabBars.buttons["设置"].exists)
-        XCTAssertTrue(searchButton(in: app).waitForExistence(timeout: 5))
+        let search = searchButton(in: app)
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(search.frame.midX, tabButton(named: "自选", in: app).frame.midX)
 
         // 2. 打开冰度全景页（Ice Lab）并验证六面雷达与完成按钮
         iceCard.tap()

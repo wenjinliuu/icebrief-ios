@@ -15,6 +15,12 @@ struct RootTabView: View {
     @State private var store = AppStore()
     @Namespace private var iceZoomNamespace
 
+    // Search opens our own sheet, so request the separate circle without a system search field.
+    private var searchRole: TabRole {
+        if #available(iOS 27.0, *) { return .prominent }
+        return .search
+    }
+
     // Search presents over the current stack. Dismissing it must preserve the source tab.
     private var tabSelection: Binding<AppTab> {
         Binding(get: { store.selectedTab }, set: { destination in
@@ -44,7 +50,7 @@ struct RootTabView: View {
                 WatchlistAndSettingsView(store: store)
             }
 
-            Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+            Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search, role: searchRole) {
                 Color.clear
             }
         }

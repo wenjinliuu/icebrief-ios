@@ -171,7 +171,7 @@ public struct TechnicalIndicatorSeries: Equatable, Sendable {
         let mid = sma(values, period: period)
         var upper = Array<Double?>(repeating: nil, count: values.count)
         var lower = Array<Double?>(repeating: nil, count: values.count)
-        for i in (period - 1)..<values.count {
+        for i in values.indices.dropFirst(period - 1) {
             guard let m = mid[i] else { continue }
             var sqSum = 0.0
             for j in (i - period + 1)...i {

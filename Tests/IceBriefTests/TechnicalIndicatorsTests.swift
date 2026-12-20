@@ -42,6 +42,17 @@ final class TechnicalIndicatorsTests: XCTestCase {
         XCTAssertEqual(ChartHistory(sampleBars(count: 4)).window(count: 65).bars.count, 4)
     }
 
+    func testBollingerWarmupKeepsShortHistoryAligned() {
+        for count in 0...21 {
+            let bands = TechnicalIndicatorSeries.bollinger(Array(repeating: 10.0, count: count))
+            for line in [bands.upper, bands.mid, bands.lower] {
+                XCTAssertEqual(line.count, count)
+                XCTAssertTrue(line.prefix(19).allSatisfy { $0 == nil })
+                XCTAssertEqual(line.compactMap { $0 }, Array(repeating: 10.0, count: max(0, count - 19)))
+            }
+        }
+    }
+
     func testComputeAllMainAndSubIndicatorsAndSlicing() throws {
         let bars = sampleBars(count: 90)
         let series = TechnicalIndicatorSeries.compute(bars: bars)
