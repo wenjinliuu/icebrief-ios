@@ -34,7 +34,7 @@
 "chain.explore" = "探索 AI 链";
 "chain.map" = "矩形";
 "chain.ring" = "双环";
-"chain.mapKey" = "面积表示权重。蓝色偏冷，橙色偏暖，±5° 内为灰色。";
+"chain.mapKey" = "面积表示权重。蓝青偏冷，金橙偏暖，±5° 内为浅灰。";
 "chain.ringKey" = "内圈各层等角，外圈为细分环节。横线表示暂无读数。";
 "chain.weight" = "全链权重";
 "chain.observation" = "独立观察 · 不计权";
@@ -129,3 +129,7 @@
 "阅读模式" = "阅读模式";
 "完整原版" = "完整原版";
 "速读摘要" = "速读摘要";
+"watch.up %lld" = "上涨 %lld";
+"watch.flat %lld" = "持平 %lld";
+"watch.down %lld" = "下跌 %lld";
+"watch.addSymbol" = "代码或简称，如 NVDA、台积电";

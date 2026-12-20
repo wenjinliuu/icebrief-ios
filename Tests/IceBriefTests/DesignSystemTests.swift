@@ -3,6 +3,48 @@ import XCTest
 @testable import IceBrief
 
 final class DesignSystemTests: XCTestCase {
+    func testDialFollowsTheSameSevenBandsAsTheIce() {
+        XCTAssertEqual(IceDialScale.boundaries.count, IceThermalBand.allCases.count + 1)
+        XCTAssertEqual(IceDialScale.degrees(-60), 150)
+        XCTAssertEqual(IceDialScale.degrees(0), 270)
+        XCTAssertEqual(IceDialScale.degrees(60), 390)
+        XCTAssertEqual(IceDialScale.degrees(.nan), 270)
+        for (i, band) in IceThermalBand.allCases.enumerated() {
+            let lower = IceDialScale.boundaries[i]
+            let upper = IceDialScale.boundaries[i + 1]
+            XCTAssertEqual(IceThermalBand.from(temperature: lower + 0.01), band)
+            XCTAssertEqual(IceThermalBand.from(temperature: upper - 0.01), band)
+            XCTAssertEqual(IceDialScale.degrees(upper) - IceDialScale.degrees(lower),
+                           (upper - lower) * 2.4, accuracy: 1e-8)
+        }
+    }
+
+    func testWatchlistBreadthExcludesMissingAndInvalidQuotes() {
+        let counts = WatchlistBreadth(changes: [nil, .nan, .infinity, -.infinity, -2.1, 0, 1.2, 3.4])
+        XCTAssertEqual(counts.up, 2)
+        XCTAssertEqual(counts.flat, 1)
+        XCTAssertEqual(counts.down, 1)
+        XCTAssertEqual(counts.total, 4)
+        XCTAssertEqual(WatchlistBreadth(changes: [nil]).total, 0)
+    }
+
+    func testWhiteCanvasTextAndHeatMapContrast() {
+        func luminance(_ color: Color) -> Double {
+            let rgb = color.resolve(in: EnvironmentValues())
+            return 0.2126 * Double(rgb.linearRed) + 0.7152 * Double(rgb.linearGreen) + 0.0722 * Double(rgb.linearBlue)
+        }
+        for ink in [IcePalette.sky, IcePalette.deepFrost, IcePalette.inkTertiary, IcePalette.aqua,
+                    IcePalette.sage, IcePalette.coral, IcePalette.indigo, IcePalette.amber] {
+            XCTAssertGreaterThanOrEqual(1.05 / (luminance(ink) + 0.05), 4.5)
+        }
+        let dark = luminance(IcePalette.ink)
+        for degree in -50...50 {
+            for rgb in HeatScale.endpoints(Double(degree)) {
+                XCTAssertGreaterThanOrEqual((luminance(HeatScale.color(rgb)) + 0.05) / (dark + 0.05), 4.5)
+            }
+        }
+    }
+
     func testThermalPaletteAndAtmosphereBoundaries() {
         _ = IcePalette.thermalColor(for: -45.0)
         _ = IcePalette.thermalColor(for: -22.0)

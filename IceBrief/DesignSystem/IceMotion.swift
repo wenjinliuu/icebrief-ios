@@ -62,7 +62,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                         VStack(spacing: 9) {
                             Text(LocalizedStringKey(opt.title))
                                 .font(.subheadline.weight(isSelected ? .bold : .medium))
-                                .foregroundStyle(isSelected ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                                .foregroundStyle(isSelected ? IcePalette.sky : IcePalette.inkSecondary)
                                 .lineLimit(1)
                                 .padding(.top, 10)
 
@@ -73,7 +73,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                                 if isSelected {
                                     Capsule(style: .continuous)
                                         .fill(IcePalette.brandGradient)
-                                        .frame(width: 28, height: 3)
+                                        .frame(width: 40, height: 4)
                                         .matchedGeometryEffect(id: "ice_underline_indicator", in: underlineNS)
                                 }
                             }
@@ -140,7 +140,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(isSelected ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                    .foregroundStyle(isSelected ? Color.white : IcePalette.inkSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 33)
                     .padding(.horizontal, 8)
@@ -148,13 +148,14 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                     .background {
                         if isSelected {
                             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(Color.white)
-                                .shadow(color: Color.black.opacity(0.06), radius: 3, x: 0, y: 1)
+                                .fill(IcePalette.sky)
                                 .matchedGeometryEffect(id: "ice_segment_thumb", in: segNS)
                         }
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(Text(LocalizedStringKey(opt.title)))
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .animation(reduceMotion ? nil : IceSpring.liquid, value: selection)

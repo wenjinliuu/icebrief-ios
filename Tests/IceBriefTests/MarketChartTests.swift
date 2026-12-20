@@ -4,8 +4,8 @@ import XCTest
 final class MarketChartTests: XCTestCase {
     func testGradientPreservesTemperatureOrderAndNeutralBand() {
         for t in [-5.0, 0, 5, .nan] { XCTAssertEqual(HeatScale.endpoints(t), HeatScale.neutral) }
-        XCTAssertEqual(HeatScale.endpoints(10), [0xffecdf, 0xffd5c1])
-        XCTAssertEqual(HeatScale.endpoints(-20), [0xa6eaff, 0x79cffe])
+        XCTAssertEqual(HeatScale.endpoints(10), [0xfff29e, 0xffd473])
+        XCTAssertEqual(HeatScale.endpoints(-20), [0x70f1f6, 0x2acaff])
         for t in 6...49 {
             let value = Double(t)
             for i in 0...1 {

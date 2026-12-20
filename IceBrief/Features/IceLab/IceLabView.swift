@@ -337,12 +337,11 @@ struct IceLabView: View {
             HStack {
                 Text("market.facets").font(.headline)
                 Spacer()
-                Picker("market.facets", selection: $compareFacets) {
-                    Text("market.radar").tag(false)
-                    Text("market.compare").tag(true)
-                }
-                .pickerStyle(.segmented).frame(maxWidth: 174)
-                .tint(IcePalette.sky)
+                IceLiquidSegmentedBar(selection: $compareFacets, options: [
+                    .init(id: false, title: "market.radar"),
+                    .init(id: true, title: "market.compare")
+                ])
+                .frame(maxWidth: 182)
             }
             Text(compareFacets ? LocalizedStringKey("market.baseline") : LocalizedStringKey("market.legend")).font(.caption).foregroundStyle(IcePalette.inkSecondary)
 
@@ -516,7 +515,6 @@ struct IceLabView: View {
 
             LazyVGrid(columns: cols, spacing: 8) {
                 ForEach(matrixTiles.prefix(8)) { tile in
-                    let color = IcePalette.thermalColor(for: tile.temperature)
                     Button {
                         store.handleMatrixDrill(tile: tile)
                     } label: {
@@ -529,17 +527,17 @@ struct IceLabView: View {
                             Text(IceFormat.temperature(tile.temperature, decimals: 0))
                                 .font(.headline.weight(.bold))
                                 .monospacedDigit()
-                                .foregroundStyle(color)
+                                .foregroundStyle(IcePalette.ink)
                             Text(tile.band)
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(IcePalette.inkSecondary)
+                                .foregroundStyle(IcePalette.ink)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.78)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
                         .padding(.horizontal, 4)
-                        .background(IcePalette.thermalSurface(for: tile.temperature), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(HeatScale.gradient(tile.temperature), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .iceCrystallinePress()
                 }
@@ -807,7 +805,7 @@ struct IceRadarHexagonChart: View {
                         context.fill(
                             poly,
                             with: .linearGradient(
-                                Gradient(colors: [IcePalette.blueLight.opacity(0.25), IcePalette.mintLight.opacity(0.13)]),
+                                Gradient(colors: [IcePalette.coldMark.opacity(0.45), IcePalette.mintLight.opacity(0.36)]),
                                 startPoint: CGPoint(x: center.x, y: center.y - maxRadius),
                                 endPoint: CGPoint(x: center.x, y: center.y + maxRadius)
                             )

@@ -2,7 +2,7 @@
 
 ## 动手前必读
 1. [docs/DESIGN.md](./docs/DESIGN.md)：完整产品定位、6 维冰度算法、账号/订阅架构、合规红线与 `/app/v1/*` 接口契约。
-2. [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md)：V6 纯白券商终端 × 光学冰晶视觉规范（全站 `#FFFFFF` 纯白画布、无卡片直铺、全屏推入个股 K 线/成交量/目标价叠加、常态展开 4 Tab + 底部独立搜索圆钮，设置位于今日右上角）。
+2. [docs/DESIGN_SYSTEM.md](./docs/DESIGN_SYSTEM.md)：V6.1 纯白券商终端 × 光学冰晶视觉规范（全站 `#FFFFFF` 纯白画布、无卡片直铺、全屏推入个股 K 线/成交量/目标价叠加、常态展开 4 Tab + 底部独立搜索圆钮，设置位于今日右上角）。
 3. [docs/ROADMAP.md](./docs/ROADMAP.md)：`M0 → M3` 阶梯开发进度表与各阶段验收标准；每完成一个子阶段及时勾选更新。
 4. 后端分工：本仓为纯 iOS 26 SwiftUI 客户端（公开仓）；Cloudflare Workers 聚合接口 `/app/v1/*`、D1 用户表与图库白名单维护在配套后端仓库 `ima-research-options`。
 

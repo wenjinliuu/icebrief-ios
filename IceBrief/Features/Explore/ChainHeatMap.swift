@@ -74,11 +74,12 @@ struct ChainHeatMap: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("chain.title", selection: $ring) {
-                Text("chain.map").tag(false)
-                Text("chain.ring").tag(true)
-            }
-            .pickerStyle(.segmented)
+            IceLiquidSegmentedBar(selection: $ring, options: [
+                .init(id: false, title: "chain.map", systemImage: "rectangle.split.2x2"),
+                .init(id: true, title: "chain.ring", systemImage: "circle.circle")
+            ])
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("chain.title")
             Text(ring ? LocalizedStringKey("chain.ringKey") : LocalizedStringKey("chain.mapKey"))
                 .font(.caption).foregroundStyle(IcePalette.inkSecondary)
             if ring {
@@ -136,16 +137,16 @@ struct ChainHeatMap: View {
             choose(item)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.abbreviated).font(.system(size: compact ? 12 : 14, weight: .medium))
+                Text(item.abbreviated).font(.system(size: compact ? 12 : 14, weight: .semibold))
                 Spacer(minLength: 0)
-                Text(item.heatLabel).font(.system(size: compact ? 16 : 21, weight: .bold)).monospacedDigit()
+                Text(item.heatLabel).font(.system(size: compact ? 17 : 24, weight: .bold, design: .rounded)).monospacedDigit()
             }
             .lineLimit(1).minimumScaleFactor(0.57)
             .foregroundStyle(IcePalette.ink)
             .padding(.horizontal, tile.frame.width < 65 ? 4 : 10)
             .padding(.vertical, compact ? 6 : 11)
             .frame(width: max(1, tile.frame.width - 4), height: max(1, tile.frame.height - 4), alignment: .leading)
-            .background(HeatScale.gradient(item.temperature), in: shape)
+            .background(HeatScale.gradient(item.hasReading ? item.temperature : 0), in: shape)
             .overlay {
                 if selection == item.layer {
                     shape.strokeBorder(.white, lineWidth: 4)

@@ -125,8 +125,8 @@ struct StockValuationStrip: View {
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkSecondary)
                     Text(verbatim: field.value)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(IcePalette.ink)
+                        .font(.system(.body, design: .rounded, weight: .bold).monospacedDigit())
+                        .foregroundStyle(field.id == "quote.pe" || field.id == "quote.peRef" ? IcePalette.sky : IcePalette.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                 }

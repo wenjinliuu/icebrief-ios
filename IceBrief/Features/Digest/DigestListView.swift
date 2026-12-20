@@ -130,31 +130,22 @@ struct DigestListView: View {
                 ForEach(DailyReportKind.allCases) { kind in
                     let ch = store.dailyReports.first(where: { $0.kind == kind.rawValue })
                         ?? store.today?.dailyReports?.first(where: { $0.kind == kind.rawValue })
-                    let accent = IcePalette.accentColor(kind.rawValue)
                     Button {
                         store.openDailyReport(kind: kind, date: ch?.latestDate)
                     } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: kind.systemImage)
-                                .font(.footnote.weight(.bold))
-                                .foregroundStyle(accent)
-                                .frame(width: 28, height: 28)
-                                .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            VStack(alignment: .leading, spacing: 1.5) {
-                                Text(kind.shortTitle)
-                                    .font(.footnote.weight(.bold))
-                                    .foregroundStyle(IcePalette.ink)
-                                    .lineLimit(1)
-                                Text(ch?.latestDate.map { String($0.suffix(5)) } ?? "最新")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(accent)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 7) {
+                                ReportGlyph(kind: kind)
+                                reportLabel(kind, date: ch?.latestDate)
                             }
-                            Spacer(minLength: 0)
+                            .fixedSize(horizontal: true, vertical: false)
+                            VStack(spacing: 6) {
+                                ReportGlyph(kind: kind)
+                                reportLabel(kind, date: ch?.latestDate)
+                            }
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 10)
-                        .iceSubTile(cornerRadius: 12)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
                     .iceCrystallinePress()
                 }
@@ -163,6 +154,17 @@ struct DigestListView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .background(Color.white)
+    }
+
+    private func reportLabel(_ kind: DailyReportKind, date: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(kind.shortTitle)
+                .font(.footnote.bold())
+                .foregroundStyle(IcePalette.ink)
+            Text(date.map { String($0.suffix(5)) } ?? "最新")
+                .font(.caption.monospacedDigit().weight(.semibold))
+                .foregroundStyle(IcePalette.accentColor(kind.rawValue))
+        }
     }
 
     // MARK: - Clean Category Strip
@@ -178,13 +180,13 @@ struct DigestListView: View {
                     } label: {
                         Text(cat.label)
                             .font(.footnote.weight(isSel ? .bold : .medium))
-                            .foregroundStyle(isSel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                            .foregroundStyle(isSel ? Color.white : IcePalette.inkSecondary)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 38)
                             .contentShape(Rectangle())
                             .background(
                                 Capsule(style: .continuous)
-                                    .fill(isSel ? IcePalette.glacier : Color.clear)
+                                    .fill(isSel ? IcePalette.sky : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)

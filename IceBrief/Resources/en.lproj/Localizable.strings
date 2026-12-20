@@ -34,7 +34,7 @@
 "chain.explore" = "Explore chain";
 "chain.map" = "Map";
 "chain.ring" = "Rings";
-"chain.mapKey" = "Area reflects weight. Blue is cool, peach is warm, gray is within ±5°.";
+"chain.mapKey" = "Area shows weight. Blue is cool, gold to orange is warm, pale gray is within ±5°.";
 "chain.ringKey" = "Equal sectors inside, segments outside. A dash indicates missing data.";
 "chain.weight" = "Weight";
 "chain.observation" = "Unweighted";
@@ -129,3 +129,7 @@
 "阅读模式" = "Reading mode";
 "完整原版" = "Full article";
 "速读摘要" = "Summary";
+"watch.up %lld" = "Up %lld";
+"watch.flat %lld" = "Flat %lld";
+"watch.down %lld" = "Down %lld";
+"watch.addSymbol" = "Symbol or name, e.g. NVDA";

@@ -139,13 +139,12 @@ struct ProFinancialChartView: View {
                     } label: {
                         Text(style.rawValue)
                             .font(.system(size: 11.5, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                            .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
                             .padding(.horizontal, 8)
                             .frame(minHeight: 32)
                             .background(
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(sel ? Color.white : Color.clear)
-                                    .shadow(color: sel ? Color.black.opacity(0.06) : .clear, radius: 2, y: 1)
+                                    .fill(sel ? IcePalette.sky : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)
@@ -164,12 +163,12 @@ struct ProFinancialChartView: View {
                         } label: {
                             Text(mode.rawValue)
                                 .font(.caption.weight(sel ? .bold : .medium))
-                                .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                                .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
                                 .padding(.horizontal, 8)
                                 .frame(minHeight: 32)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(sel ? IcePalette.glacier : IcePalette.subSurface.opacity(0.8))
+                                        .fill(sel ? IcePalette.sky : IcePalette.subSurface.opacity(0.8))
                                 )
                         }
                         .buttonStyle(.plain)
@@ -321,7 +320,7 @@ struct ProFinancialChartView: View {
                 ForEach(bars.indices, id: \.self) { idx in
                     let bar = bars[idx]
                     let xVal = Double(idx)
-                    let color = bar.isGain ? IcePalette.sage : IcePalette.coral
+                    let color = bar.isGain ? IcePalette.gainMark : IcePalette.lossMark
                     let bodyLow = min(bar.open, bar.close)
                     let bodyHigh = max(bar.open, bar.close)
                     let isFlat = (bodyHigh - bodyLow) < dojiHalfBody * 2
@@ -356,7 +355,7 @@ struct ProFinancialChartView: View {
                     )
                     .foregroundStyle(
                         LinearGradient(
-                            colors: [lineColor.opacity(0.18), lineColor.opacity(0.01)],
+                            colors: [lineColor.opacity(0.30), lineColor.opacity(0.01)],
                             startPoint: .top,
                             endPoint: .bottom
                         )
@@ -641,12 +640,12 @@ struct ProFinancialChartView: View {
                     } label: {
                         Text(mode.rawValue)
                             .font(.caption2.weight(sel ? .bold : .medium))
-                            .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                            .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
                             .padding(.horizontal, 7)
                             .frame(minHeight: 32)
                             .background(
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(sel ? IcePalette.glacier : Color.clear)
+                                    .fill(sel ? IcePalette.sky : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)
@@ -702,14 +701,14 @@ struct ProFinancialChartView: View {
                 ForEach(bars.indices, id: \.self) { idx in
                     let bar = bars[idx]
                     let isSel = selectedBarIndex == idx
-                    let c = bar.isGain ? IcePalette.sage : IcePalette.coral
+                    let c = bar.isGain ? IcePalette.gainMark : IcePalette.lossMark
                     RectangleMark(
                         xStart: .value("左", Double(idx) - barHalfW),
                         xEnd: .value("右", Double(idx) + barHalfW),
                         yStart: .value("底", 0.0),
                         yEnd: .value("量", bar.volume)
                     )
-                    .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.42))
+                    .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.65))
                     .cornerRadius(0.8)
                 }
                 lineOverlaySeries(ind.volMa5, name: "VMA5", color: IcePalette.amber, width: 1.0)
@@ -752,7 +751,7 @@ struct ProFinancialChartView: View {
                             yStart: .value("零", min(0.0, h)),
                             yEnd: .value("柱", max(0.0, h))
                         )
-                        .foregroundStyle(h >= 0 ? IcePalette.sage.opacity(0.68) : IcePalette.coral.opacity(0.68))
+                        .foregroundStyle(h >= 0 ? IcePalette.gainMark : IcePalette.lossMark)
                         .cornerRadius(0.6)
                     }
                 }

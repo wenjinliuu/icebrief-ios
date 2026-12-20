@@ -101,12 +101,12 @@ struct CrossAssetDetailView: View {
                             } label: {
                                 Text(r.rawValue)
                                     .font(.footnote.weight(sel ? .bold : .medium))
-                                    .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                                    .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
                                     .frame(maxWidth: .infinity)
                                     .frame(minHeight: 40)
                                     .background(
                                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .fill(sel ? IcePalette.glacier : Color.clear)
+                                            .fill(sel ? IcePalette.sky : Color.clear)
                                     )
                             }
                             .buttonStyle(.plain)

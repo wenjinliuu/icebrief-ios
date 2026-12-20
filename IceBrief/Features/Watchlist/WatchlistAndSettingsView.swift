@@ -16,7 +16,60 @@ private enum WatchlistSegment: Int, CaseIterable, Identifiable {
     }
 }
 
-/// 纯粹的纯白券商级自选中心（账号、BYOK、推送与合规已迁至首页设置）
+/// Counts correspond only to the changes shown in this watchlist, not a portfolio return.
+struct WatchlistBreadth: Equatable {
+    private(set) var up = 0
+    private(set) var flat = 0
+    private(set) var down = 0
+    var total: Int { up + flat + down }
+
+    init(changes: [Double?]) {
+        for case let change? in changes where change.isFinite {
+            if change > 0 { up += 1 }
+            else if change < 0 { down += 1 }
+            else { flat += 1 }
+        }
+    }
+}
+
+private struct BreadthStrip: View {
+    let counts: WatchlistBreadth
+
+    var body: some View {
+        if counts.total > 1 {
+            VStack(spacing: 9) {
+                HStack(spacing: 12) {
+                    Label {
+                        Text("watch.up \(counts.up)")
+                    } icon: { Image(systemName: "arrow.up.right") }
+                    .foregroundStyle(IcePalette.sage)
+                    Text("watch.flat \(counts.flat)").foregroundStyle(IcePalette.inkSecondary)
+                    Spacer(minLength: 0)
+                    Label {
+                        Text("watch.down \(counts.down)")
+                    } icon: { Image(systemName: "arrow.down.right") }
+                    .foregroundStyle(IcePalette.coral)
+                }
+                .font(.footnote.weight(.semibold).monospacedDigit())
+                .accessibilityElement(children: .combine)
+                GeometryReader { proxy in
+                    let unit = proxy.size.width / CGFloat(counts.total)
+                    HStack(spacing: 0) {
+                        IcePalette.gainMark.frame(width: unit * CGFloat(counts.up))
+                        IcePalette.inkTertiary.opacity(0.38).frame(width: unit * CGFloat(counts.flat))
+                        IcePalette.lossMark.frame(width: unit * CGFloat(counts.down))
+                    }
+                    .clipShape(Capsule())
+                }
+                .frame(height: 6)
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+        }
+    }
+}
+
 struct WatchlistAndSettingsView: View {
     @Bindable var store: AppStore
 
@@ -112,10 +165,11 @@ struct WatchlistAndSettingsView: View {
         // 快速添加栏
         HStack(spacing: 10) {
             HStack(spacing: 7) {
-                Image(systemName: "plus")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.inkTertiary)
-                TextField("添加代码（如 NVDA、2330、台积电）", text: $newTickerInput)
+                Image(systemName: "plus.circle.fill")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(IcePalette.sky)
+                TextField("watch.addSymbol", text: $newTickerInput,
+                          prompt: Text("watch.addSymbol").foregroundStyle(IcePalette.inkTertiary))
                     .font(.subheadline)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
@@ -155,6 +209,9 @@ struct WatchlistAndSettingsView: View {
             )
             .padding(.vertical, 56)
         } else {
+            BreadthStrip(counts: WatchlistBreadth(changes: store.watchlist.map {
+                store.resolvedQuote(for: $0).changePct
+            }))
             HStack {
                 Text("标的 · 共 \(store.watchlist.count) 只")
                     .font(.caption.weight(.medium))

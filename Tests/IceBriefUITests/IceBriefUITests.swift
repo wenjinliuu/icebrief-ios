@@ -259,7 +259,17 @@ final class IceBriefUITests: XCTestCase {
         if exploreTab.waitForExistence(timeout: 4) {
             exploreTab.tap()
             _ = app.navigationBars["探索"].waitForExistence(timeout: 5)
-            capture("16_explore_ai_chain")
+            let rings = app.buttons["双环"]
+            if rings.waitForExistence(timeout: 6) {
+                capture("16_explore_ai_chain")
+                rings.tap()
+                let matrix = app.buttons["矩形"]
+                XCTAssertTrue(matrix.waitForExistence(timeout: 4))
+                XCTAssertTrue(rings.isSelected)
+                capture("16b_explore_ai_rings")
+                matrix.tap()
+                XCTAssertTrue(matrix.isSelected)
+            }
             let macroBtn = app.buttons["宏观脉冲"]
             if macroBtn.waitForExistence(timeout: 3) {
                 macroBtn.tap()

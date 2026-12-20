@@ -141,8 +141,8 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(store.storeKit.isProActive ? "IceBrief Pro 生效中" : "升级 IceBrief Pro")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(IcePalette.ink)
+                            .font(.headline.bold())
+                            .foregroundStyle(IcePalette.sky)
                         if store.storeKit.isProActive {
                             IcePillBadge("已解锁", color: IcePalette.sage)
                         }
@@ -181,7 +181,11 @@ struct SettingsView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("settings.keys", systemImage: "key.fill")
+                        Label {
+                            Text("settings.keys")
+                        } icon: {
+                            Image(systemName: "key.fill").foregroundStyle(IcePalette.indigo)
+                        }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(IcePalette.ink)
                         Spacer()

@@ -542,11 +542,7 @@ struct TodayRadarView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
-                                    Image(systemName: kind.systemImage)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(accent)
-                                        .frame(width: 28, height: 28)
-                                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    ReportGlyph(kind: kind)
                                     Spacer()
                                     Text(ch?.latestDate.map { String($0.suffix(5)) } ?? "最新")
                                         .font(.caption.weight(.medium))
@@ -1063,7 +1059,7 @@ struct BrokerageQuoteTrailingView: View {
                 HStack(spacing: 3) {
                     if isLive {
                         Circle()
-                            .fill(IcePalette.sage)
+                            .fill(IcePalette.gainMark)
                             .frame(width: 5, height: 5)
                     }
                     Text(price >= 1000 ? String(format: "$%.1f", price) : String(format: "$%.2f", price))
@@ -1073,14 +1069,14 @@ struct BrokerageQuoteTrailingView: View {
                         .contentTransition(.numericText(value: price))
                 }
             }
-            if let chg = changePct {
+            if let chg = changePct, chg.isFinite {
                 let c = IcePalette.changeColor(chg)
                 Text(IceFormat.signedPercent(chg, digits: 2))
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(c)
-                    .frame(minWidth: 72, minHeight: 24)
-                    .background(c.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(Color.white)
+                    .frame(minWidth: 76, minHeight: 26)
+                    .background(c, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             } else if price == nil {
                 Text("查看详情")
                     .font(.caption.weight(.semibold))

@@ -583,12 +583,12 @@ struct StockHubView: View {
                         } label: {
                             Text(r.rawValue)
                                 .font(.footnote.weight(sel ? .bold : .medium))
-                                .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                                .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
                                 .frame(maxWidth: .infinity)
                                 .frame(minHeight: 40)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(sel ? IcePalette.glacier : Color.clear)
+                                        .fill(sel ? IcePalette.sky : Color.clear)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -892,9 +892,9 @@ struct StockHubView: View {
                     ForEach(Array(visible.enumerated()), id: \.element.id) { idx, pt in
                         let barColor: Color = {
                             guard let cs = pt.callShare else { return IcePalette.hairline }
-                            if cs >= 0.58 { return IcePalette.sky }
-                            if cs <= 0.42 { return IcePalette.coral }
-                            return IcePalette.aqua
+                            if cs >= 0.58 { return IcePalette.coldMark }
+                            if cs <= 0.42 { return IcePalette.lossMark }
+                            return IcePalette.turquoise
                         }()
                         BarMark(
                             x: .value("日", idx),

@@ -2,41 +2,46 @@ import SwiftUI
 
 /// Small text and controls use high-contrast ink. Luminous colors are reserved for marks.
 public enum IcePalette {
-    public static let sky = HeatScale.color(0x006fc4)
-    public static let deepFrost = HeatScale.color(0x005f9f)
-    public static let aqua = HeatScale.color(0x00757b)
-    public static let blueLight = HeatScale.color(0x129af2)
-    public static let mintLight = HeatScale.color(0x13bcbc)
+    public static let sky = HeatScale.color(0x075be1)
+    public static let deepFrost = HeatScale.color(0x124ccf)
+    public static let aqua = HeatScale.color(0x006f74)
+    public static let blueLight = HeatScale.color(0x009fff)
+    public static let mintLight = HeatScale.color(0x00d9b8)
     public static let brandGradient = LinearGradient(
         colors: [sky, blueLight, mintLight], startPoint: .leading, endPoint: .trailing
     )
-    public static let glacier = HeatScale.color(0xe6f5ff)
-    public static let iceMist = HeatScale.color(0xf5fbff)
+    public static let glacier = HeatScale.color(0xdcefff)
+    public static let iceMist = HeatScale.color(0xf1faff)
 
-    public static let sage = HeatScale.color(0x00795e)
-    public static let amber = HeatScale.color(0xb74221)
-    public static let coral = HeatScale.color(0xc62e52)
-    public static let indigo = HeatScale.color(0x375dc3)
-    public static let wisteria = HeatScale.color(0x6255b6)
-    public static let rose = HeatScale.color(0xb03e68)
-    public static let warming = HeatScale.color(0xf47755)
+    public static let sage = HeatScale.color(0x007755)
+    public static let amber = HeatScale.color(0xbd3907)
+    public static let coral = HeatScale.color(0xd3154b)
+    public static let indigo = HeatScale.color(0x5247de)
+    public static let wisteria = HeatScale.color(0x763ed8)
+    public static let rose = HeatScale.color(0xc01872)
+    public static let warming = HeatScale.color(0xff7140)
+    static let turquoise = HeatScale.color(0x008b9b)
+    static let gainMark = HeatScale.color(0x00a576)
+    static let lossMark = HeatScale.color(0xff3868)
+    static let sun = HeatScale.color(0xffc141)
+    static let coldMark = HeatScale.color(0x006eff)
     public static let radarLine = sky
 
     public static let canvasWhite = Color.white
     public static let frostTop = iceMist
     public static let frostBottom = canvasWhite
-    public static let subSurface = HeatScale.color(0xf1f7fb)
-    public static let sectionBand = HeatScale.color(0xf3f8fc)
+    public static let subSurface = HeatScale.color(0xeff6ff)
+    public static let sectionBand = HeatScale.color(0xf4f8ff)
     public static let editorialWhite = canvasWhite
-    public static let ink = HeatScale.color(0x10283d)
-    public static let inkSecondary = HeatScale.color(0x455f74)
-    public static let inkTertiary = HeatScale.color(0x5e7285)
-    public static let hairline = HeatScale.color(0xdfeaf2)
+    public static let ink = HeatScale.color(0x0a1a38)
+    public static let inkSecondary = HeatScale.color(0x405675)
+    public static let inkTertiary = HeatScale.color(0x556a86)
+    public static let hairline = HeatScale.color(0xe1ebf7)
     public static let heroBorder = HeatScale.color(0xd4e8f5)
 
     /// Text uses high-contrast inks. The gradient endpoints are for chart fills.
     public static func thermalColor(for temperature: Double) -> Color {
-        if temperature < -5 { return deepFrost }
+        if temperature < -5 { return sky }
         if temperature > 5 { return amber }
         return inkSecondary
     }
@@ -449,7 +454,7 @@ public struct IcePillBadge: View, Equatable {
             .padding(.vertical, 3)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(filled ? color : color.opacity(0.075))
+                    .fill(filled ? color : color.opacity(0.09))
             )
     }
 }
@@ -485,5 +490,35 @@ public extension View {
     func iceSubTile(cornerRadius: CGFloat = 10) -> some View {
         self
             .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+/// A consistent channel mark in the Today rail and the digest index.
+struct ReportGlyph: View {
+    let kind: DailyReportKind
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
+
+    init(kind: DailyReportKind) { self.kind = kind }
+
+    private var highlight: Color {
+        switch kind {
+        case .premarket: IcePalette.coldMark
+        case .option: IcePalette.turquoise
+        case .research: IcePalette.wisteria
+        }
+    }
+
+    var body: some View {
+        let size = min(side, 42)
+        Image(systemName: kind.systemImage)
+            .font(.system(size: size * 0.51, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(
+                LinearGradient(colors: [highlight, IcePalette.accentColor(kind.rawValue)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: .rect(cornerRadius: size * 0.32)
+            )
+            .accessibilityHidden(true)
     }
 }

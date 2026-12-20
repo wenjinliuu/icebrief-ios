@@ -26,8 +26,9 @@ struct GlobalSearchView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(IcePalette.inkTertiary)
-                        TextField("search.prompt", text: $query)
+                            .foregroundStyle(IcePalette.sky)
+                        TextField("search.prompt", text: $query,
+                                  prompt: Text("search.prompt").foregroundStyle(IcePalette.inkTertiary))
                             .font(.subheadline)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
@@ -55,6 +56,7 @@ struct GlobalSearchView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 46)
                     .background(IcePalette.subSurface, in: Capsule())
+                    .overlay { Capsule().strokeBorder(IcePalette.blueLight.opacity(0.32), lineWidth: 1).allowsHitTesting(false) }
 
                     Button("取消") {
                         dismiss()
