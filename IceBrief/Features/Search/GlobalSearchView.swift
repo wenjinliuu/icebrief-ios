@@ -6,7 +6,7 @@ struct GlobalSearchView: View {
     @State private var query = ""
     @State private var result: SearchResponseDTO?
     @State private var isSearching = false
-    @State private var searchTask: Task<Void, Never>?
+    @State private var searchFailed = false
     @FocusState private var isFieldFocused: Bool
 
     private let quickTickers: [(symbol: String, label: String)] = [
@@ -27,12 +27,13 @@ struct GlobalSearchView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(IcePalette.inkTertiary)
-                        TextField("代码（NVDA / 2330）、AI 环节或冰析", text: $query)
+                        TextField("search.prompt", text: $query)
                             .font(.subheadline)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                             .submitLabel(.search)
                             .focused($isFieldFocused)
+                            .accessibilityIdentifier("global_search_field")
                             .onSubmit {
                                 if let sym = LocalSymbolResolver.resolve(query) {
                                     dismiss()
@@ -48,17 +49,19 @@ struct GlobalSearchView: View {
                                     .foregroundStyle(IcePalette.inkTertiary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel("search.clear")
                         }
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 40)
-                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .frame(minHeight: 46)
+                    .background(IcePalette.subSurface, in: Capsule())
 
                     Button("取消") {
                         dismiss()
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(IcePalette.inkSecondary)
+                    .foregroundStyle(IcePalette.sky)
+                    .accessibilityIdentifier("search_cancel")
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -70,14 +73,12 @@ struct GlobalSearchView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if trimmed.isEmpty {
-                            Text("支持美股代码、多地映射（2330 → TSM、000660 → SKHY、9988 → BABA）、中文简称与 AI 产业链环节。")
+                            Text("search.hint")
                                 .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(3)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 14)
-
-                            IceSectionBand()
 
                             Text("热门观察")
                                 .font(.footnote.weight(.bold))
@@ -263,7 +264,12 @@ struct GlobalSearchView: View {
                                 }
                             }
 
-                            if !isSearching,
+                            if searchFailed {
+                                Label("search.unavailable", systemImage: "wifi.exclamationmark")
+                                    .font(.footnote)
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .padding(16)
+                            } else if !isSearching,
                                LocalSymbolResolver.resolve(trimmed) == nil,
                                (result?.stocks.isEmpty ?? true),
                                (result?.segments.isEmpty ?? true),
@@ -278,6 +284,7 @@ struct GlobalSearchView: View {
                         }
                     }
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
                 .background(Color.white)
             }
@@ -286,8 +293,8 @@ struct GlobalSearchView: View {
             .onAppear {
                 isFieldFocused = true
             }
-            .onChange(of: query) { _, next in
-                scheduleSearch(for: next)
+            .task(id: query) {
+                await search(query)
             }
         }
     }
@@ -301,22 +308,22 @@ struct GlobalSearchView: View {
             .padding(.bottom, 4)
     }
 
-    private func scheduleSearch(for raw: String) {
-        searchTask?.cancel()
+    private func search(_ raw: String) async {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            result = nil
-            isSearching = false
-            return
+        result = nil
+        searchFailed = false
+        isSearching = !trimmed.isEmpty
+        guard isSearching else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(220))
+            let matches = try await store.api.search(query: trimmed)
+            try Task.checkCancellation()
+            guard raw == query else { return }
+            result = matches
+        } catch {
+            guard !Task.isCancelled, raw == query else { return }
+            searchFailed = true
         }
-        searchTask = Task {
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            guard !Task.isCancelled else { return }
-            isSearching = true
-            defer { isSearching = false }
-            if let res = try? await store.api.search(query: trimmed) {
-                result = res
-            }
-        }
+        isSearching = false
     }
 }

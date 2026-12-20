@@ -67,6 +67,7 @@ enum ChainLayout {
 struct ChainHeatMap: View {
     let layers: [ExploreLayerDTO]
     @Binding var selection: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ring = false
     @State private var segmentID: String?
     private var current: ExploreLayerDTO? { layers.first { $0.layer == selection } }
@@ -108,7 +109,10 @@ struct ChainHeatMap: View {
                 }
                 .buttonStyle(.plain)
             }
-            if let current { detail(current) }
+            if let current {
+                detail(current)
+                    .transition(.opacity)
+            }
         }
         .foregroundStyle(IcePalette.ink)
         .sensoryFeedback(.selection, trigger: selection)
@@ -118,8 +122,10 @@ struct ChainHeatMap: View {
     }
 
     private func choose(_ item: ExploreLayerDTO) {
-        selection = selection == item.layer ? nil : item.layer
-        segmentID = nil
+        withAnimation(reduceMotion ? nil : IceSpring.crisp) {
+            selection = selection == item.layer ? nil : item.layer
+            segmentID = nil
+        }
     }
 
     private func cell(_ tile: ChainLayout.Tile) -> some View {
@@ -135,7 +141,7 @@ struct ChainHeatMap: View {
                 Text(item.heatLabel).font(.system(size: compact ? 16 : 21, weight: .bold)).monospacedDigit()
             }
             .lineLimit(1).minimumScaleFactor(0.57)
-            .foregroundStyle(HeatScale.color(0x020d19))
+            .foregroundStyle(IcePalette.ink)
             .padding(.horizontal, tile.frame.width < 65 ? 4 : 10)
             .padding(.vertical, compact ? 6 : 11)
             .frame(width: max(1, tile.frame.width - 4), height: max(1, tile.frame.height - 4), alignment: .leading)
@@ -143,12 +149,13 @@ struct ChainHeatMap: View {
             .overlay {
                 if selection == item.layer {
                     shape.strokeBorder(.white, lineWidth: 4)
-                    shape.strokeBorder(IcePalette.ink, lineWidth: 1.8)
+                    shape.strokeBorder(IcePalette.deepFrost, lineWidth: 2)
                 }
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.layer + " " + item.heatLabel)
+        .accessibilityAddTraits(selection == item.layer ? .isSelected : [])
     }
 
     private var rings: some View {
@@ -185,6 +192,7 @@ struct ChainHeatMap: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.layer + " " + item.heatLabel)
+        .accessibilityAddTraits(selection == item.layer ? .isSelected : [])
         let segments = item.plotted
         let width = step / Double(max(1, segments.count))
         ForEach(Array(segments.enumerated()), id: \.element.id) { j, segment in

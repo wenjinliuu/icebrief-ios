@@ -274,8 +274,9 @@ public struct BYOKKeyMetrics: Codable, Equatable, Sendable {
     public let dividendYield: Double?
 
     public var hasAnyMetric: Bool {
-        peTTM != nil || psTTM != nil || pbQuarterly != nil || grossMarginTTM != nil
-            || netMarginTTM != nil || roeTTM != nil || week52High != nil || beta != nil
+        [peTTM, forwardPE, psTTM, pbQuarterly, grossMarginTTM, netMarginTTM, roeTTM,
+         revenueGrowthYoy, epsGrowthYoy, debtToEquity, week52High, week52Low, beta,
+         dividendYield].contains { $0 != nil }
     }
 }
 
@@ -324,6 +325,11 @@ public struct BYOKStockEnrichment: Equatable, Sendable {
     public var recommendation: BYOKRecommendationTrend?
     public var insiderSentiment: BYOKInsiderSentiment?
     public var upcomingEarnings: BYOKUpcomingEarnings?
+
+    var hasRangeOrConsensus: Bool {
+        if let lo = metrics?.week52Low, let hi = metrics?.week52High, hi > lo { return true }
+        return (recommendation?.total ?? 0) > 0
+    }
 
     public var hasFundamentals: Bool {
         profile != nil || (metrics?.hasAnyMetric == true) || recommendation != nil || insiderSentiment != nil || upcomingEarnings != nil
@@ -1134,13 +1140,13 @@ public actor BYOKMarketClient {
             return nil
         }
         let res = BYOKKeyMetrics(
-            peTTM: num("peTTM", "peBasicExclExtraTTM", "peNormalizedAnnual"),
+            peTTM: num("peTTM", "peBasicExclExtraTTM"),
             forwardPE: num("forwardPE"),
-            psTTM: num("psTTM", "psAnnual"),
+            psTTM: num("psTTM"),
             pbQuarterly: num("pbQuarterly", "pbAnnual"),
-            grossMarginTTM: num("grossMarginTTM", "grossMarginAnnual"),
-            netMarginTTM: num("netProfitMarginTTM", "netProfitMarginAnnual"),
-            roeTTM: num("roeTTM", "roeRfy"),
+            grossMarginTTM: num("grossMarginTTM"),
+            netMarginTTM: num("netProfitMarginTTM"),
+            roeTTM: num("roeTTM"),
             revenueGrowthYoy: num("revenueGrowthTTMYoy", "revenueGrowthQuarterlyYoy"),
             epsGrowthYoy: num("epsGrowthTTMYoy", "epsGrowthQuarterlyYoy"),
             debtToEquity: num("totalDebt/totalEquityQuarterly", "totalDebt/totalEquityAnnual"),

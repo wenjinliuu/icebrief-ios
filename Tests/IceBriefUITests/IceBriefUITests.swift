@@ -7,10 +7,10 @@ final class IceBriefUITests: XCTestCase {
 
     func testLaunchTabsAndIceLabFlow() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-icebrief-static-motion"]
+        app.launchArguments += ["-icebrief-static-motion", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
 
-        // 1. 验证首页纯白聚合雷达（活体冰核 + 指标说明入口 + 跨资产条 + 右上角浮动搜索钮）
+        // 1. 验证首页纯白聚合雷达（活体冰核 + 指标说明入口 + 跨资产条 + 右上角设置与底部搜索）
         let iceCard = app.buttons["ice_index_card"]
         XCTAssertTrue(iceCard.waitForExistence(timeout: 10), "首页今日冰度主舞台未出现")
 
@@ -20,8 +20,10 @@ final class IceBriefUITests: XCTestCase {
         let crossStrip = app.descendants(matching: .any)["cross_asset_strip"]
         XCTAssertTrue(crossStrip.waitForExistence(timeout: 5), "跨资产参考条未出现")
 
-        let floatingSearch = app.buttons["global_floating_search_button"]
-        XCTAssertTrue(floatingSearch.waitForExistence(timeout: 5), "右上角浮动搜索按钮未出现")
+        let settings = app.buttons["home_settings_button"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.tabBars.buttons["设置"].exists)
+        XCTAssertTrue(searchButton(in: app).waitForExistence(timeout: 5))
 
         // 2. 打开冰度全景页（Ice Lab）并验证六面雷达与完成按钮
         iceCard.tap()
@@ -64,21 +66,29 @@ final class IceBriefUITests: XCTestCase {
             XCTAssertTrue(app.navigationBars["自选"].waitForExistence(timeout: 5))
         }
 
-        // 6. 切换独立「设置」Tab（验证游客免登即可进入完整设置页）
-        let settingsTab = tabButton(named: "设置", in: app)
-        if settingsTab.waitForExistence(timeout: 4) {
-            settingsTab.tap()
-            XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
-        }
+        // Search is an action. Cancel should keep the selected tab and its state.
+        XCTAssertTrue(app.navigationBars["自选"].waitForExistence(timeout: 5))
+        searchButton(in: app).tap()
+        let cancel = app.buttons["search_cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(app.navigationBars["自选"].waitForExistence(timeout: 5))
+        tabButton(named: "今日", in: app).tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        let done = app.buttons["settings_done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(iceCard.waitForExistence(timeout: 5))
     }
 
     /// 全应用 6.9 英寸全屏视觉审计与关键交互回归测试：
     /// 逐屏覆盖首页冰度（多周期/0° 轴/四维展开）、跨资产详情 K 线与副图指标、
-    /// 冰度指标说明（7 档直出 + 3D 厚薄/冰裂图）、冰度全景、个股详情（折叠简况/热讯轮播/目标价）、
+    /// 冰度指标说明（7 档直出 + 3D 厚薄/冰裂图）、冰度全景、个股详情（展开估值/热讯轮播/目标价）、
     /// 探索、冰析、自选报价与 BYOK 申请引导页，并保留所有截图附件供 CI 逐屏复查。
     func testFullAppVisualAuditScreenshots() throws {
         let app = XCUIApplication()
-        app.launchArguments += ["-icebrief-static-motion"]
+        app.launchArguments += ["-icebrief-static-motion", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
         app.launch()
 
         let iceCard = app.buttons["ice_index_card"]
@@ -186,29 +196,39 @@ final class IceBriefUITests: XCTestCase {
             capture("11_ice_lab_top")
             app.swipeUp()
             capture("12_ice_lab_radar")
+            app.swipeUp()
+            capture("12b_lab_chain")
+            checkGutters("lab_chain_content", in: app)
+            app.swipeUp()
+            capture("12c_lab_matrix")
+            checkGutters("ice_matrix_grid", in: app)
             labDone.tap()
             _ = iceCard.waitForExistence(timeout: 5)
         }
 
-        // 7. 全局搜索进入 NVDA 个股终端（核对折叠简介 + 热点资讯轮播 + K 线槽 + 概览目标价）
-        let searchBtn = app.buttons["global_floating_search_button"]
+        // 7. 全局搜索进入 NVDA 个股终端（核对折叠估值 + 热点资讯轮播 + K 线槽 + 概览目标价）
+        let searchBtn = searchButton(in: app)
+        XCTAssertTrue(searchBtn.waitForExistence(timeout: 5))
         if searchBtn.waitForExistence(timeout: 4) {
             searchBtn.tap()
             let nvdaQuick = app.buttons["quick_ticker_NVDA"]
-            if nvdaQuick.waitForExistence(timeout: 5) {
+            XCTAssertTrue(nvdaQuick.waitForExistence(timeout: 5))
+            capture("12d_search")
+            if nvdaQuick.exists {
                 nvdaQuick.tap()
                 let stockHub = app.descendants(matching: .any)["stock_hub_view"]
                 XCTAssertTrue(stockHub.waitForExistence(timeout: 8), "NVDA 个股详情页未打开")
 
-                let introBtn = app.buttons["stock_collapsible_intro"]
-                _ = introBtn.waitForExistence(timeout: 8)
+                let toggle = app.buttons["stock_metrics_toggle"]
+                XCTAssertTrue(toggle.waitForExistence(timeout: 12))
+                XCTAssertFalse(app.buttons["stock_collapsible_intro"].exists)
                 capture("13_stock_nvda_top")
-
-                if introBtn.exists {
-                    introBtn.tap()
-                    capture("14_stock_nvda_intro_expanded")
-                    introBtn.tap()
-                }
+                toggle.tap()
+                let details = app.descendants(matching: .any)["stock_metrics_details"]
+                XCTAssertTrue(details.waitForExistence(timeout: 5))
+                capture("14_stock_nvda_valuation")
+                toggle.tap()
+                XCTAssertTrue(details.waitForNonExistence(timeout: 5))
                 let firstTarget = app.buttons["overview_target_card_0"]
                 if firstTarget.waitForExistence(timeout: 3) {
                     firstTarget.tap()
@@ -243,6 +263,11 @@ final class IceBriefUITests: XCTestCase {
                 macroBtn.tap()
                 capture("17_explore_macro")
             }
+            let sectors = app.buttons["行业板块"]
+            if sectors.waitForExistence(timeout: 3) {
+                sectors.tap()
+                capture("17b_sectors")
+            }
         }
 
         // 9. 冰析 Tab
@@ -250,7 +275,19 @@ final class IceBriefUITests: XCTestCase {
         if digestTab.waitForExistence(timeout: 4) {
             digestTab.tap()
             _ = app.navigationBars["冰析"].waitForExistence(timeout: 5)
+            let lead = app.buttons["digest_lead"]
+            _ = lead.waitForExistence(timeout: 6)
             capture("18_digest_list")
+            if lead.exists {
+                lead.tap()
+                let summary = app.buttons["速读摘要"]
+                if summary.waitForExistence(timeout: 5) {
+                    summary.tap()
+                    capture("18b_summary")
+                }
+                let back = app.navigationBars.buttons.firstMatch
+                if back.waitForExistence(timeout: 4) { back.tap() }
+            }
         }
 
         // 10. 自选 Tab（核对证券级实时/参考价格与涨跌幅胶囊）
@@ -261,13 +298,17 @@ final class IceBriefUITests: XCTestCase {
             capture("19_watchlist_quotes")
         }
 
-        // 11. 设置 Tab + Multi-BYOK 免费申请引导弹窗
-        let settingsTab = tabButton(named: "设置", in: app)
-        if settingsTab.waitForExistence(timeout: 4) {
-            settingsTab.tap()
-            _ = app.navigationBars["设置"].waitForExistence(timeout: 5)
-            capture("20_settings_tab")
+        // 11. 首页设置 + 行情源配置
+        let home = tabButton(named: "今日", in: app)
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        home.tap()
+        let settings = app.buttons["home_settings_button"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(app.buttons["settings_done"].waitForExistence(timeout: 5))
+        capture("20_settings")
 
+        do {
             let byokBtn = app.buttons["settings_byok_button"]
             if byokBtn.waitForExistence(timeout: 4) {
                 byokBtn.tap()
@@ -276,6 +317,23 @@ final class IceBriefUITests: XCTestCase {
                 guideToggle.tap()
                 capture("21_byok_guide_sheet")
             }
+        }
+    }
+
+    private func searchButton(in app: XCUIApplication) -> XCUIElement {
+        for title in ["搜索", "Search"] {
+            let button = tabButton(named: title, in: app)
+            if button.exists { return button }
+        }
+        return app.tabBars.buttons.element(boundBy: 4)
+    }
+
+    // These sections are data-dependent. Validate the actual content frame before padding.
+    private func checkGutters(_ id: String, in app: XCUIApplication) {
+        let content = app.descendants(matching: .any)[id]
+        if content.waitForExistence(timeout: 2) {
+            XCTAssertGreaterThanOrEqual(content.frame.minX - app.frame.minX, 15)
+            XCTAssertGreaterThanOrEqual(app.frame.maxX - content.frame.maxX, 15)
         }
     }
 

@@ -5,6 +5,7 @@ struct IceLabView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Environment(\.dynamicTypeSize) private var type
     @State private var selectedFacetKind: IceFacetKind?
     @State private var compareFacets = false
     @State private var selectedLayer: String?
@@ -269,6 +270,7 @@ struct IceLabView: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(IceFormat.temperature(overlay.temperature, decimals: 1))
                     .font(.title.bold().monospacedDigit())
+                    .foregroundStyle(IcePalette.ink)
                 Text("market.gap")
                 Text(IceFormat.deltaTemperature(overlay.spreadVsMarket))
                     .foregroundStyle(spreadColor)
@@ -318,7 +320,10 @@ struct IceLabView: View {
                 .foregroundStyle(IcePalette.inkSecondary)
                 .lineSpacing(2)
         }
-        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("lab_chain_content")
+        .padding(.horizontal, 16)
+        .padding(.vertical, 18)
         .background(Color.white)
     }
 
@@ -337,6 +342,7 @@ struct IceLabView: View {
                     Text("market.compare").tag(true)
                 }
                 .pickerStyle(.segmented).frame(maxWidth: 174)
+                .tint(IcePalette.sky)
             }
             Text(compareFacets ? LocalizedStringKey("market.baseline") : LocalizedStringKey("market.legend")).font(.caption).foregroundStyle(IcePalette.inkSecondary)
 
@@ -354,7 +360,7 @@ struct IceLabView: View {
 
             if let activeFacet {
                 let delta = activeFacet.temperature - activeFacet.baseline30d
-                let c = IcePalette.wisteria
+                let c = IcePalette.sky
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -382,7 +388,7 @@ struct IceLabView: View {
                     Spacer()
                 }
                 .padding(12)
-                .background(c.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(IcePalette.iceMist, in: .rect(cornerRadius: 12))
                 .transition(.opacity)
             }
 
@@ -390,7 +396,7 @@ struct IceLabView: View {
                 VStack(spacing: 13) {
                     ForEach(facets) { facet in
                         let delta = facet.temperature - facet.baseline30d
-                        let color = IcePalette.wisteria
+                        let color = IcePalette.sky
                         let isFocused = selectedFacetKind == facet.kind
                         Button {
                             withAnimation(IceSpring.crisp) {
@@ -504,7 +510,7 @@ struct IceLabView: View {
     // MARK: - 5. 8-Tile Interactive Ice Matrix
 
     private var matrixSection: some View {
-        let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: type.isAccessibilitySize ? 2 : 4)
         return VStack(alignment: .leading, spacing: 12) {
             IceSectionHeader("跨资产与核心链矩阵", subtitle: "同一 -50° ～ +50° 冰度标尺", trailingTitle: "点击钻取")
 
@@ -538,9 +544,11 @@ struct IceLabView: View {
                     .iceCrystallinePress()
                 }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("ice_matrix_grid")
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 18)
         .background(Color.white)
     }
 }
@@ -799,7 +807,7 @@ struct IceRadarHexagonChart: View {
                         context.fill(
                             poly,
                             with: .linearGradient(
-                                Gradient(colors: [IcePalette.radarLine.opacity(0.22), IcePalette.radarLine.opacity(0.14)]),
+                                Gradient(colors: [IcePalette.blueLight.opacity(0.25), IcePalette.mintLight.opacity(0.13)]),
                                 startPoint: CGPoint(x: center.x, y: center.y - maxRadius),
                                 endPoint: CGPoint(x: center.x, y: center.y + maxRadius)
                             )
@@ -835,7 +843,7 @@ struct IceRadarHexagonChart: View {
                         center: center
                     )
                     let isSelected = selectedFacet == facet.kind
-                    let c = isSelected ? IcePalette.wisteria : IcePalette.ink
+                    let c = isSelected ? IcePalette.sky : IcePalette.ink
 
                     Button {
                         withAnimation(IceSpring.crisp) {

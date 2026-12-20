@@ -629,48 +629,9 @@ struct StockBYOKFundamentalsCard: View {
     let enrichment: BYOKStockEnrichment
     let currentPrice: Double?
 
-    private var metricCells: [(String, String)] {
-        guard let m = enrichment.metrics else { return [] }
-        var cells: [(String, String)] = []
-        if let mc = enrichment.profile?.marketCapM, mc > 0 {
-            let text = mc >= 1_000_000 ? String(format: "$%.2fT", mc / 1_000_000) : String(format: "$%.1fB", mc / 1_000)
-            cells.append(("总市值", text))
-        }
-        if let v = m.peTTM { cells.append(("市盈率 PE", String(format: "%.1fx", v))) }
-        if let v = m.forwardPE { cells.append(("远期 PE", String(format: "%.1fx", v))) }
-        if let v = m.psTTM { cells.append(("市销率 PS", String(format: "%.1fx", v))) }
-        if let v = m.pbQuarterly { cells.append(("市净率 PB", String(format: "%.1fx", v))) }
-        if let v = m.roeTTM { cells.append(("ROE (TTM)", String(format: "%.1f%%", v))) }
-        if let v = m.grossMarginTTM { cells.append(("毛利率", String(format: "%.1f%%", v))) }
-        if let v = m.revenueGrowthYoy { cells.append(("营收增速", IceFormat.signedPercent(v, digits: 1))) }
-        if let v = m.beta { cells.append(("Beta", String(format: "%.2f", v))) }
-        if let v = m.dividendYield, v > 0 { cells.append(("股息率", String(format: "%.2f%%", v))) }
-        return Array(cells.prefix(9))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            IceSectionHeader("关键估值与共识", trailingTitle: "Finnhub 端侧直连")
-
-            if !metricCells.isEmpty {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3),
-                    alignment: .leading,
-                    spacing: 14
-                ) {
-                    ForEach(metricCells, id: \.0) { title, val in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(title)
-                                .font(.caption)
-                                .foregroundStyle(IcePalette.inkTertiary)
-                            Text(val)
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.ink)
-                        }
-                    }
-                }
-            }
+            IceSectionHeader(String(localized: "quote.consensus"), trailingTitle: "Finnhub")
 
             if let hi = enrichment.metrics?.week52High,
                let lo = enrichment.metrics?.week52Low,

@@ -3,6 +3,7 @@ import SwiftUI
 struct DigestListView: View {
     @Bindable var store: AppStore
     @State private var selectedCategory = "all"
+    @State private var displayedCategory: String?
     @State private var listData: DigestListResponseDTO?
     @State private var loadState: LoadState = .idle
 
@@ -41,7 +42,8 @@ struct DigestListView: View {
                             } label: {
                                 leadEditorialCover(lead)
                             }
-                            .buttonStyle(.plain)
+                            .iceCrystallinePress(scale: 0.99)
+                            .accessibilityIdentifier("digest_lead")
 
                             IceSectionBand()
                         }
@@ -94,13 +96,6 @@ struct DigestListView: View {
             }
             .navigationTitle("冰析")
             .toolbarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    IceFloatingSearchButton(inSystemToolbar: true) {
-                        store.showSearch = true
-                    }
-                }
-            }
             .task(id: selectedCategory) {
                 await load(forceRefresh: false)
                 if store.dailyReports.isEmpty {
@@ -179,21 +174,21 @@ struct DigestListView: View {
                 ForEach(categories) { cat in
                     let isSel = selectedCategory == cat.id
                     Button {
-                        withAnimation(IceSpring.crisp) {
-                            selectedCategory = cat.id
-                        }
+                        selectedCategory = cat.id
                     } label: {
                         Text(cat.label)
                             .font(.footnote.weight(isSel ? .bold : .medium))
-                            .foregroundStyle(isSel ? Color.white : IcePalette.inkSecondary)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 33)
+                            .foregroundStyle(isSel ? IcePalette.deepFrost : IcePalette.inkSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 38)
+                            .contentShape(Rectangle())
                             .background(
                                 Capsule(style: .continuous)
-                                    .fill(isSel ? IcePalette.ink : IcePalette.subSurface)
+                                    .fill(isSel ? IcePalette.glacier : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSel ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -223,7 +218,8 @@ struct DigestListView: View {
                 }
 
                 Text(item.title)
-                    .font(.title3.weight(.bold))
+                    .font(.title2.weight(.bold))
+                    .lineSpacing(3)
                     .foregroundStyle(IcePalette.ink)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
@@ -363,20 +359,25 @@ struct DigestListView: View {
     }
 
     private func load(forceRefresh: Bool) async {
-        if listData == nil {
-            if let cached = await store.api.cachedDigests(category: selectedCategory) {
+        let category = selectedCategory
+        if displayedCategory != category || listData == nil {
+            displayedCategory = category
+            listData = nil
+            loadState = .loading
+            if let cached = await store.api.cachedDigests(category: category) {
+                guard !Task.isCancelled, category == selectedCategory else { return }
                 listData = cached
                 loadState = .loaded(isStale: false)
-            } else {
-                loadState = .loading
             }
         }
         do {
-            let res = try await store.api.fetchDigests(category: selectedCategory, forceRefresh: forceRefresh)
+            let res = try await store.api.fetchDigests(category: category, forceRefresh: forceRefresh)
+            guard !Task.isCancelled, category == selectedCategory else { return }
             listData = res.value
             store.registerDigests(res.value.items)
             loadState = .loaded(isStale: res.isStale)
         } catch {
+            guard !Task.isCancelled, category == selectedCategory else { return }
             if listData == nil {
                 loadState = .failed(error.localizedDescription)
             }

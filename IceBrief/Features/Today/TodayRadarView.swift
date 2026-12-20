@@ -13,6 +13,7 @@ struct TodayRadarView: View {
     @Bindable var store: AppStore
     let zoomNamespace: Namespace.ID
 
+    @State private var showSettings = false
     @State private var showPushSheet = false
     @State private var showFlashSheet = false
     @State private var showGlossarySheet = false
@@ -131,6 +132,10 @@ struct TodayRadarView: View {
                 if store.dailyReports.isEmpty { await store.loadReports() }
             }
             .toolbarVisibility(.hidden, for: .navigationBar)
+            .sheet(isPresented: $showSettings) {
+                SettingsView(store: store)
+                    .presentationDragIndicator(.visible)
+            }
             .sheet(isPresented: $showPushSheet) {
                 PushQuickSheet(store: store)
                     .presentationDetents([.medium])
@@ -160,7 +165,7 @@ struct TodayRadarView: View {
         }
     }
 
-    // MARK: - Editorial Masthead + Floating Liquid Glass Search & Push
+    // MARK: - Editorial Masthead + Settings & Alerts
 
     private var mastheadHeader: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -171,7 +176,7 @@ struct TodayRadarView: View {
                     .foregroundStyle(IcePalette.ink)
 
                 HStack(spacing: 6) {
-                    IceLivePulseDot(color: IcePalette.thermalColor(for: snapshot.compositeTemperature), size: 6)
+                    IceLivePulseDot(color: IcePalette.mintLight, size: 6)
                     Text(store.today?.sessionLabel ?? "公开市场快照 · 同步中")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(IcePalette.inkSecondary)
@@ -181,25 +186,33 @@ struct TodayRadarView: View {
 
             Spacer(minLength: 8)
 
-            // 右上角悬浮 Liquid Glass 搜索 + 提醒圆钮
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    IceFloatingSearchButton {
-                        store.showSearch = true
-                    }
-
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
                     Button {
                         showPushSheet = true
                     } label: {
                         Image(systemName: store.pushRules.enabled ? "bell.badge.fill" : "bell")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(store.pushRules.enabled ? IcePalette.sky : IcePalette.ink)
                             .symbolEffect(.bounce, value: store.pushRules.enabled)
-                            .frame(width: 38, height: 38)
+                            .frame(width: 44, height: 44)
                             .glassEffect(.regular.interactive(), in: .circle)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("推送设置")
+
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(IcePalette.deepFrost)
+                            .frame(width: 44, height: 44)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("设置")
+                    .accessibilityIdentifier("home_settings_button")
                 }
             }
         }
@@ -253,9 +266,9 @@ struct TodayRadarView: View {
         let lab = store.iceLab.flatMap { $0.iceIndex.day == index?.day ? $0 : nil }
         let activeCracks = store.iceLab?.cracks ?? index?.cracks ?? []
         let heroAnimated = store.selectedTab == .today && !store.showIceLab
-            && !showPushSheet && !showFlashSheet && !showGlossarySheet && activeFlashURL == nil
+            && !showSettings && !store.showSearch && !showPushSheet && !showFlashSheet && !showGlossarySheet && activeFlashURL == nil
 
-        return VStack(spacing: 6) {
+        return VStack(spacing: 2) {
             // 顶部独立标题与「指标说明」入口（不嵌套在 ice_index_card 按钮内，确保点击与无障碍完全独立）
             HStack(spacing: 8) {
                 Text("market.temperature")
@@ -274,11 +287,27 @@ struct TodayRadarView: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
                     .background(IcePalette.glacier, in: Capsule(style: .continuous))
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("冰度指标说明")
                 .accessibilityIdentifier("home_glossary_button")
-                Spacer()
+                Spacer(minLength: 4)
+                Button {
+                    store.showIceLab = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text("market.panorama")
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption2.bold())
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(IcePalette.sky)
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
 
             Button {
@@ -299,15 +328,6 @@ struct TodayRadarView: View {
                 facets: snapshot.facets,
                 animated: heroAnimated
             )
-
-            Button {
-                store.showIceLab = true
-            } label: {
-                Label("market.panorama", systemImage: "arrow.up.right")
-                    .font(.footnote.weight(.semibold))
-                    .frame(maxWidth: .infinity, minHeight: 36)
-            }
-            .tint(IcePalette.deepFrost)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
@@ -418,13 +438,10 @@ struct TodayRadarView: View {
     private func pinnedAlertsBlock(_ alerts: [FlashItemDTO]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                IceLivePulseDot(color: IcePalette.amber, size: 6)
+                IceLivePulseDot(color: IcePalette.blueLight, size: 6)
                 Text("每日重点催化")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.amber)
-                Text("时效轮排")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(IcePalette.inkTertiary)
+                    .foregroundStyle(IcePalette.deepFrost)
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -504,7 +521,7 @@ struct TodayRadarView: View {
             }
         }
         .padding(.bottom, 2)
-        .background(IcePalette.amber.opacity(0.035))
+        .background(IcePalette.iceMist)
         .accessibilityIdentifier("today_important_alerts_card")
     }
 
@@ -1014,12 +1031,14 @@ private struct CrossAssetInstrumentBar: View {
                         }
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 5)
             }
             .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.viewAligned)
             .background(Color.white)
 
-            Text("公开延迟参考快照 · 轻点任意跨资产查看 K 线与技术指标 · 非实时交易所报价")
+            Text("assets.delay")
                 .font(.system(size: 10.5))
                 .foregroundStyle(IcePalette.inkTertiary)
                 .padding(.horizontal, 16)
@@ -1055,14 +1074,13 @@ struct BrokerageQuoteTrailingView: View {
                 }
             }
             if let chg = changePct {
-                let c = chg >= 0 ? IcePalette.sage : IcePalette.coral
+                let c = IcePalette.changeColor(chg)
                 Text(IceFormat.signedPercent(chg, digits: 2))
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .background(c, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .foregroundStyle(c)
+                    .frame(minWidth: 72, minHeight: 24)
+                    .background(c.opacity(0.08), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             } else if price == nil {
                 Text("查看详情")
                     .font(.caption.weight(.semibold))
@@ -1399,6 +1417,8 @@ private struct FlashItemRow: View {
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
                                     .background(IcePalette.glacier, in: Capsule(style: .continuous))
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }

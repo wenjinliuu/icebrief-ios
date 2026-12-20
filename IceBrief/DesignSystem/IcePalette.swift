@@ -1,39 +1,38 @@
 import SwiftUI
 
-/// IceBrief V5 — 纯净白「专业券商终端 × 光学冰晶」视觉体系
-/// - 全站回归纯粹 `#FFFFFF` 纸白画布，摒弃浅蓝雾底与重卡片堆叠
-/// - 通过 `0.5pt` 极细分割线、超大等宽数值对比与局部悬浮 iOS 26 Liquid Glass 建立精致层级
+/// Small text and controls use high-contrast ink. Luminous colors are reserved for marks.
 public enum IcePalette {
-    // 品牌光学冰色（克制单主交互色）
-    public static let deepFrost = HeatScale.color(0x0066ac)
-    public static let sky = HeatScale.color(0x008be2)
-    public static let aqua = Color(red: 11 / 255, green: 181 / 255, blue: 170 / 255)        // #0BB5AA 冰川青
-    public static let glacier = Color(red: 237 / 255, green: 246 / 255, blue: 254 / 255)    // #EDF6FE 轻冰高光
-    public static let iceMist = Color(red: 247 / 255, green: 250 / 255, blue: 253 / 255)    // #F7FAFD
+    public static let sky = HeatScale.color(0x006fc4)
+    public static let deepFrost = HeatScale.color(0x005f9f)
+    public static let aqua = HeatScale.color(0x00757b)
+    public static let blueLight = HeatScale.color(0x129af2)
+    public static let mintLight = HeatScale.color(0x13bcbc)
+    public static let brandGradient = LinearGradient(
+        colors: [sky, blueLight, mintLight], startPoint: .leading, endPoint: .trailing
+    )
+    public static let glacier = HeatScale.color(0xe6f5ff)
+    public static let iceMist = HeatScale.color(0xf5fbff)
 
-    // 金融语义色（高对比校准：美股绿涨红跌）
-    public static let sage = HeatScale.color(0x077956)
-    public static let amber = HeatScale.color(0xb03c0d)
-    public static let coral = HeatScale.color(0xc72f46)
-    public static let indigo = Color(red: 52 / 255, green: 92 / 255, blue: 209 / 255)       // #345CD1 宏观 / 利率
-    public static let wisteria = HeatScale.color(0x7855cf)
-    public static let rose = Color(red: 207 / 255, green: 78 / 255, blue: 122 / 255)
+    public static let sage = HeatScale.color(0x00795e)
+    public static let amber = HeatScale.color(0xb74221)
+    public static let coral = HeatScale.color(0xc62e52)
+    public static let indigo = HeatScale.color(0x375dc3)
+    public static let wisteria = HeatScale.color(0x6255b6)
+    public static let rose = HeatScale.color(0xb03e68)
+    public static let warming = HeatScale.color(0xf47755)
+    public static let radarLine = sky
 
-    // 纯白画布与瑞士中性阶梯
     public static let canvasWhite = Color.white
-    public static let frostTop = Color(red: 245 / 255, green: 247 / 255, blue: 250 / 255)   // #F5F7FA
-    public static let frostBottom = Color.white
-    public static let subSurface = Color(red: 245 / 255, green: 247 / 255, blue: 250 / 255) // #F5F7FA 轻中性槽
-    public static let sectionBand = Color(red: 246 / 255, green: 248 / 255, blue: 251 / 255) // #F6F8FB 分区浅带
-    public static let editorialWhite = Color.white
-    public static let ink = HeatScale.color(0x192331)
-    public static let inkSecondary = HeatScale.color(0x626976)
-    public static let inkTertiary = Color(red: 142 / 255, green: 154 / 255, blue: 172 / 255) // #8E9AAC 刻度脚注
-    public static let hairline = Color(red: 232 / 255, green: 237 / 255, blue: 243 / 255)    // #E8EDF3 0.5pt 券商细线
-    public static let heroBorder = Color(red: 222 / 255, green: 232 / 255, blue: 244 / 255)  // #DEE8F4 极轻棱边
-
-    public static let warming = HeatScale.color(0xff5811)
-    public static let radarLine = HeatScale.color(0x805ce0)
+    public static let frostTop = iceMist
+    public static let frostBottom = canvasWhite
+    public static let subSurface = HeatScale.color(0xf1f7fb)
+    public static let sectionBand = HeatScale.color(0xf3f8fc)
+    public static let editorialWhite = canvasWhite
+    public static let ink = HeatScale.color(0x10283d)
+    public static let inkSecondary = HeatScale.color(0x455f74)
+    public static let inkTertiary = HeatScale.color(0x5e7285)
+    public static let hairline = HeatScale.color(0xdfeaf2)
+    public static let heroBorder = HeatScale.color(0xd4e8f5)
 
     /// Text uses high-contrast inks. The gradient endpoints are for chart fills.
     public static func thermalColor(for temperature: Double) -> Color {
@@ -64,8 +63,10 @@ public enum IcePalette {
     /// 语义名到品牌色映射（用于日报频道等）
     public static func accentColor(_ name: String) -> Color {
         switch name.lowercased() {
-        case "amber", "premarket": return amber
-        case "wisteria", "option": return wisteria
+        case "amber": return amber
+        case "premarket": return sky
+        case "wisteria": return wisteria
+        case "option": return aqua
         case "aqua": return aqua
         case "sage": return sage
         case "coral": return coral
@@ -75,6 +76,11 @@ public enum IcePalette {
     }
 
     /// 客观涨跌 / 方向语义色（美股绿涨红跌）
+    public static func changeColor(_ change: Double) -> Color {
+        guard change.isFinite, change != 0 else { return inkSecondary }
+        return change > 0 ? sage : coral
+    }
+
     public static func toneColor(_ tone: String) -> Color {
         switch tone.lowercased() {
         case "bull", "up", "call": return sage
@@ -183,7 +189,7 @@ public struct IceSectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.headline.bold())
                     .tracking(-0.2)
                     .foregroundStyle(IcePalette.ink)
                 if let subtitle, !subtitle.isEmpty {
@@ -228,11 +234,11 @@ public struct IceHairline: View {
     }
 }
 
-/// 专业证券页面级 6pt 极浅分区带（在纯白直铺布局中优雅区隔大模块，零卡片笨重感）
+/// 专业证券页面级 5pt 极浅分区带（在纯白直铺布局中优雅区隔大模块，零卡片笨重感）
 public struct IceSectionBand: View {
-    public var height: CGFloat = 7
+    public var height: CGFloat = 5
 
-    public init(height: CGFloat = 7) {
+    public init(height: CGFloat = 5) {
         self.height = height
     }
 
@@ -396,7 +402,7 @@ public struct IceRangeGaugeView: View, Equatable {
             ctx.fill(
                 Path(roundedRect: fillRect, cornerRadius: trackH / 2),
                 with: .linearGradient(
-                    Gradient(colors: [IcePalette.sky, IcePalette.aqua]),
+                    Gradient(colors: [IcePalette.sky, IcePalette.mintLight]),
                     startPoint: CGPoint(x: 0, y: size.height / 2),
                     endPoint: CGPoint(x: medX, y: size.height / 2)
                 )
@@ -436,14 +442,14 @@ public struct IcePillBadge: View, Equatable {
 
     public var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.caption2.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(filled ? Color.white : color)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                Capsule(style: .continuous)
-                    .fill(filled ? color : color.opacity(0.10))
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(filled ? color : color.opacity(0.075))
             )
     }
 }

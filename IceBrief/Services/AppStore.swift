@@ -62,7 +62,7 @@ public final class AppStore {
     public let push: PushNotificationService
     private var modelContext: ModelContext?
 
-    // Tab 导航、全屏 Push 路由栈与右上角浮动搜索
+    // Tab 导航、全屏 Push 路由栈与独立搜索入口
     public var selectedTab: AppTab = .today
     public var todayPath = NavigationPath()
     public var explorePath = NavigationPath()
@@ -304,7 +304,7 @@ public final class AppStore {
             digestPath.append(route)
         case .watchlist:
             watchlistPath.append(route)
-        case .settings:
+        case .search:
             selectedTab = .today
             todayPath.append(route)
         }
@@ -408,7 +408,7 @@ public final class AppStore {
             digestPath.append(route)
         case .watchlist:
             watchlistPath.append(route)
-        case .settings:
+        case .search:
             selectedTab = .today
             todayPath.append(route)
         }

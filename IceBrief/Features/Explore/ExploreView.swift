@@ -59,13 +59,6 @@ struct ExploreView: View {
             }
             .navigationTitle("探索")
             .toolbarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    IceFloatingSearchButton(inSystemToolbar: true) {
-                        store.showSearch = true
-                    }
-                }
-            }
             .task {
                 if store.explore == nil {
                     await store.loadExplore()
@@ -137,7 +130,7 @@ struct ExploreView: View {
                     .foregroundStyle(IcePalette.inkSecondary)
                 Spacer()
                 if !store.followedSegments.isEmpty {
-                    IcePillBadge("已关注 \(store.followedSegments.count)", color: IcePalette.amber)
+                    IcePillBadge("已关注 \(store.followedSegments.count)", color: IcePalette.aqua)
                 }
                 if store.activeExploreLayer != nil {
                     Button("查看全部层") {
@@ -424,7 +417,7 @@ private struct ExploreSegmentCardView: View {
                 Button(action: onToggleFollow) {
                     Image(systemName: isFollowed ? "star.fill" : "star")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(isFollowed ? IcePalette.amber : IcePalette.inkTertiary)
+                        .foregroundStyle(isFollowed ? IcePalette.sky : IcePalette.inkTertiary)
                         .symbolEffect(.bounce, value: isFollowed)
                         .frame(width: 28, height: 28)
                 }

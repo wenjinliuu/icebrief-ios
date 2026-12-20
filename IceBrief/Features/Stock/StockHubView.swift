@@ -13,7 +13,7 @@ private enum StockDetailTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-/// 专业券商级全屏个股终端（纯白直铺报价 + 可折叠简介 + 热点资讯轮播 + 全指标 K 线 + 右侧投行目标价悬浮窗）
+/// 专业券商级全屏个股终端（纯白直铺报价 + 可折叠估值 + 热点资讯轮播 + 全指标 K 线 + 右侧投行目标价悬浮窗）
 struct StockHubView: View {
     let symbol: String
     @Bindable var store: AppStore
@@ -24,7 +24,6 @@ struct StockHubView: View {
     @State private var optionWindowDays: Int = 14
     @State private var selectedBarIndex: Int?
     @State private var selectedOptionIndex: Int?
-    @State private var isIntroExpanded = false
     @State private var selectedOverviewTargetCluster: AnalystTargetCluster?
     @State private var overviewTargetPopoverIdx = 0
 
@@ -100,11 +99,18 @@ struct StockHubView: View {
                     // 1. 纯白直铺报价头 + 盘口/关键指标横带
                     brokerageQuoteHeader(hub, effectivePrice: effectivePrice)
 
-                    // 1.5 可折叠精简公司简介（默认紧凑 2 行，点击原地展开全貌）
-                    if let profile = hub.fundamentals?.profile,
-                       let summary = profile.summaryZh, !summary.isEmpty {
-                        collapsibleCompanyIntro(profile: profile, summary: summary)
-                    }
+                    StockValuationStrip(
+                        valuation: StockValuation(
+                            financials: hub.fundamentals?.financials,
+                            price: effectivePrice,
+                            priceDay: byokEnrichment.quote != nil ? hub.asOf :
+                                (visibleBYOKBars.last?.date ?? hub.quoteSnapshot?.asOf ?? hub.asOf),
+                            providerPE: byokEnrichment.metrics?.peTTM,
+                            mappedListing: hub.globalCode?.isEmpty == false
+                        ),
+                        enrichment: byokEnrichment,
+                        referenceClose: byokEnrichment.quote?.prevClose ?? hub.quoteSnapshot?.refClose
+                    )
 
                     // 1.8 K 线上方独立热点资讯轮播条（专业券商终端跑马灯）
                     if !hotNews.isEmpty {
@@ -200,7 +206,7 @@ struct StockHubView: View {
                     store.toggleWatchlist(canonicalSymbol)
                 } label: {
                     Image(systemName: watched ? "star.fill" : "star")
-                        .foregroundStyle(watched ? IcePalette.amber : IcePalette.ink)
+                        .foregroundStyle(watched ? IcePalette.sky : IcePalette.ink)
                         .symbolEffect(.bounce, value: watched)
                 }
                 .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: watched)
@@ -379,13 +385,19 @@ struct StockHubView: View {
         let displayPrice = activeBar?.close ?? effectivePrice
         let displayDelta: Double? = {
             if let activeBar { return activeBar.close - activeBar.open }
-            return liveQuote?.change
+            if let liveQuote { return liveQuote.change }
+            if bars.count >= 2, let close = bars.last?.close {
+                return close - bars[bars.count - 2].close
+            }
+            guard let price = hub.quoteSnapshot?.price, let previous = hub.quoteSnapshot?.refClose,
+                  previous > 0 else { return nil }
+            return price - previous
         }()
         let displayChgPct: Double? = {
             if let activeBar, activeBar.open > 0 {
                 return ((activeBar.close - activeBar.open) / activeBar.open) * 100.0
             }
-            if let liveChg = liveQuote?.changePct { return liveChg }
+            if let liveQuote { return liveQuote.changePct }
             if bars.count >= 2, let last = bars.last, let prev = bars.dropLast().last, prev.close > 0 {
                 return ((last.close - prev.close) / prev.close) * 100.0
             }
@@ -393,7 +405,7 @@ struct StockHubView: View {
         }()
         let priceToneColor: Color = {
             guard let chg = displayChgPct else { return IcePalette.ink }
-            return chg >= 0 ? IcePalette.sage : IcePalette.coral
+            return IcePalette.changeColor(chg)
         }()
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -437,6 +449,8 @@ struct StockHubView: View {
                     .font(.system(size: 38, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .tracking(-1.0)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .foregroundStyle(IcePalette.ink)
                     .contentTransition(.numericText(value: displayPrice ?? 0))
 
@@ -461,7 +475,7 @@ struct StockHubView: View {
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.sky)
                     } else {
-                        Text(liveQuote?.source ?? (byokConfig.hasAnyKey ? byokConfig.statusSummary : "公开参考快照"))
+                        Text(liveQuote?.source ?? bars.last?.date ?? String(localized: "quote.snapshot"))
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
@@ -470,7 +484,7 @@ struct StockHubView: View {
             }
 
             // 盘口 OHLC 或 4 格精简速览条
-            if let bar = activeBar {
+            if let bar = activeBar ?? (liveQuote == nil ? bars.last : nil) {
                 HStack(spacing: 0) {
                     quoteMiniMetric("开盘", String(format: "$%.2f", bar.open))
                     quoteMiniMetric("最高", String(format: "$%.2f", bar.high))
@@ -479,7 +493,6 @@ struct StockHubView: View {
                 }
                 .padding(.vertical, 9)
                 .overlay(alignment: .top) { IceHairline() }
-                .overlay(alignment: .bottom) { IceHairline() }
             } else if let q = liveQuote, (q.open != nil || q.high != nil || q.low != nil || q.prevClose != nil) {
                 HStack(spacing: 0) {
                     quoteMiniMetric("今开", q.open.map { String(format: "$%.2f", $0) } ?? "—")
@@ -489,17 +502,6 @@ struct StockHubView: View {
                 }
                 .padding(.vertical, 9)
                 .overlay(alignment: .top) { IceHairline() }
-                .overlay(alignment: .bottom) { IceHairline() }
-            } else if let m = byokEnrichment.metrics, m.hasAnyMetric {
-                HStack(spacing: 0) {
-                    quoteMiniMetric("总市值", formatCap(byokEnrichment.profile?.marketCapM))
-                    quoteMiniMetric("PE (TTM)", m.peTTM.map { String(format: "%.1fx", $0) } ?? "—")
-                    quoteMiniMetric("52W 高", m.week52High.map { String(format: "$%.1f", $0) } ?? "—")
-                    quoteMiniMetric("52W 低", m.week52Low.map { String(format: "$%.1f", $0) } ?? "—")
-                }
-                .padding(.vertical, 9)
-                .overlay(alignment: .top) { IceHairline() }
-                .overlay(alignment: .bottom) { IceHairline() }
             }
         }
         .padding(.horizontal, 16)
@@ -523,66 +525,9 @@ struct StockHubView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - 1.5 Collapsible Brief Company Intro (顶部可收缩公司简介)
-
-    private func collapsibleCompanyIntro(profile: StockCompanyProfileDTO, summary: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                isIntroExpanded.toggle()
-            } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 6) {
-                        Text("公司简况")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(IcePalette.inkSecondary)
-                        if let ind = profile.industryZh, !ind.isEmpty {
-                            Text("· \(ind)")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(IcePalette.sky)
-                                .lineLimit(1)
-                        }
-                        if let hq = profile.headquarters, !hq.isEmpty {
-                            Text("· \(hq)")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(IcePalette.inkTertiary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        HStack(spacing: 2) {
-                            Text(isIntroExpanded ? "收起" : "展开")
-                            Image(systemName: isIntroExpanded ? "chevron.up" : "chevron.down")
-                                .font(.system(size: 9, weight: .bold))
-                        }
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(IcePalette.sky)
-                    }
-
-                    Text(summary)
-                        .font(.caption)
-                        .foregroundStyle(IcePalette.ink.opacity(0.88))
-                        .lineSpacing(3)
-                        .lineLimit(isIntroExpanded ? nil : 2)
-                        .multilineTextAlignment(.leading)
-                        .transaction { $0.animation = nil }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(IcePalette.subSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("stock_collapsible_intro")
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
-        .background(Color.white)
-    }
-
     // MARK: - 2. Full-Bleed Pro Candlestick + Technical Indicators + Right-Edge Analyst Target Stage
 
     private func edgeToEdgeChartStage(_ hub: StockHubResponseDTO, effectivePrice: Double?) -> some View {
-        let usdTargetMedian: Double? = (hub.ratings.currency == "美元") ? hub.ratings.median : nil
         let analystPoints = AnalystTargetPoint.buildPoints(
             targets: hub.ratings.targets,
             recentViews: hub.ratings.recentViews,
@@ -643,12 +588,12 @@ struct StockHubView: View {
                         } label: {
                             Text(r.rawValue)
                                 .font(.footnote.weight(sel ? .bold : .medium))
-                                .foregroundStyle(sel ? IcePalette.ink : IcePalette.inkSecondary)
+                                .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 34)
                                 .background(
                                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(sel ? IcePalette.subSurface : Color.clear)
+                                        .fill(sel ? IcePalette.glacier : Color.clear)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -658,72 +603,28 @@ struct StockHubView: View {
                 .padding(.top, 2)
                 .sensoryFeedback(.selection, trigger: selectedRange)
             } else {
-                // 未配置 K 线 Key 时的清爽纯白引导槽（含 3 步免费申请引导入口 + 投行理由快捷入口，避免与下方概览重复展示中位价）
-                VStack(alignment: .leading, spacing: 8) {
-                    Button {
-                        showBYOKSheet = true
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "chart.xyaxis.line")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(IcePalette.sky)
-                                .frame(width: 36, height: 36)
-                                .background(IcePalette.glacier, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text("解锁专业 K 线与技术指标")
-                                        .font(.footnote.weight(.bold))
-                                        .foregroundStyle(IcePalette.ink)
-                                    IcePillBadge("免费 · 含申请教程", color: IcePalette.sage)
-                                }
-                                Text("3 步零绑卡申请 Twelve Data / Finnhub 免费 Key，支持 MA/EMA/BOLL、MACD/RSI/KDJ 与投行目标打点")
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(2)
-                            }
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(IcePalette.sky)
-                        }
-                        .padding(13)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Button {
+                    showBYOKSheet = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.headline)
+                            .foregroundStyle(IcePalette.sky)
+                        Text("quote.charts")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
+                        Spacer(minLength: 4)
+                        Text("quote.setup")
+                            .font(.caption.weight(.medium))
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.bold())
                     }
-                    .iceCrystallinePress()
-
-                    if let med = usdTargetMedian, !analystPoints.isEmpty {
-                        Button {
-                            overviewTargetPopoverIdx = 0
-                            selectedOverviewTargetCluster = AnalystTargetCluster(
-                                id: "summary-targets",
-                                placement: .inChart,
-                                anchorPrice: med,
-                                items: analystPoints
-                            )
-                        } label: {
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(IcePalette.indigo)
-                                    .frame(width: 6, height: 6)
-                                Text("已收录 \(analystPoints.count) 家投行目标价与详细理由，开启 K 线后自动叠加右侧锚点")
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text("先看理由 ›")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(IcePalette.indigo)
-                                    .fixedSize()
-                            }
-                            .padding(.horizontal, 4)
-                            .padding(.top, 2)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    .foregroundStyle(IcePalette.sky)
+                    .frame(minHeight: 48)
+                    .contentShape(Rectangle())
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .iceCrystallinePress()
             }
         }
         .padding(.bottom, 12)
@@ -738,7 +639,7 @@ struct StockHubView: View {
         targetPriceSection(hub.ratings, currentPrice: effectivePrice)
 
         // Finnhub 估值与卖方分布
-        if byokEnrichment.hasFundamentals {
+        if byokEnrichment.hasRangeOrConsensus {
             IceSectionBand()
             StockBYOKFundamentalsCard(
                 enrichment: byokEnrichment,
@@ -1469,12 +1370,6 @@ struct StockHubView: View {
         return String(format: "%.0f", vol)
     }
 
-    private func formatCap(_ millions: Double?) -> String {
-        guard let millions, millions > 0 else { return "—" }
-        if millions >= 1_000_000 { return String(format: "$%.2fT", millions / 1_000_000) }
-        if millions >= 1_000 { return String(format: "$%.1fB", millions / 1_000) }
-        return String(format: "$%.0fM", millions)
-    }
 }
 
 private struct NativeNewsTranslationModifier: ViewModifier {

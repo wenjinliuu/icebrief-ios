@@ -311,8 +311,8 @@ struct DigestReaderView: View {
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 46)
-                    .glassEffect(.regular.tint(IcePalette.sky).interactive(), in: .capsule)
+                    .frame(minHeight: 48)
+                    .glassEffect(.regular.tint(IcePalette.deepFrost).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .disabled(isExporting)
@@ -323,7 +323,7 @@ struct DigestReaderView: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(IcePalette.ink)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 48, height: 48)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
@@ -338,7 +338,7 @@ struct DigestReaderView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(isBookmarked ? IcePalette.sky : IcePalette.ink)
                         .symbolEffect(.bounce, value: isBookmarked)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 48, height: 48)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)

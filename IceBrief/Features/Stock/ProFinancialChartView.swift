@@ -147,7 +147,7 @@ struct ProFinancialChartView: View {
                     } label: {
                         Text(style.rawValue)
                             .font(.system(size: 11.5, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? IcePalette.ink : IcePalette.inkSecondary)
+                            .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
                             .background(
@@ -243,15 +243,15 @@ struct ProFinancialChartView: View {
                         }
                     }
                 case .ma:
-                    if let v = safeAt(ind.ma5, index) { legendTag("MA5", formatPrice(v), Color(red: 0.85, green: 0.47, blue: 0.02)) }
+                    if let v = safeAt(ind.ma5, index) { legendTag("MA5", formatPrice(v), IcePalette.amber) }
                     if let v = safeAt(ind.ma10, index) { legendTag("MA10", formatPrice(v), IcePalette.sky) }
                     if let v = safeAt(ind.ma20, index) { legendTag("MA20", formatPrice(v), IcePalette.indigo) }
                     if let v = safeAt(ind.ma60, index) { legendTag("MA60", formatPrice(v), IcePalette.wisteria) }
                 case .ema:
                     if let v = safeAt(ind.ema12, index) { legendTag("EMA12", formatPrice(v), IcePalette.sky) }
-                    if let v = safeAt(ind.ema26, index) { legendTag("EMA26", formatPrice(v), Color(red: 0.85, green: 0.47, blue: 0.02)) }
+                    if let v = safeAt(ind.ema26, index) { legendTag("EMA26", formatPrice(v), IcePalette.amber) }
                 case .boll:
-                    if let v = safeAt(ind.bollUpper, index) { legendTag("UP", formatPrice(v), Color(red: 0.85, green: 0.47, blue: 0.02)) }
+                    if let v = safeAt(ind.bollUpper, index) { legendTag("UP", formatPrice(v), IcePalette.amber) }
                     if let v = safeAt(ind.bollMid, index) { legendTag("MID", formatPrice(v), IcePalette.sky) }
                     if let v = safeAt(ind.bollLower, index) { legendTag("DN", formatPrice(v), IcePalette.wisteria) }
                 }
@@ -318,7 +318,7 @@ struct ProFinancialChartView: View {
                         .foregroundStyle(IcePalette.sky.opacity(0.075))
                     }
                 }
-                lineOverlaySeries(ind.bollUpper, name: "BOLL-UP", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.0)
+                lineOverlaySeries(ind.bollUpper, name: "BOLL-UP", color: IcePalette.amber, width: 1.0)
                 lineOverlaySeries(ind.bollMid, name: "BOLL-MID", color: IcePalette.sky, width: 1.0, dashed: true)
                 lineOverlaySeries(ind.bollLower, name: "BOLL-DN", color: IcePalette.wisteria, width: 1.0)
             }
@@ -383,13 +383,13 @@ struct ProFinancialChartView: View {
 
             // MA / EMA 均线叠加
             if mainOverlay == .ma {
-                lineOverlaySeries(ind.ma5, name: "MA5", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.15)
+                lineOverlaySeries(ind.ma5, name: "MA5", color: IcePalette.amber, width: 1.15)
                 lineOverlaySeries(ind.ma10, name: "MA10", color: IcePalette.sky, width: 1.15)
                 lineOverlaySeries(ind.ma20, name: "MA20", color: IcePalette.indigo, width: 1.15)
                 lineOverlaySeries(ind.ma60, name: "MA60", color: IcePalette.wisteria, width: 1.15)
             } else if mainOverlay == .ema {
                 lineOverlaySeries(ind.ema12, name: "EMA12", color: IcePalette.sky, width: 1.25)
-                lineOverlaySeries(ind.ema26, name: "EMA26", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.25)
+                lineOverlaySeries(ind.ema26, name: "EMA26", color: IcePalette.amber, width: 1.25)
             }
 
             // 区间最高/最低价微标注
@@ -653,7 +653,7 @@ struct ProFinancialChartView: View {
                             .padding(.vertical, 3)
                             .background(
                                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(sel ? IcePalette.subSurface : Color.clear)
+                                    .fill(sel ? IcePalette.glacier : Color.clear)
                             )
                     }
                     .buttonStyle(.plain)
@@ -671,19 +671,19 @@ struct ProFinancialChartView: View {
                             legendTag("VOL", formatVolume(bars[idx].volume), IcePalette.inkSecondary)
                         }
                         if let m5 = safeAt(ind.volMa5, idx) {
-                            legendTag("MA5", formatVolume(m5), Color(red: 0.85, green: 0.47, blue: 0.02))
+                            legendTag("MA5", formatVolume(m5), IcePalette.amber)
                         }
                     case .macd:
                         if let d = safeAt(ind.macdDif, idx) { legendTag("DIF", String(format: "%.2f", d), IcePalette.sky) }
-                        if let s = safeAt(ind.macdDea, idx) { legendTag("DEA", String(format: "%.2f", s), Color(red: 0.85, green: 0.47, blue: 0.02)) }
+                        if let s = safeAt(ind.macdDea, idx) { legendTag("DEA", String(format: "%.2f", s), IcePalette.amber) }
                         if let h = safeAt(ind.macdHist, idx) { legendTag("MACD", String(format: "%+.2f", h), h >= 0 ? IcePalette.sage : IcePalette.coral) }
                     case .rsi:
-                        if let r6 = safeAt(ind.rsi6, idx) { legendTag("RSI6", String(format: "%.1f", r6), Color(red: 0.85, green: 0.47, blue: 0.02)) }
+                        if let r6 = safeAt(ind.rsi6, idx) { legendTag("RSI6", String(format: "%.1f", r6), IcePalette.amber) }
                         if let r12 = safeAt(ind.rsi12, idx) { legendTag("RSI12", String(format: "%.1f", r12), IcePalette.sky) }
                         if let r24 = safeAt(ind.rsi24, idx) { legendTag("RSI24", String(format: "%.1f", r24), IcePalette.wisteria) }
                     case .kdj:
                         if let k = safeAt(ind.kdjK, idx) { legendTag("K", String(format: "%.1f", k), IcePalette.sky) }
-                        if let d = safeAt(ind.kdjD, idx) { legendTag("D", String(format: "%.1f", d), Color(red: 0.85, green: 0.47, blue: 0.02)) }
+                        if let d = safeAt(ind.kdjD, idx) { legendTag("D", String(format: "%.1f", d), IcePalette.amber) }
                         if let j = safeAt(ind.kdjJ, idx) { legendTag("J", String(format: "%.1f", j), IcePalette.wisteria) }
                     }
                 }
@@ -718,7 +718,7 @@ struct ProFinancialChartView: View {
                     .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.42))
                     .cornerRadius(0.8)
                 }
-                lineOverlaySeries(ind.volMa5, name: "VMA5", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.0)
+                lineOverlaySeries(ind.volMa5, name: "VMA5", color: IcePalette.amber, width: 1.0)
                 lineOverlaySeries(ind.volMa10, name: "VMA10", color: IcePalette.sky, width: 1.0)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
                     RuleMark(x: .value("选中", Double(sel)))
@@ -763,7 +763,7 @@ struct ProFinancialChartView: View {
                     }
                 }
                 lineOverlaySeries(ind.macdDif, name: "DIF", color: IcePalette.sky, width: 1.2)
-                lineOverlaySeries(ind.macdDea, name: "DEA", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.2)
+                lineOverlaySeries(ind.macdDea, name: "DEA", color: IcePalette.amber, width: 1.2)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
                     RuleMark(x: .value("选中", Double(sel)))
                         .foregroundStyle(IcePalette.ink.opacity(0.4))
@@ -797,7 +797,7 @@ struct ProFinancialChartView: View {
                 RuleMark(y: .value("超卖", 30.0))
                     .foregroundStyle(IcePalette.sage.opacity(0.4))
                     .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                lineOverlaySeries(ind.rsi6, name: "RSI6", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.2)
+                lineOverlaySeries(ind.rsi6, name: "RSI6", color: IcePalette.amber, width: 1.2)
                 lineOverlaySeries(ind.rsi12, name: "RSI12", color: IcePalette.sky, width: 1.2)
                 lineOverlaySeries(ind.rsi24, name: "RSI24", color: IcePalette.wisteria, width: 1.1)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
@@ -837,7 +837,7 @@ struct ProFinancialChartView: View {
                     .foregroundStyle(IcePalette.sage.opacity(0.38))
                     .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
                 lineOverlaySeries(ind.kdjK, name: "K", color: IcePalette.sky, width: 1.2)
-                lineOverlaySeries(ind.kdjD, name: "D", color: Color(red: 0.85, green: 0.47, blue: 0.02), width: 1.2)
+                lineOverlaySeries(ind.kdjD, name: "D", color: IcePalette.amber, width: 1.2)
                 lineOverlaySeries(ind.kdjJ, name: "J", color: IcePalette.wisteria, width: 1.15)
                 if let sel = selectedBarIndex, bars.indices.contains(sel) {
                     RuleMark(x: .value("选中", Double(sel)))

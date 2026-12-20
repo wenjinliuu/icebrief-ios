@@ -2,9 +2,10 @@ import AuthenticationServices
 import StoreKit
 import SwiftUI
 
-/// 独立「设置」Tab：集中承载 IceBrief Pro 订阅、Multi-BYOK 双核数据源、账号云同步、双语/推送偏好与合规支持
+/// 首页「设置」：集中承载 IceBrief Pro 订阅、Multi-BYOK 双核数据源、账号云同步、双语/推送偏好与合规支持
 struct SettingsView: View {
     @Bindable var store: AppStore
+    @Environment(\.dismiss) private var dismiss
 
     @State private var showBYOKSheet = false
     @State private var showPaywall = false
@@ -75,12 +76,11 @@ struct SettingsView: View {
             .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("设置")
-            .toolbarTitleDisplayMode(.large)
+            .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    IceFloatingSearchButton(inSystemToolbar: true) {
-                        store.showSearch = true
-                    }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("完成") { dismiss() }
+                        .accessibilityIdentifier("settings_done")
                 }
             }
             .task {
@@ -133,7 +133,7 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 LivingIceCoreView(
                     band: store.storeKit.isProActive ? .hardFrost : .icePoint,
-                    size: 54,
+                    size: 66,
                     animated: false
                 )
 
@@ -164,7 +164,8 @@ struct SettingsView: View {
                     .foregroundStyle(IcePalette.sky)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .iceHeroCard(cornerRadius: 16, padding: 14)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
         .iceCrystallinePress()
     }
@@ -173,14 +174,14 @@ struct SettingsView: View {
 
     private var byokDataSourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader("个人行情与新闻数据源（BYOK）", trailingTitle: "仅存本机 Keychain")
+            IceSectionHeader(String(localized: "settings.data"), trailingTitle: String(localized: "settings.local"))
 
             Button {
                 showBYOKSheet = true
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Label("Multi-BYOK 双核配置", systemImage: "key.fill")
+                        Label("settings.keys", systemImage: "key.fill")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(IcePalette.ink)
                         Spacer()

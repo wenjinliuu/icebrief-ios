@@ -16,7 +16,7 @@ struct MarketIceHero: View {
                         .foregroundStyle(IcePalette.ink)
                 }
                 Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                    .font(.system(size: 52, weight: .bold, design: .rounded))
                     .tracking(-1.6)
                     .monospacedDigit()
                     .lineLimit(1)
@@ -29,9 +29,9 @@ struct MarketIceHero: View {
                     ForEach([-39, -23, -9, 0, 9, 23, 39], id: \.self) { t in
                         let active = IceThermalBand.from(temperature: Double(t)) == snapshot.band
                         Capsule().fill(HeatScale.gradient(Double(t)))
-                            .frame(height: 6)
+                            .frame(height: active ? 9 : 5)
                             .overlay {
-                                if active { Capsule().stroke(IcePalette.ink, lineWidth: 1.1).padding(-2) }
+                                if active { Capsule().strokeBorder(IcePalette.ink.opacity(0.65), lineWidth: 1) }
                             }
                     }
                 }
@@ -50,9 +50,9 @@ struct MarketIceHero: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: type.isAccessibilitySize ? 120 : 196)
-            .frame(height: 182)
+            .frame(height: 166)
         }
-        .frame(minHeight: 182)
+        .frame(minHeight: 166)
     }
 }
 
@@ -68,6 +68,7 @@ struct MarketTrend: View {
     @State private var selectedRange: IceTrendRange = .thirtyDays
     @State private var selection: Int?
     @State private var expandedMetric: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
 
     private var visibleHistory: [IceHistoryPointDTO] {
@@ -106,16 +107,16 @@ struct MarketTrend: View {
                             let sel = selectedRange == r
                             Button {
                                 guard selectedRange != r else { return }
-                                withAnimation(IceSpring.crisp) {
+                                withAnimation(reduceMotion ? nil : IceSpring.crisp) {
                                     selectedRange = r
                                     selection = nil
                                 }
                             } label: {
                                 Text(r.rawValue)
-                                    .font(.system(size: 11, weight: sel ? .bold : .medium))
-                                    .foregroundStyle(sel ? IcePalette.ink : IcePalette.inkSecondary)
+                                    .font(.system(size: 12, weight: sel ? .bold : .medium))
+                                    .foregroundStyle(sel ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                     .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
+                                    .frame(minWidth: 24, minHeight: 32)
                                     .background(
                                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                                             .fill(sel ? Color.white : Color.clear)
@@ -211,9 +212,12 @@ struct MarketTrend: View {
                     )
                 }
 
+                .sensoryFeedback(.selection, trigger: expandedMetric)
+
                 if let expandedMetric {
                     expandedMetricDrawer(for: expandedMetric)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .id(expandedMetric)
+                        .transition(.opacity)
                 }
             } else {
                 Text("ice.metrics.unavailable")
@@ -240,7 +244,7 @@ struct MarketTrend: View {
         let areaGradient: LinearGradient = {
             if dataMax <= 0.0 {
                 return LinearGradient(
-                    colors: [IcePalette.sky.opacity(0.03), IcePalette.sky.opacity(0.24)],
+                    colors: [IcePalette.sky.opacity(0.03), IcePalette.blueLight.opacity(0.21)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -258,7 +262,7 @@ struct MarketTrend: View {
                     .init(color: IcePalette.warming.opacity(0.22), location: 0.0),
                     .init(color: IcePalette.warming.opacity(0.03), location: z),
                     .init(color: IcePalette.sky.opacity(0.03), location: z),
-                    .init(color: IcePalette.sky.opacity(0.24), location: 1.0),
+                    .init(color: IcePalette.blueLight.opacity(0.21), location: 1.0),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -268,7 +272,7 @@ struct MarketTrend: View {
         let lineGradient: LinearGradient = {
             if dataMax <= 0.0 {
                 return LinearGradient(
-                    colors: [IcePalette.sky, IcePalette.deepFrost],
+                    colors: [IcePalette.mintLight, IcePalette.sky],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -387,25 +391,25 @@ struct MarketTrend: View {
     ) -> some View {
         let isExpanded = expandedMetric == index
         return Button {
-            withAnimation(IceSpring.crisp) {
+            withAnimation(reduceMotion ? nil : IceSpring.crisp) {
                 expandedMetric = isExpanded ? nil : index
             }
         } label: {
             VStack(spacing: 3.5) {
                 HStack(spacing: 2.5) {
                     Text(label)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(isExpanded ? IcePalette.ink : IcePalette.inkSecondary)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8.5, weight: .bold))
                         .foregroundStyle(isExpanded ? IcePalette.sky : IcePalette.inkTertiary.opacity(0.8))
                 }
                 Text(value ?? "—")
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: 18, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(tint)
                 Text(status ?? "—")
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(IcePalette.inkSecondary)
             }
             .lineLimit(type.isAccessibilitySize ? 2 : 1)
@@ -415,17 +419,17 @@ struct MarketTrend: View {
             .padding(.horizontal, 4)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isExpanded ? IcePalette.glacier : IcePalette.subSurface.opacity(0.52))
+                    .fill(isExpanded ? IcePalette.glacier : Color.clear)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isExpanded ? IcePalette.sky.opacity(0.45) : Color.clear, lineWidth: 1)
+                    .strokeBorder(isExpanded ? IcePalette.blueLight.opacity(0.22) : Color.clear, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(value == nil)
-        .sensoryFeedback(.selection, trigger: expandedMetric)
+        .accessibilityAddTraits(isExpanded ? .isSelected : [])
         .accessibilityIdentifier(id)
     }
 
@@ -447,11 +451,7 @@ struct MarketTrend: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(IcePalette.subSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
-        )
+        .background(IcePalette.iceMist, in: .rect(cornerRadius: 14))
         .accessibilityIdentifier("ice_metric_drawer_\(index)")
     }
 

@@ -182,8 +182,8 @@ struct DailyReportReaderView: View {
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 46)
-                    .glassEffect(.regular.tint(IcePalette.sky).interactive(), in: .capsule)
+                    .frame(minHeight: 48)
+                    .glassEffect(.regular.tint(IcePalette.deepFrost).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .disabled(isExporting || webLoading)
@@ -194,7 +194,7 @@ struct DailyReportReaderView: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(IcePalette.ink)
-                        .frame(width: 46, height: 46)
+                        .frame(width: 48, height: 48)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)

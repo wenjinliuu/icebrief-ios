@@ -6,7 +6,7 @@ public enum AppTab: Hashable {
     case explore
     case digest
     case watchlist
-    case settings
+    case search
 }
 
 struct RootTabView: View {
@@ -15,8 +15,19 @@ struct RootTabView: View {
     @State private var store = AppStore()
     @Namespace private var iceZoomNamespace
 
+    // Search presents over the current stack. Dismissing it must preserve the source tab.
+    private var tabSelection: Binding<AppTab> {
+        Binding(get: { store.selectedTab }, set: { destination in
+            if destination == .search {
+                store.showSearch = true
+            } else {
+                store.selectedTab = destination
+            }
+        })
+    }
+
     var body: some View {
-        TabView(selection: $store.selectedTab) {
+        TabView(selection: tabSelection) {
             Tab("今日", systemImage: "cube.transparent", value: AppTab.today) {
                 TodayRadarView(store: store, zoomNamespace: iceZoomNamespace)
             }
@@ -33,8 +44,8 @@ struct RootTabView: View {
                 WatchlistAndSettingsView(store: store)
             }
 
-            Tab("设置", systemImage: "gearshape", value: AppTab.settings) {
-                SettingsView(store: store)
+            Tab("搜索", systemImage: "magnifyingglass", value: AppTab.search, role: .search) {
+                Color.clear
             }
         }
         .tabBarMinimizeBehavior(.never)
@@ -56,7 +67,7 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $store.showSearch) {
             GlobalSearchView(store: store)
-                .presentationCornerRadius(24)
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $store.showIceLab) {
             IceLabView(store: store)
@@ -64,7 +75,7 @@ struct RootTabView: View {
         }
         .sheet(item: $store.activeDailyReport) { route in
             DailyReportReaderView(route: route, store: store)
-                .presentationCornerRadius(24)
+                .presentationDragIndicator(.visible)
         }
     }
 }

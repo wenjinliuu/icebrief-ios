@@ -16,11 +16,13 @@ private enum WatchlistSegment: Int, CaseIterable, Identifiable {
     }
 }
 
-/// 纯粹的纯白券商级自选中心（账号、BYOK、推送与合规已迁至独立「设置」Tab）
+/// 纯粹的纯白券商级自选中心（账号、BYOK、推送与合规已迁至首页设置）
 struct WatchlistAndSettingsView: View {
     @Bindable var store: AppStore
 
     @State private var activeSegment: WatchlistSegment = .stocks
+    @FocusState private var addingSymbol: Bool
+    @State private var editingStocks = false
     @State private var newTickerInput = ""
     @State private var statusBanner: String?
     @State private var addTickerPulse = 0
@@ -70,14 +72,21 @@ struct WatchlistAndSettingsView: View {
             .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("自选")
-            .toolbarTitleDisplayMode(.large)
+            .scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    IceFloatingSearchButton(inSystemToolbar: true) {
-                        store.showSearch = true
+                if activeSegment == .stocks && !store.watchlist.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(editingStocks ? "完成" : "编辑") {
+                            addingSymbol = false
+                            editingStocks.toggle()
+                        }
+                        .accessibilityIdentifier("watchlist_edit")
                     }
                 }
             }
+            .onChange(of: activeSegment) { editingStocks = false }
+            .onChange(of: store.watchlist.isEmpty) { if $1 { editingStocks = false } }
+            .toolbarTitleDisplayMode(.large)
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
             }
@@ -110,21 +119,22 @@ struct WatchlistAndSettingsView: View {
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
+                    .focused($addingSymbol)
                     .onSubmit(addTicker)
             }
             .padding(.horizontal, 12)
-            .frame(height: 38)
+            .frame(minHeight: 44)
             .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
             Button(action: addTicker) {
                 Text("添加")
                     .font(.footnote.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(newTickerInput.isEmpty ? IcePalette.inkSecondary : .white)
                     .padding(.horizontal, 16)
-                    .frame(height: 38)
+                    .frame(minHeight: 44)
                     .background(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(newTickerInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? IcePalette.inkTertiary.opacity(0.45) : IcePalette.ink)
+                            .fill(newTickerInput.isEmpty ? IcePalette.subSurface : IcePalette.sky)
                     )
             }
             .buttonStyle(.plain)
@@ -149,7 +159,7 @@ struct WatchlistAndSettingsView: View {
                     .font(.caption.weight(.medium))
                     .foregroundStyle(IcePalette.inkTertiary)
                 Spacer()
-                Text("iCloud 自动同步")
+                Text("watch.priceChange")
                     .font(.caption)
                     .foregroundStyle(IcePalette.inkTertiary)
             }
@@ -191,18 +201,18 @@ struct WatchlistAndSettingsView: View {
                     }
                     .buttonStyle(.plain)
 
-                    Button {
-                        withAnimation(IceSpring.crisp) {
-                            store.removeWatchlist(at: IndexSet(integer: idx))
+                    if editingStocks {
+                        Button(role: .destructive) {
+                            store.toggleWatchlist(sym)
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundStyle(IcePalette.coral)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
-                    } label: {
-                        Image(systemName: "minus.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(IcePalette.inkTertiary)
-                            .frame(width: 28, height: 32)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("移除 \(sym)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("移除 \(sym)")
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -238,6 +248,7 @@ struct WatchlistAndSettingsView: View {
             return
         }
         newTickerInput = ""
+        addingSymbol = false
         addTickerPulse += 1
         withAnimation(IceSpring.crisp) {
             statusBanner = "已加入自选：\(added)"
@@ -407,7 +418,8 @@ struct ProSubscriptionSheet: View {
                             .lineSpacing(4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .iceHeroCard(cornerRadius: 18, padding: 18)
+                    .padding(.vertical, 8)
+                    IceHairline()
 
                     if storeKit.isLoading && storeKit.products.isEmpty {
                         ProgressView("正在读取 App Store 订阅方案…")
@@ -416,16 +428,16 @@ struct ProSubscriptionSheet: View {
                             .padding(.vertical, 28)
                     } else if storeKit.products.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("订阅方案待 App Store Connect 上架同步")
+                            Text("plans.unavailable")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(IcePalette.ink)
-                            Text("计划提供月度（\(AppConfig.proMonthlyProductID)）与年度（\(AppConfig.proYearlyProductID)）自动续期订阅，新订阅含 7 天免费试用。")
+                            Text("plans.retry")
                                 .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .iceGlassCard()
+                        .padding(.vertical, 8)
                     } else {
                         VStack(spacing: 10) {
                             ForEach(storeKit.products, id: \.id) { product in

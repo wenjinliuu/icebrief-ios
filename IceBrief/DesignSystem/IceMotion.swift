@@ -3,13 +3,14 @@ import SwiftUI
 
 /// IceBrief V5 — 冰晶物理动效、券商级下划线导航与 iOS 26 Liquid Glass 悬浮控件
 public enum IceSpring {
-    public static let crisp: Animation = .spring(duration: 0.26, bounce: 0.12)
-    public static let liquid: Animation = .spring(duration: 0.34, bounce: 0.14)
-    public static let unfold: Animation = .spring(duration: 0.46, bounce: 0.10)
+    public static let crisp: Animation = .spring(duration: 0.24, bounce: 0.04)
+    public static let liquid: Animation = .spring(duration: 0.31, bounce: 0.06)
+    public static let unfold: Animation = .spring(duration: 0.40, bounce: 0.04)
 }
 
 /// 冰脆微压反馈按钮样式
 public struct IceCrystallineButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     public var pressedScale: CGFloat
 
     public init(pressedScale: CGFloat = 0.975) {
@@ -18,45 +19,9 @@ public struct IceCrystallineButtonStyle: ButtonStyle {
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1.0)
             .opacity(configuration.isPressed ? 0.90 : 1.0)
-            .animation(IceSpring.crisp, value: configuration.isPressed)
-    }
-}
-
-/// 右上角统一浮动 Liquid Glass 搜索按钮（供各一级页面共享，随时秒搜标的/环节/冰析）
-/// - 在隐藏导航栏的自定义页眉（如「今日」）上使用显式 `.glassEffect(.regular.interactive(), in: .circle)`
-/// - 在系统 `.toolbar` 内使用原生图标按钮，由 iOS 26 自动提供单层 Liquid Glass，严守「玻璃不套玻璃」铁律
-public struct IceFloatingSearchButton: View {
-    public let inSystemToolbar: Bool
-    public let action: () -> Void
-
-    public init(inSystemToolbar: Bool = false, action: @escaping () -> Void) {
-        self.inSystemToolbar = inSystemToolbar
-        self.action = action
-    }
-
-    public var body: some View {
-        if inSystemToolbar {
-            Button(action: action) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(IcePalette.ink)
-            }
-            .accessibilityLabel("搜索标的、行业或冰析")
-            .accessibilityIdentifier("global_floating_search_button")
-        } else {
-            Button(action: action) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(IcePalette.ink)
-                    .frame(width: 38, height: 38)
-                    .glassEffect(.regular.interactive(), in: .circle)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("搜索标的、行业或冰析")
-            .accessibilityIdentifier("global_floating_search_button")
-        }
+            .animation(reduceMotion ? nil : IceSpring.crisp, value: configuration.isPressed)
     }
 }
 
@@ -97,7 +62,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                         VStack(spacing: 9) {
                             Text(opt.title)
                                 .font(.subheadline.weight(isSelected ? .bold : .medium))
-                                .foregroundStyle(isSelected ? IcePalette.ink : IcePalette.inkSecondary)
+                                .foregroundStyle(isSelected ? IcePalette.deepFrost : IcePalette.inkSecondary)
                                 .lineLimit(1)
                                 .padding(.top, 10)
 
@@ -107,16 +72,17 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                                     .frame(height: 2.2)
                                 if isSelected {
                                     Capsule(style: .continuous)
-                                        .fill(IcePalette.ink)
-                                        .frame(width: 24, height: 2.2)
+                                        .fill(IcePalette.brandGradient)
+                                        .frame(width: 28, height: 3)
                                         .matchedGeometryEffect(id: "ice_underline_indicator", in: underlineNS)
                                 }
                             }
                         }
-                        .frame(maxWidth: equalWidth ? .infinity : nil)
+                        .frame(maxWidth: equalWidth ? .infinity : nil, minHeight: 44, alignment: .bottom)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
                 if !equalWidth {
                     Spacer(minLength: 0)
@@ -162,13 +128,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                 let isSelected = selection == opt.id
                 Button {
                     guard selection != opt.id else { return }
-                    if reduceMotion {
-                        selection = opt.id
-                    } else {
-                        withAnimation(IceSpring.liquid) {
-                            selection = opt.id
-                        }
-                    }
+                    selection = opt.id
                 } label: {
                     HStack(spacing: 4) {
                         if let icon = opt.systemImage {
@@ -180,7 +140,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(isSelected ? IcePalette.ink : IcePalette.inkSecondary)
+                    .foregroundStyle(isSelected ? IcePalette.deepFrost : IcePalette.inkSecondary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 33)
                     .padding(.horizontal, 8)
@@ -197,6 +157,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                 .buttonStyle(.plain)
             }
         }
+        .animation(reduceMotion ? nil : IceSpring.liquid, value: selection)
         .padding(3)
         .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .sensoryFeedback(.selection, trigger: selection)
@@ -208,14 +169,14 @@ public struct IceLiquidFilterStrip<Item: Identifiable & Hashable>: View where It
     public let items: [Item]
     @Binding public var selection: Item
     public let title: (Item) -> String
-    public var accent: Color = IcePalette.ink
+    public var accent: Color = IcePalette.sky
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
         items: [Item],
         selection: Binding<Item>,
-        accent: Color = IcePalette.ink,
+        accent: Color = IcePalette.sky,
         title: @escaping (Item) -> String
     ) {
         self.items = items

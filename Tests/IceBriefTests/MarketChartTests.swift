@@ -2,10 +2,21 @@ import XCTest
 @testable import IceBrief
 
 final class MarketChartTests: XCTestCase {
-    func testGradientUsesFixedHueStopsAndNeutralBand() {
+    func testGradientPreservesTemperatureOrderAndNeutralBand() {
         for t in [-5.0, 0, 5, .nan] { XCTAssertEqual(HeatScale.endpoints(t), HeatScale.neutral) }
-        XCTAssertEqual(HeatScale.endpoints(9.6), [0xff9c7d, 0xff6934])
-        XCTAssertEqual(HeatScale.endpoints(-24.2), [0x25a4ff, 0x008be1])
+        XCTAssertEqual(HeatScale.endpoints(10), [0xffecdf, 0xffd5c1])
+        XCTAssertEqual(HeatScale.endpoints(-20), [0xa6eaff, 0x79cffe])
+        for t in 6...49 {
+            let value = Double(t)
+            for i in 0...1 {
+                let warm = HeatScale.endpoints(value)[i]
+                let cold = HeatScale.endpoints(-value)[i]
+                XCTAssertGreaterThan(warm >> 16, warm & 255)
+                XCTAssertGreaterThan(cold & 255, cold >> 16)
+                XCTAssertLessThanOrEqual(HeatScale.endpoints(value + 1)[i] & 255, warm & 255)
+                XCTAssertLessThanOrEqual(HeatScale.endpoints(-value - 1)[i] >> 16, cold >> 16)
+            }
+        }
         XCTAssertEqual(HeatScale.endpoints(-51), HeatScale.endpoints(-50))
         XCTAssertEqual(HeatScale.endpoints(80), HeatScale.endpoints(50))
     }
