@@ -198,21 +198,21 @@ public enum IcePalette {
     static let indigoMark = IceHue.indigo.mark
     public static let radarLine = IceHue.sky.mark
 
-    // Neutral Paper & Porcelain Surface Hierarchy
-    public static let canvas = HeatScale.color(0xf4f7fc)        // Whisper ice-porcelain page backdrop
-    public static let canvasWhite = Color.white                 // Crisp white paper / card surface
+    // Neutral Pure-White Editorial Surface Hierarchy (V8 Frameless Pure White × V7 Luminous Mist-Chroma)
+    public static let canvas = Color.white                      // Open pure-white editorial canvas (zero card walls)
+    public static let canvasWhite = Color.white                 // Crisp pure-white surface
     public static let frostTop = iceMist
     public static let frostBottom = canvasWhite
-    public static let subSurface = HeatScale.color(0xf3f6fb)    // Quiet cool-mist inner tile / track
-    public static let sectionBand = HeatScale.color(0xf2f6fc)   // Soft divider band on full-bleed detail pages
+    public static let subSurface = HeatScale.color(0xf5f8fc)    // Quiet cool-mist inner pill / track on white
+    public static let sectionBand = HeatScale.color(0xf4f7fc)   // Whisper structural separator band between major zones
     public static let editorialWhite = canvasWhite
     public static let ink = HeatScale.color(0x161b2e)           // Deep refined slate-ink (not harsh black)
     public static let inkSecondary = HeatScale.color(0x4a546e)
     public static let inkTertiary = HeatScale.color(0x626d87)
-    public static let hairline = HeatScale.color(0xe9eef6)      // Gossamer card & row divider
-    public static let cardBorder = HeatScale.color(0xe4ecf6)    // Subtle crisp card edge
+    public static let hairline = HeatScale.color(0xebf0f7)      // Gossamer editorial row divider
+    public static let cardBorder = HeatScale.color(0xe3ebf6)    // Subtle crisp border for focal/grid tiles
     public static let heroBorder = HeatScale.color(0xd4e8fa)
-    public static let cardShadow = Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.042)
+    public static let cardShadow = Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.036)
 
     // MARK: - Hue Mapping Helpers
 
@@ -508,11 +508,11 @@ public struct IceHairline: View {
     }
 }
 
-/// Subtle structural band used on full-bleed detail pages (Stock Hub / Cross-Asset / Glossary).
+/// Whisper structural band separating major logical sections on pure `#FFFFFF` canvas.
 public struct IceSectionBand: View {
-    public var height: CGFloat = 8
+    public var height: CGFloat = 6
 
-    public init(height: CGFloat = 8) {
+    public init(height: CGFloat = 6) {
         self.height = height
     }
 
@@ -755,6 +755,7 @@ public struct IcePillBadge: View, Equatable {
         Text(text)
             .font(.caption2.weight(.semibold))
             .monospacedDigit()
+            .lineLimit(1)
             .foregroundStyle(filled ? Color.white : color)
             .padding(.horizontal, 8.5)
             .padding(.vertical, 3.5)

@@ -133,3 +133,7 @@
 "watch.flat %lld" = "Flat %lld";
 "watch.down %lld" = "Down %lld";
 "watch.addSymbol" = "Symbol or name, e.g. NVDA";
+"kline.daily" = "Daily";
+"kline.weekly" = "Weekly";
+"kline.monthly" = "Monthly";
+"kline.yearly" = "Yearly";

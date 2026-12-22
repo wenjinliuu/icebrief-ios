@@ -22,16 +22,15 @@ struct StockHubView: View {
     @State private var loadState: LoadState = .idle
     @State private var activeTab: StockDetailTab = .overview
     @State private var optionWindowDays: Int = 14
-    @State private var selectedBarIndex: Int?
+    @State private var selectedInterval: KLineInterval = .daily
+    @State private var selectedBar: OHLCBar?
     @State private var selectedOptionIndex: Int?
     @State private var selectedOverviewTargetCluster: AnalystTargetCluster?
     @State private var overviewTargetPopoverIdx = 0
 
-    // Multi-BYOK 状态（K 线含 65 根指标预热、实时价/估值与公司媒体新闻各自按能力分工、独立降级）
-    @State private var selectedRange: ChartTimeRange = .threeMonths
+    // Multi-BYOK 状态（多年日线本地聚合 日K/周K/月K/年K、实时价/估值与公司媒体新闻各自按能力分工、独立降级）
     @State private var byokConfig: BYOKMultiConfig = BYOKMultiConfig()
-    @State private var byokHistory = ChartHistory([])
-    @State private var chartWindow = ChartHistory([]).window(count: 0)
+    @State private var byokDailyBars: [OHLCBar] = []
     @State private var byokError: String?
     @State private var byokLoading = false
     @State private var byokNews: [StockNewsItemDTO] = []
@@ -49,13 +48,9 @@ struct StockHubView: View {
     @State private var nativeTranslateText: String = ""
     @State private var showNativeTranslation = false
 
-    private var visibleBYOKBars: [OHLCBar] { chartWindow.bars }
-
     private func updateChart(_ bars: [OHLCBar]) {
-        let history = ChartHistory(bars)
-        byokHistory = history
-        chartWindow = history.window(count: selectedRange.tradingBarLimit)
-        selectedBarIndex = nil
+        byokDailyBars = bars
+        selectedBar = nil
     }
 
     private var pendingBYOKTexts: [String] {
@@ -97,7 +92,7 @@ struct StockHubView: View {
                 } else if let err = loadState.errorMessage, hub == nil {
                     errorStateView(err)
                 } else if let hub {
-                    let effectivePrice = byokEnrichment.quote?.price ?? visibleBYOKBars.last?.close ?? hub.quoteSnapshot?.price
+                    let effectivePrice = byokEnrichment.quote?.price ?? byokDailyBars.last?.close ?? hub.quoteSnapshot?.price
                     let hotNews = mergedNews(for: hub)
 
                     // 1. 纯白直铺报价头 + 盘口/关键指标横带
@@ -108,7 +103,7 @@ struct StockHubView: View {
                             financials: hub.fundamentals?.financials,
                             price: effectivePrice,
                             priceDay: byokEnrichment.quote != nil ? hub.asOf :
-                                (visibleBYOKBars.last?.date ?? hub.quoteSnapshot?.asOf ?? hub.asOf),
+                                (byokDailyBars.last?.date ?? hub.quoteSnapshot?.asOf ?? hub.asOf),
                             providerPE: byokEnrichment.metrics?.peTTM,
                             mappedListing: hub.globalCode?.isEmpty == false
                         ),
@@ -235,7 +230,7 @@ struct StockHubView: View {
                 )
             }
             .background(Color.white)
-            .presentationDetents([.height(320), .medium])
+            .presentationDetents([.height(265), .medium])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(22)
         }
@@ -324,14 +319,14 @@ struct StockHubView: View {
         byokNewsError = nil
 
         let sym = canonicalSymbol
-        async let barsResult = loadOptionalBYOKBarsResult(symbol: sym, range: .oneYear, enabled: hasFreeChartProvider)
+        async let barsResult = loadOptionalBYOKBarsResult(symbol: sym, enabled: hasFreeChartProvider)
         async let newsResult = loadBYOKNewsResult(symbol: sym, hasNewsProvider: cfg.newsProvider != nil)
         async let enrichTask = BYOKMarketClient.shared.fetchStockEnrichment(symbol: sym)
 
         if let res = await barsResult {
             switch res {
-            case .success(let payload):
-                updateChart(payload.bars)
+            case .success(let bars):
+                updateChart(bars)
             case .failure(let error):
                 updateChart([])
                 byokError = error.localizedDescription
@@ -354,10 +349,10 @@ struct StockHubView: View {
         byokEnrichment = await enrichTask
     }
 
-    private func loadOptionalBYOKBarsResult(symbol: String, range: ChartTimeRange, enabled: Bool) async -> Result<(bars: [OHLCBar], visibleCount: Int), Error>? {
+    private func loadOptionalBYOKBarsResult(symbol: String, enabled: Bool) async -> Result<[OHLCBar], Error>? {
         guard enabled else { return nil }
         do {
-            return .success(try await BYOKMarketClient.shared.fetchBarsWithWarmup(symbol: symbol, range: range))
+            return .success(try await BYOKMarketClient.shared.fetchMultiYearDailyBars(symbol: symbol))
         } catch {
             return .failure(error)
         }
@@ -391,11 +386,8 @@ struct StockHubView: View {
     // MARK: - 1. Pure-White Brokerage Quote Header
 
     private func brokerageQuoteHeader(_ hub: StockHubResponseDTO, effectivePrice: Double?) -> some View {
-        let bars = visibleBYOKBars
-        let activeBar: OHLCBar? = {
-            guard let idx = selectedBarIndex, idx >= 0, idx < bars.count else { return nil }
-            return bars[idx]
-        }()
+        let bars = byokDailyBars
+        let activeBar = selectedBar
         let liveQuote = byokEnrichment.quote
         let displayPrice = activeBar?.close ?? effectivePrice
         let displayDelta: Double? = {
@@ -485,7 +477,7 @@ struct StockHubView: View {
                         }
                     }
                     if let activeBar {
-                        Text("\(activeBar.date) · K 线定位")
+                        Text("\(activeBar.date) · \(selectedInterval.shortTitle)")
                             .font(.caption)
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.sky)
@@ -550,7 +542,7 @@ struct StockHubView: View {
             primaryCurrency: hub.ratings.currency
         )
         let markers = BYOKChartOverlay.annotate(
-            bars: visibleBYOKBars,
+            bars: byokDailyBars,
             options: hub.options.series30d,
             targets: hub.ratings.targets
         )
@@ -574,59 +566,20 @@ struct StockHubView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 24)
-                } else if !visibleBYOKBars.isEmpty {
+                } else if !byokDailyBars.isEmpty {
                     ProFinancialChartView(
-                        window: chartWindow,
+                        dailyBars: byokDailyBars,
                         unitPrefix: "$",
                         unitSuffix: "",
                         priceDecimals: 2,
                         currentPrice: effectivePrice,
                         eventMarkers: markers,
                         analystTargets: hub.ratings.currency == "美元" ? analystPoints : [],
-                        selectedBarIndex: $selectedBarIndex
+                        selectedInterval: $selectedInterval,
+                        selectedBar: $selectedBar
                     )
                     .padding(.top, 8)
                 }
-
-                // 轻盈浮白底部周期切换条（同日全量缓存本地瞬切，零额外额度消耗）
-                HStack(spacing: 3) {
-                    ForEach(ChartTimeRange.allCases) { r in
-                        let sel = selectedRange == r
-                        Button {
-                            guard selectedRange != r else { return }
-                            selectedRange = r
-                            selectedBarIndex = nil
-                            chartWindow = byokHistory.window(count: r.tradingBarLimit)
-                        } label: {
-                            Text(r.rawValue)
-                                .font(.footnote.weight(sel ? .bold : .medium))
-                                .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                                .frame(minHeight: 34)
-                                .background {
-                                    if sel {
-                                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                            .fill(Color.white)
-                                            .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                                    .strokeBorder(IceHue.sky.pillBorder.opacity(0.8), lineWidth: 0.7)
-                                            )
-                                    }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(3)
-                .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(IcePalette.hairline, lineWidth: 0.65)
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .sensoryFeedback(.selection, trigger: selectedRange)
             } else {
                 Button {
                     showBYOKSheet = true
@@ -759,8 +712,10 @@ struct StockHubView: View {
         VStack(alignment: .leading, spacing: 14) {
             IceSectionHeader(
                 "外资公开目标价",
+                accent: .sky,
                 trailingTitle: ratings.count > 0 ? "\(ratings.count) 家公开机构" : nil
             )
+            .padding(.horizontal, 16)
 
             if let low = ratings.low, let high = ratings.high, let median = ratings.median {
                 let medPos = TargetPriceGeometry.normalizedPosition(value: median, low: low, high: high)
@@ -809,6 +764,7 @@ struct StockHubView: View {
                             .foregroundStyle(IcePalette.inkSecondary)
                     }
                 }
+                .padding(.horizontal, 16)
 
                 if !ratings.targets.isEmpty {
                     let enrichedTargets = AnalystTargetPoint.buildPoints(
@@ -818,7 +774,7 @@ struct StockHubView: View {
                         primaryCurrency: ratings.currency
                     )
                     ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 9) {
                             ForEach(Array(enrichedTargets.enumerated()), id: \.element.id) { idx, pt in
                                 Button {
                                     overviewTargetPopoverIdx = idx
@@ -850,13 +806,14 @@ struct StockHubView: View {
                                             .foregroundStyle(IcePalette.inkTertiary)
                                     }
                                     .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .iceSubTile(cornerRadius: 10)
+                                    .padding(.vertical, 8.5)
+                                    .iceSubTile(cornerRadius: 11)
                                 }
                                 .iceCrystallinePress()
                                 .accessibilityIdentifier("overview_target_card_\(idx)")
                             }
                         }
+                        .padding(.horizontal, 16)
                     }
                     .scrollIndicators(.hidden)
                 }
@@ -864,9 +821,9 @@ struct StockHubView: View {
                 Text("近期暂无同币种公开目标价区间记录。")
                     .font(.footnote)
                     .foregroundStyle(IcePalette.inkSecondary)
+                    .padding(.horizontal, 16)
             }
         }
-        .padding(.horizontal, 16)
         .padding(.vertical, 16)
         .background(Color.white)
     }

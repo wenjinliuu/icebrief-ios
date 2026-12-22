@@ -20,37 +20,43 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    // 1. IceBrief Pro 同色冰蓝雾光卡
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    // 1. IceBrief Pro 同色冰蓝雾光焦点横幅（全页唯一聚焦色块）
                     subscriptionBanner
                         .padding(.horizontal, 16)
-                        .padding(.top, 10)
+                        .padding(.top, 12)
+                        .padding(.bottom, 16)
 
-                    // 2. Multi-BYOK 双核数据源
+                    IceSectionBand()
+
+                    // 2. Multi-BYOK 双核数据源（纯白直铺）
                     byokDataSourceSection
-                        .padding(.horizontal, 16)
 
-                    // 3. 账号与云端同步
+                    IceSectionBand()
+
+                    // 3. 账号与云端同步（纯白直铺）
                     accountSection
-                        .padding(.horizontal, 16)
 
-                    // 4. 阅读语言与雷达推送
+                    IceSectionBand()
+
+                    // 4. 阅读语言与雷达推送（纯白直铺）
                     preferencesSection
-                        .padding(.horizontal, 16)
 
-                    // 5. 合规与支持
+                    IceSectionBand()
+
+                    // 5. 合规与支持（纯白直铺）
                     complianceSection
-                        .padding(.horizontal, 16)
 
                     Text(AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 22)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 24)
                 }
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let statusBanner {
@@ -130,15 +136,10 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 LivingIceCoreView(
                     band: store.storeKit.isProActive ? .hardFrost : .icePoint,
-                    size: 58,
+                    size: 56,
                     animated: false
                 )
-                .padding(5)
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(IceHue.sky.cardBorder, lineWidth: 0.75)
-                )
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -166,8 +167,7 @@ struct SettingsView: View {
                     .foregroundStyle(IcePalette.sky)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .iceMistCard(hue: .sky, cornerRadius: 20, padding: 15)
-            .shadow(color: IcePalette.cardShadow, radius: 10, x: 0, y: 3)
+            .iceMistCard(hue: .sky, cornerRadius: 18, padding: 14)
             .contentShape(Rectangle())
         }
         .iceCrystallinePress()
@@ -212,7 +212,8 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings_byok_button")
         }
-        .icePaperCard(cornerRadius: 20, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
     private func providerStatusChip(_ title: String, active: Bool) -> some View {
@@ -362,7 +363,8 @@ struct SettingsView: View {
                 .disabled(store.auth.isBusy)
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
     // MARK: - 4. Reading Language & Push Notifications
@@ -409,7 +411,8 @@ struct SettingsView: View {
                 }
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
     // MARK: - 5. Compliance & Support
@@ -427,8 +430,7 @@ struct SettingsView: View {
             IceHairline(insetLeading: 16)
             legalRow("技术支持与联系我们", url: AppConfig.supportURL)
         }
-        .padding(.bottom, 4)
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 6)
     }
 
     private func legalRow(_ title: String, url: URL) -> some View {

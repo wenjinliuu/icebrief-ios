@@ -124,7 +124,7 @@ final class IceBriefUITests: XCTestCase {
             statDepth.tap()
         }
 
-        // 3. 点击黄金跨资产进入全屏 K 线详情页，校验主图 BOLL + 副图 MACD/RSI/KDJ
+        // 3. 点击黄金跨资产进入全屏 K 线详情页，校验 日K/周K/月K/年K 顶部直选 + 多副图自由叠加（选2展2）
         let goldTile = app.buttons["cross_asset_GOLD"]
         if goldTile.waitForExistence(timeout: 5) {
             goldTile.tap()
@@ -133,26 +133,51 @@ final class IceBriefUITests: XCTestCase {
 
             let macdBtn = app.buttons["sub_indicator_MACD"]
             if macdBtn.waitForExistence(timeout: 10) {
-                capture("04_cross_asset_gold_candle")
+                XCTAssertTrue(app.buttons["kline_interval_daily"].exists, "顶部应展示日K选择器")
+                XCTAssertTrue(app.buttons["kline_interval_weekly"].exists, "顶部应展示周K选择器")
+                XCTAssertTrue(app.buttons["kline_interval_monthly"].exists, "顶部应展示月K选择器")
+                XCTAssertTrue(app.buttons["kline_interval_yearly"].exists, "顶部应展示年K选择器")
+                capture("04_cross_asset_gold_daily")
 
+                // 叠加 BOLL + 同时选中第二个副图 MACD（验证选两个副图即同时叠展两个）
                 let bollBtn = app.buttons["chart_overlay_BOLL"]
                 if bollBtn.waitForExistence(timeout: 3) {
                     bollBtn.tap()
                 }
                 macdBtn.tap()
-                capture("05_cross_asset_gold_boll_macd")
+                XCTAssertTrue(app.descendants(matching: .any)["sub_chart_pane_MACD"].waitForExistence(timeout: 4), "选中 MACD 应展示副图")
+                let volBtn = app.buttons["sub_indicator_VOL"]
+                if volBtn.exists && volBtn.isSelected {
+                    XCTAssertTrue(app.descendants(matching: .any)["sub_chart_pane_VOL"].exists, "同时选中 VOL 与 MACD 应双副图叠展")
+                }
+                capture("05_cross_asset_gold_boll_vol_macd")
 
+                // 切换周K + 切换副图为 MACD + RSI 双叠展
+                let weeklyBtn = app.buttons["kline_interval_weekly"]
+                weeklyBtn.tap()
+                if volBtn.exists && volBtn.isSelected {
+                    volBtn.tap()
+                }
                 let rsiBtn = app.buttons["sub_indicator_RSI"]
                 if rsiBtn.waitForExistence(timeout: 3) {
                     rsiBtn.tap()
-                    capture("06_cross_asset_gold_rsi")
+                    XCTAssertTrue(app.descendants(matching: .any)["sub_chart_pane_RSI"].waitForExistence(timeout: 3))
+                    capture("06_cross_asset_gold_weekly_macd_rsi")
                 }
 
+                // 切换月K + KDJ，再切换年K
+                let monthlyBtn = app.buttons["kline_interval_monthly"]
+                monthlyBtn.tap()
+                if macdBtn.isSelected { macdBtn.tap() }
                 let kdjBtn = app.buttons["sub_indicator_KDJ"]
                 if kdjBtn.waitForExistence(timeout: 3) {
                     kdjBtn.tap()
-                    capture("07_cross_asset_gold_kdj")
+                    capture("07_cross_asset_gold_monthly_rsi_kdj")
                 }
+
+                let yearlyBtn = app.buttons["kline_interval_yearly"]
+                yearlyBtn.tap()
+                capture("07b_cross_asset_gold_yearly")
             } else {
                 capture("04_cross_asset_gold_fallback")
             }
@@ -164,11 +189,11 @@ final class IceBriefUITests: XCTestCase {
             _ = iceCard.waitForExistence(timeout: 6)
         }
 
-        // 4. 首页下滚截「自选与行业联动」（核对价格 + 涨跌幅胶囊）
-        for _ in 0..<2 {
-            app.swipeUp()
-        }
-        capture("08_today_watchlist_radar")
+        // 4. 首页分段下滚截「重点催化 + 日报封面」和「自选雷达 + 盘前焦点」
+        app.swipeUp()
+        capture("08_today_catalysts_reports")
+        app.swipeUp()
+        capture("08b_today_watchlist_radar")
         for _ in 0..<2 {
             app.swipeDown()
         }
@@ -191,13 +216,20 @@ final class IceBriefUITests: XCTestCase {
             _ = iceCard.waitForExistence(timeout: 5)
         }
 
-        // 6. 冰度全景页（Ice Lab）
+        // 6. 冰度全景页（Ice Lab：含六维雷达 + 对照 + AI 链 + 矩阵）
         iceCard.tap()
         let labDone = app.buttons["ice_lab_done_button"]
         if labDone.waitForExistence(timeout: 6) {
             capture("11_ice_lab_top")
             app.swipeUp()
             capture("12_ice_lab_radar")
+            let compareBtn = app.buttons["对照"]
+            if compareBtn.waitForExistence(timeout: 3) {
+                compareBtn.tap()
+                capture("12a_ice_lab_compare")
+                let radarBtn = app.buttons["雷达"]
+                if radarBtn.exists { radarBtn.tap() }
+            }
             app.swipeUp()
             capture("12b_lab_chain")
             checkGutters("lab_chain_content", in: app)
@@ -245,6 +277,22 @@ final class IceBriefUITests: XCTestCase {
                 }
                 app.swipeUp()
                 capture("15b_stock_nvda_overview")
+
+                let finTab = app.buttons["财报"]
+                if finTab.waitForExistence(timeout: 3) {
+                    finTab.tap()
+                    capture("15c_stock_nvda_financials")
+                }
+                let newsTab = app.buttons["资讯"]
+                if newsTab.waitForExistence(timeout: 3) {
+                    newsTab.tap()
+                    capture("15d_stock_nvda_news")
+                }
+                let profileTab = app.buttons["简况"]
+                if profileTab.waitForExistence(timeout: 3) {
+                    profileTab.tap()
+                    capture("15e_stock_nvda_profile")
+                }
 
                 let backBtn = app.navigationBars.buttons.element(boundBy: 0)
                 if backBtn.waitForExistence(timeout: 4) {
@@ -302,12 +350,19 @@ final class IceBriefUITests: XCTestCase {
             }
         }
 
-        // 10. 自选 Tab（核对证券级实时/参考价格与涨跌幅胶囊）
+        // 10. 自选 Tab（核对证券级实时/参考价格与涨跌幅胶囊 + 关注行业）
         let watchlistTab = tabButton(named: "自选", in: app)
         if watchlistTab.waitForExistence(timeout: 4) {
             watchlistTab.tap()
             _ = app.navigationBars["自选"].waitForExistence(timeout: 5)
             capture("19_watchlist_quotes")
+            let segTab = app.buttons["关注行业"]
+            if segTab.waitForExistence(timeout: 3) {
+                segTab.tap()
+                capture("19b_watchlist_segments")
+                let stockTab = app.buttons["自选股"]
+                if stockTab.exists { stockTab.tap() }
+            }
         }
 
         // 11. 首页设置 + 行情源配置

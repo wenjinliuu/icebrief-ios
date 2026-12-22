@@ -262,4 +262,131 @@ final class TechnicalIndicatorsTests: XCTestCase {
         XCTAssertEqual(dto.bars.count, 1)
         XCTAssertEqual(dto.bars[0].close, 4420.6, accuracy: 0.01)
     }
+
+    func testOHLCAggregatorDailyWeeklyMonthlyYearlyInvariants() {
+        // Multi-year daily bars spanning 2024-12-30 (ISO week 2025-W01) through 2026-02
+        let bars: [OHLCBar] = [
+            // Week 1 (2025-01-06 Mon..2025-01-08 Wed)
+            OHLCBar(date: "2025-01-06", open: 100, high: 106, low: 98, close: 104, volume: 1000),
+            OHLCBar(date: "2025-01-07", open: 104, high: 112, low: 103, close: 110, volume: 2000),
+            OHLCBar(date: "2025-01-08", open: 110, high: 111, low: 105, close: 107, volume: 1500),
+            // Week 2 (2025-01-13 Mon..2025-01-14 Tue)
+            OHLCBar(date: "2025-01-13", open: 108, high: 115, low: 107, close: 114, volume: 1800),
+            OHLCBar(date: "2025-01-14", open: 114, high: 120, low: 112, close: 118, volume: 2200),
+            // Month 2 (2025-02-03 Mon)
+            OHLCBar(date: "2025-02-03", open: 119, high: 125, low: 117, close: 123, volume: 3000),
+            // Year 2026 (2026-01-05 Mon)
+            OHLCBar(date: "2026-01-05", open: 130, high: 140, low: 128, close: 138, volume: 4000),
+        ]
+
+        // Unsorted input still aggregates deterministically
+        let shuffled = [bars[3], bars[0], bars[6], bars[2], bars[5], bars[1], bars[4]]
+
+        let daily = OHLCAggregator.aggregate(shuffled, interval: .daily)
+        XCTAssertEqual(daily, bars)
+
+        let weekly = OHLCAggregator.aggregate(shuffled, interval: .weekly)
+        XCTAssertEqual(weekly.count, 4)
+        XCTAssertEqual(weekly[0].date, "2025-01-08")
+        XCTAssertEqual(weekly[0].open, 100)
+        XCTAssertEqual(weekly[0].high, 112)
+        XCTAssertEqual(weekly[0].low, 98)
+        XCTAssertEqual(weekly[0].close, 107)
+        XCTAssertEqual(weekly[0].volume, 4500)
+
+        let monthly = OHLCAggregator.aggregate(shuffled, interval: .monthly)
+        XCTAssertEqual(monthly.count, 3)
+        XCTAssertEqual(monthly[0].date, "2025-01-14")
+        XCTAssertEqual(monthly[0].open, 100)
+        XCTAssertEqual(monthly[0].high, 120)
+        XCTAssertEqual(monthly[0].low, 98)
+        XCTAssertEqual(monthly[0].close, 118)
+        XCTAssertEqual(monthly[0].volume, 8500)
+
+        let yearly = OHLCAggregator.aggregate(shuffled, interval: .yearly)
+        XCTAssertEqual(yearly.count, 2)
+        XCTAssertEqual(yearly[0].date, "2025-02-03")
+        XCTAssertEqual(yearly[0].open, 100)
+        XCTAssertEqual(yearly[0].high, 125)
+        XCTAssertEqual(yearly[0].low, 98)
+        XCTAssertEqual(yearly[0].close, 123)
+        XCTAssertEqual(yearly[0].volume, 11500)
+        XCTAssertEqual(yearly[1].date, "2026-01-05")
+        XCTAssertEqual(yearly[1].close, 138)
+
+        XCTAssertTrue(OHLCAggregator.aggregate([], interval: .weekly).isEmpty)
+        XCTAssertEqual(KLineInterval.daily.axisDateLabel(for: "2026-12-18"), "12-18")
+        XCTAssertEqual(KLineInterval.monthly.axisDateLabel(for: "2026-12-18"), "26-12")
+        XCTAssertEqual(KLineInterval.yearly.axisDateLabel(for: "2026-12-18"), "2026")
+    }
+
+    func testChartViewportZoomPanAndHistoricalIndicatorAlignment() throws {
+        let bars = sampleBars(count: 200)
+        let history = ChartHistory(bars)
+
+        let initVP = ChartViewport.initial(totalCount: 200, interval: .daily)
+        XCTAssertEqual(initVP.visibleCount, 60)
+        XCTAssertEqual(initVP.rightOffset, 0)
+        XCTAssertEqual(initVP.sliceRange, 140..<200)
+        XCTAssertTrue(initVP.canPan)
+        XCTAssertFalse(initVP.isModified(from: .daily))
+
+        // Pinch out (scale = 2.0) -> zoom in to 30 bars, anchored to latest candle
+        let zoomedIn = initVP.zoomed(scale: 2.0, interval: .daily)
+        XCTAssertEqual(zoomedIn.visibleCount, 30)
+        XCTAssertEqual(zoomedIn.rightOffset, 0)
+        XCTAssertEqual(zoomedIn.sliceRange, 170..<200)
+        XCTAssertTrue(zoomedIn.isModified(from: .daily))
+
+        // Extreme zoom clamps to minVisibleBars (14 for daily)
+        let minClamped = initVP.zoomed(scale: 20.0, interval: .daily)
+        XCTAssertEqual(minClamped.visibleCount, KLineInterval.daily.minVisibleBars)
+
+        // Pan backward 40 bars into history
+        let panned = zoomedIn.panned(barDelta: 40)
+        XCTAssertEqual(panned.rightOffset, 40)
+        XCTAssertEqual(panned.sliceRange, 130..<160)
+
+        // Historical window preserves warmed-up MA60 accurately
+        let histWindow = history.window(range: panned.sliceRange)
+        XCTAssertEqual(histWindow.bars.count, 30)
+        XCTAssertEqual(histWindow.indicators.ma60.count, 30)
+        XCTAssertEqual(
+            try XCTUnwrap(histWindow.indicators.ma60.first ?? nil),
+            try XCTUnwrap(history.indicators.ma60[130]),
+            accuracy: 1e-9
+        )
+
+        // Scroll fraction boundaries
+        XCTAssertEqual(zoomedIn.positioned(scrollFraction: 0.0).rightOffset, zoomedIn.maxRightOffset)
+        XCTAssertEqual(zoomedIn.positioned(scrollFraction: 1.0).rightOffset, 0)
+    }
+
+    func testSubChartMultiSelectStackingCanonicalOrderAndCollapse() {
+        let all = SubChartIndicator.allCases
+        var selected: [SubChartIndicator] = [.volume]
+
+        // Adding MACD stacks 2 sub-charts simultaneously
+        selected = SubChartSelection.toggle(.macd, in: selected, available: all)
+        XCTAssertEqual(selected, [.volume, .macd])
+
+        // Adding KDJ then RSI preserves canonical VOL -> MACD -> RSI -> KDJ order
+        selected = SubChartSelection.toggle(.kdj, in: selected, available: all)
+        selected = SubChartSelection.toggle(.rsi, in: selected, available: all)
+        XCTAssertEqual(selected, [.volume, .macd, .rsi, .kdj])
+
+        // Toggling off VOL leaves 3
+        selected = SubChartSelection.toggle(.volume, in: selected, available: all)
+        XCTAssertEqual(selected, [.macd, .rsi, .kdj])
+
+        // Toggling remaining off collapses cleanly to []
+        selected = SubChartSelection.toggle(.macd, in: selected, available: all)
+        selected = SubChartSelection.toggle(.rsi, in: selected, available: all)
+        selected = SubChartSelection.toggle(.kdj, in: selected, available: all)
+        XCTAssertTrue(selected.isEmpty)
+
+        // Without volume data, VOL is filtered out cleanly
+        let noVol = SubChartSelection.normalized([.volume, .macd], available: [.macd, .rsi, .kdj])
+        XCTAssertEqual(noVol, [.macd])
+    }
 }

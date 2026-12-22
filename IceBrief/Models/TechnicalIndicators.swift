@@ -9,6 +9,11 @@ public enum MainOverlayIndicator: String, CaseIterable, Identifiable, Sendable {
     case boll = "BOLL"
 
     public var id: String { rawValue }
+
+    /// Selectable overlay chips shown above the chart (tapping an active chip toggles back to `.none`).
+    public static var toggleableCases: [MainOverlayIndicator] {
+        [.ma, .ema, .boll]
+    }
 }
 
 public enum SubChartIndicator: String, CaseIterable, Identifiable, Sendable {
@@ -20,9 +25,280 @@ public enum SubChartIndicator: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 }
 
+/// Brokerage-standard K-line aggregation intervals (`日K / 周K / 月K / 年K`).
+public enum KLineInterval: String, CaseIterable, Identifiable, Sendable {
+    case daily = "daily"
+    case weekly = "weekly"
+    case monthly = "monthly"
+    case yearly = "yearly"
+
+    public var id: String { rawValue }
+
+    public var localizationKey: String {
+        switch self {
+        case .daily: return "kline.daily"
+        case .weekly: return "kline.weekly"
+        case .monthly: return "kline.monthly"
+        case .yearly: return "kline.yearly"
+        }
+    }
+
+    public var shortTitle: String {
+        switch self {
+        case .daily: return "日K"
+        case .weekly: return "周K"
+        case .monthly: return "月K"
+        case .yearly: return "年K"
+        }
+    }
+
+    public var defaultVisibleBars: Int {
+        switch self {
+        case .daily: return 60
+        case .weekly: return 52
+        case .monthly: return 36
+        case .yearly: return 12
+        }
+    }
+
+    public var minVisibleBars: Int {
+        switch self {
+        case .daily: return 14
+        case .weekly: return 10
+        case .monthly: return 6
+        case .yearly: return 2
+        }
+    }
+
+    public var maxVisibleBars: Int {
+        switch self {
+        case .daily: return 220
+        case .weekly: return 160
+        case .monthly: return 120
+        case .yearly: return 30
+        }
+    }
+
+    public func axisDateLabel(for isoDate: String) -> String {
+        switch self {
+        case .daily, .weekly:
+            return isoDate.count >= 5 ? String(isoDate.suffix(5)) : isoDate
+        case .monthly:
+            guard isoDate.count >= 7 else { return isoDate }
+            let start = isoDate.index(isoDate.startIndex, offsetBy: 2)
+            let end = isoDate.index(isoDate.startIndex, offsetBy: 7)
+            return String(isoDate[start..<end])
+        case .yearly:
+            return isoDate.count >= 4 ? String(isoDate.prefix(4)) : isoDate
+        }
+    }
+}
+
+/// Pure, deterministic aggregator converting daily OHLCV bars into Daily / Weekly / Monthly / Yearly candles.
+public enum OHLCAggregator {
+    private static let utcCalendar: Calendar = {
+        var cal = Calendar(identifier: .iso8601)
+        cal.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        return cal
+    }()
+
+    public static func aggregate(_ dailyBars: [OHLCBar], interval: KLineInterval) -> [OHLCBar] {
+        guard !dailyBars.isEmpty else { return [] }
+        let sorted: [OHLCBar]
+        if zip(dailyBars, dailyBars.dropFirst()).allSatisfy({ $0.date <= $1.date }) {
+            sorted = dailyBars
+        } else {
+            sorted = dailyBars.sorted { $0.date < $1.date }
+        }
+        if interval == .daily { return sorted }
+
+        var buckets: [OHLCBar] = []
+        var currentKey: String?
+        var open = 0.0
+        var high = -Double.greatestFiniteMagnitude
+        var low = Double.greatestFiniteMagnitude
+        var close = 0.0
+        var volume = 0.0
+        var lastDate = ""
+
+        func flush() {
+            guard currentKey != nil else { return }
+            buckets.append(OHLCBar(date: lastDate, open: open, high: high, low: low, close: close, volume: volume))
+        }
+
+        for bar in sorted {
+            let key = bucketKey(for: bar.date, interval: interval)
+            if key != currentKey {
+                flush()
+                currentKey = key
+                open = bar.open
+                high = bar.high
+                low = bar.low
+                close = bar.close
+                volume = bar.volume
+                lastDate = bar.date
+            } else {
+                high = max(high, bar.high)
+                low = min(low, bar.low)
+                close = bar.close
+                volume += bar.volume
+                lastDate = bar.date
+            }
+        }
+        flush()
+        return buckets
+    }
+
+    private static func bucketKey(for isoDate: String, interval: KLineInterval) -> String {
+        switch interval {
+        case .daily:
+            return isoDate
+        case .monthly:
+            return String(isoDate.prefix(7))
+        case .yearly:
+            return String(isoDate.prefix(4))
+        case .weekly:
+            let parts = isoDate.prefix(10).split(separator: "-")
+            guard parts.count == 3,
+                  let y = Int(parts[0]),
+                  let m = Int(parts[1]),
+                  let d = Int(parts[2]) else {
+                return isoDate
+            }
+            var comps = DateComponents()
+            comps.year = y
+            comps.month = m
+            comps.day = d
+            comps.hour = 12
+            guard let dt = utcCalendar.date(from: comps) else { return isoDate }
+            let isoYear = utcCalendar.component(.yearForWeekOfYear, from: dt)
+            let isoWeek = utcCalendar.component(.weekOfYear, from: dt)
+            return String(format: "%04d-W%02d", isoYear, isoWeek)
+        }
+    }
+}
+
+/// Interactive K-line viewport state supporting two-finger pinch-to-zoom and horizontal panning across history.
+public struct ChartViewport: Equatable, Sendable {
+    public let totalCount: Int
+    public let visibleCount: Int
+    /// Number of bars hidden to the right of the viewport (`0` = anchored to the latest bar).
+    public let rightOffset: Int
+
+    public init(totalCount: Int, visibleCount: Int, rightOffset: Int = 0) {
+        let safeTotal = max(0, totalCount)
+        self.totalCount = safeTotal
+        if safeTotal == 0 {
+            self.visibleCount = 0
+            self.rightOffset = 0
+        } else {
+            let clampedVisible = min(max(1, visibleCount), safeTotal)
+            self.visibleCount = clampedVisible
+            self.rightOffset = min(max(0, rightOffset), max(0, safeTotal - clampedVisible))
+        }
+    }
+
+    public static func initial(totalCount: Int, interval: KLineInterval) -> ChartViewport {
+        guard totalCount > 0 else { return ChartViewport(totalCount: 0, visibleCount: 0, rightOffset: 0) }
+        let vis = min(totalCount, max(min(totalCount, interval.minVisibleBars), interval.defaultVisibleBars))
+        return ChartViewport(totalCount: totalCount, visibleCount: vis, rightOffset: 0)
+    }
+
+    public var sliceRange: Range<Int> {
+        guard totalCount > 0, visibleCount > 0 else { return 0..<0 }
+        let end = max(visibleCount, totalCount - rightOffset)
+        let clampedEnd = min(totalCount, end)
+        let start = max(0, clampedEnd - visibleCount)
+        return start..<clampedEnd
+    }
+
+    public var maxRightOffset: Int {
+        max(0, totalCount - visibleCount)
+    }
+
+    public var canPan: Bool {
+        totalCount > visibleCount
+    }
+
+    public var canZoom: Bool {
+        totalCount > 2
+    }
+
+    public var thumbFraction: Double {
+        guard totalCount > 0 else { return 1.0 }
+        return min(1.0, max(0.08, Double(visibleCount) / Double(totalCount)))
+    }
+
+    /// `0.0` at oldest history, `1.0` at latest bar.
+    public var scrollFraction: Double {
+        guard maxRightOffset > 0 else { return 1.0 }
+        return 1.0 - (Double(rightOffset) / Double(maxRightOffset))
+    }
+
+    public func isModified(from interval: KLineInterval) -> Bool {
+        let def = ChartViewport.initial(totalCount: totalCount, interval: interval)
+        return visibleCount != def.visibleCount || rightOffset != 0
+    }
+
+    /// Pinch magnification: `scale > 1` zooms IN (fewer, wider candles); `scale < 1` zooms OUT (more candles).
+    public func zoomed(scale: Double, interval: KLineInterval) -> ChartViewport {
+        guard totalCount > 0, scale.isFinite, scale > 0.05 else { return self }
+        let minVis = min(totalCount, interval.minVisibleBars)
+        let maxVis = min(totalCount, max(minVis, interval.maxVisibleBars))
+        let targetVisible = Int((Double(visibleCount) / scale).rounded())
+        let clampedVisible = min(max(minVis, targetVisible), maxVis)
+
+        // Anchor right edge when viewing live latest candles; otherwise keep the center bar stable.
+        if rightOffset == 0 {
+            return ChartViewport(totalCount: totalCount, visibleCount: clampedVisible, rightOffset: 0)
+        }
+        let oldCenterFromRight = Double(rightOffset) + Double(visibleCount) * 0.5
+        let newOffset = Int((oldCenterFromRight - Double(clampedVisible) * 0.5).rounded())
+        return ChartViewport(totalCount: totalCount, visibleCount: clampedVisible, rightOffset: newOffset)
+    }
+
+    /// Positive `barDelta` pans backward into older history (finger drags right); negative pans forward to latest.
+    public func panned(barDelta: Int) -> ChartViewport {
+        guard canPan else { return self }
+        return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: rightOffset + barDelta)
+    }
+
+    public func positioned(scrollFraction: Double) -> ChartViewport {
+        guard maxRightOffset > 0, scrollFraction.isFinite else { return self }
+        let clamped = min(max(scrollFraction, 0.0), 1.0)
+        let offset = Int((Double(maxRightOffset) * (1.0 - clamped)).rounded())
+        return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: offset)
+    }
+}
+
+/// Multi-select stackable sub-chart indicator controller (preserves canonical VOL -> MACD -> RSI -> KDJ order).
+public enum SubChartSelection {
+    public static func toggle(
+        _ indicator: SubChartIndicator,
+        in current: [SubChartIndicator],
+        available: [SubChartIndicator] = SubChartIndicator.allCases
+    ) -> [SubChartIndicator] {
+        var set = Set(current).intersection(available)
+        if set.contains(indicator) {
+            set.remove(indicator)
+        } else if available.contains(indicator) {
+            set.insert(indicator)
+        }
+        return available.filter { set.contains($0) }
+    }
+
+    public static func normalized(
+        _ current: [SubChartIndicator],
+        available: [SubChartIndicator]
+    ) -> [SubChartIndicator] {
+        let valid = available.filter { current.contains($0) }
+        return valid
+    }
+}
+
 // MARK: - Technical Indicators Pure-Logic Engine (MA / EMA / BOLL / MACD / RSI / KDJ)
 
-/// Compute once per history update. Scrubbing and switching overlays reuse the same series.
+/// Compute once per history update. Scrubbing, zooming, panning and switching overlays reuse the same series.
 struct ChartHistory {
     let bars: [OHLCBar]
     let indicators: TechnicalIndicatorSeries
@@ -35,6 +311,19 @@ struct ChartHistory {
     func window(count: Int) -> ChartWindow {
         let visible = min(max(1, count), bars.count)
         return ChartWindow(bars: Array(bars.suffix(visible)), indicators: indicators.sliced(last: visible))
+    }
+
+    func window(range: Range<Int>) -> ChartWindow {
+        guard !bars.isEmpty, !range.isEmpty else {
+            return ChartWindow(bars: [], indicators: .empty)
+        }
+        let lower = max(0, min(range.lowerBound, bars.count))
+        let upper = max(lower, min(range.upperBound, bars.count))
+        guard lower < upper else {
+            return ChartWindow(bars: [], indicators: .empty)
+        }
+        let safeRange = lower..<upper
+        return ChartWindow(bars: Array(bars[safeRange]), indicators: indicators.sliced(range: safeRange))
     }
 }
 
@@ -130,6 +419,24 @@ public struct TechnicalIndicatorSeries: Equatable, Sendable {
             rsi6: tail(rsi6), rsi12: tail(rsi12), rsi24: tail(rsi24),
             kdjK: tail(kdjK), kdjD: tail(kdjD), kdjJ: tail(kdjJ),
             volMa5: tail(volMa5), volMa10: tail(volMa10)
+        )
+    }
+
+    public func sliced(range: Range<Int>) -> TechnicalIndicatorSeries {
+        func slice(_ arr: [Double?]) -> [Double?] {
+            guard !arr.isEmpty else { return [] }
+            let lower = max(0, min(range.lowerBound, arr.count))
+            let upper = max(lower, min(range.upperBound, arr.count))
+            return Array(arr[lower..<upper])
+        }
+        return TechnicalIndicatorSeries(
+            ma5: slice(ma5), ma10: slice(ma10), ma20: slice(ma20), ma60: slice(ma60),
+            ema12: slice(ema12), ema26: slice(ema26),
+            bollUpper: slice(bollUpper), bollMid: slice(bollMid), bollLower: slice(bollLower),
+            macdDif: slice(macdDif), macdDea: slice(macdDea), macdHist: slice(macdHist),
+            rsi6: slice(rsi6), rsi12: slice(rsi12), rsi24: slice(rsi24),
+            kdjK: slice(kdjK), kdjD: slice(kdjD), kdjJ: slice(kdjJ),
+            volMa5: slice(volMa5), volMa10: slice(volMa10)
         )
     }
 

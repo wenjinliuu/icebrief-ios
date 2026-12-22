@@ -560,10 +560,16 @@ public actor BYOKMarketClient {
 
     // MARK: - Daily OHLCV Bars (Twelve Data -> Massive Failover + Trading-Day Disk Cache)
 
-    /// 拉取带技术指标预热窗口（+65 交易日）的 K 线全量序列，同交易日单次拉取 1 年全量缓存在本机磁盘，
-    /// 切换 1M/3M/6M/1Y 零额外消耗 Twelve Data 额度，并让 MA60/MACD/BOLL/RSI/KDJ 从首根蜡烛即精准。
+    /// 拉取多年全量日线（Twelve Data 单次最多 ~6 年 1500 根；Massive 免费档安全上限 2 年），
+    /// 同交易日落盘缓存，供端侧瞬切 日K / 周K / 月K / 年K 与双指缩放平移，零额外额度消耗。
+    public func fetchMultiYearDailyBars(symbol: String, now: Date = Date()) async throws -> [OHLCBar] {
+        try await fetchFullDailyBars(symbol: symbol, range: .oneYear, multiYear: true, now: now)
+    }
+
+    /// 拉取带技术指标预热窗口（+65 交易日）的 K 线全量序列，同交易日单次拉取缓存在本机磁盘，
+    /// 切换周期零额外消耗 Twelve Data 额度，并让 MA60/MACD/BOLL/RSI/KDJ 从首根蜡烛即精准。
     public func fetchBarsWithWarmup(symbol: String, range: ChartTimeRange, now: Date = Date()) async throws -> (bars: [OHLCBar], visibleCount: Int) {
-        let allBars = try await fetchFullDailyBars(symbol: symbol, range: range, now: now)
+        let allBars = try await fetchFullDailyBars(symbol: symbol, range: range, multiYear: false, now: now)
         let warmup = 65
         let targetVisible = min(allBars.count, range.tradingBarLimit)
         let needed = min(allBars.count, targetVisible + warmup)
@@ -572,14 +578,14 @@ public actor BYOKMarketClient {
     }
 
     public func fetchBars(symbol: String, range: ChartTimeRange, now: Date = Date()) async throws -> [OHLCBar] {
-        let allBars = try await fetchFullDailyBars(symbol: symbol, range: range, now: now)
+        let allBars = try await fetchFullDailyBars(symbol: symbol, range: range, multiYear: false, now: now)
         if allBars.count > range.tradingBarLimit {
             return Array(allBars.suffix(range.tradingBarLimit))
         }
         return allBars
     }
 
-    private func fetchFullDailyBars(symbol: String, range: ChartTimeRange, now: Date) async throws -> [OHLCBar] {
+    private func fetchFullDailyBars(symbol: String, range: ChartTimeRange, multiYear: Bool, now: Date) async throws -> [OHLCBar] {
         let multi = multiConfig()
         let candidates = multi.chartProvidersOrdered
         guard !candidates.isEmpty else {
@@ -590,7 +596,7 @@ public actor BYOKMarketClient {
 
         var lastError: Error = BYOKError.emptySeries
         for (provider, apiKey) in candidates {
-            let cacheKey = "bars_full_v2_\(provider.rawValue)_\(cleanSym)"
+            let cacheKey = (multiYear ? "bars_multi_v3_" : "bars_full_v2_") + "\(provider.rawValue)_\(cleanSym)"
 
             // 1. 内存缓存命中（同交易日且 18 小时内免重复请求，切周期零消耗）
             if let hit = barMemCache[cacheKey], hit.dayKey == todayKey, now.timeIntervalSince(hit.fetchedAt) < 18 * 3600 {
@@ -604,8 +610,13 @@ public actor BYOKMarketClient {
             }
 
             do {
-                let url = try buildURL(provider: provider, apiKey: apiKey, symbol: cleanSym, range: .oneYear, extraWarmupDays: 95, now: now)
-                let data = try await performGET(url: url, timeout: 15)
+                let url: URL
+                if multiYear {
+                    url = try buildMultiYearURL(provider: provider, apiKey: apiKey, symbol: cleanSym, now: now)
+                } else {
+                    url = try buildURL(provider: provider, apiKey: apiKey, symbol: cleanSym, range: .oneYear, extraWarmupDays: 95, now: now)
+                }
+                let data = try await performGET(url: url, timeout: 16)
                 let bars = try Self.parseBars(provider: provider, data: data)
                 guard !bars.isEmpty else {
                     lastError = BYOKError.emptySeries
@@ -933,6 +944,32 @@ public actor BYOKMarketClient {
         case .twelveData:
             return nil
         }
+    }
+
+    private func buildMultiYearURL(provider: BYOKProvider, apiKey: String, symbol: String, now: Date) throws -> URL {
+        let encodedKey = apiKey.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? apiKey
+        let encodedSym = symbol.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? symbol
+        let urlString: String
+        switch provider {
+        case .twelveData:
+            // Twelve Data single-credit outputsize up to 1500 (~6 years of daily bars for 日K/周K/月K/年K)
+            urlString = "https://api.twelvedata.com/time_series?symbol=\(encodedSym)&interval=1day&outputsize=1500&apikey=\(encodedKey)"
+        case .massive:
+            // Massive free tier covers 2 years; keep safely under 730 days to avoid 403
+            let fromDate = Calendar(identifier: .gregorian).date(byAdding: .day, value: -720, to: now) ?? now
+            let fromStr = Self.isoDay(fromUnixSeconds: fromDate.timeIntervalSince1970)
+            let toStr = Self.isoDay(fromUnixSeconds: now.timeIntervalSince1970)
+            urlString = "https://api.massive.com/v2/aggs/ticker/\(encodedSym)/range/1/day/\(fromStr)/\(toStr)?adjusted=true&sort=asc&limit=1000&apiKey=\(encodedKey)"
+        case .finnhub:
+            let fromDate = Calendar(identifier: .gregorian).date(byAdding: .day, value: -720, to: now) ?? now
+            let fromSec = Int(fromDate.timeIntervalSince1970)
+            let toSec = Int(now.timeIntervalSince1970)
+            urlString = "https://finnhub.io/api/v1/stock/candle?symbol=\(encodedSym)&resolution=D&from=\(fromSec)&to=\(toSec)&token=\(encodedKey)"
+        }
+        guard let url = URL(string: urlString) else {
+            throw BYOKError.invalidResponse
+        }
+        return url
     }
 
     private func buildURL(provider: BYOKProvider, apiKey: String, symbol: String, range: ChartTimeRange, extraWarmupDays: Int = 0, now: Date) throws -> URL {

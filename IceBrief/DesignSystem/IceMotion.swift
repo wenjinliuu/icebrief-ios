@@ -1,11 +1,11 @@
 import Foundation
 import SwiftUI
 
-/// IceBrief V7 — Tactile Spring Physics, Elevated Pill Controls & iOS 26 Liquid Glass Motion
+/// IceBrief V8 — Tactile Spring Physics, Elevated Pill Controls & iOS 26 Liquid Glass Motion
 public enum IceSpring {
-    public static let crisp: Animation = .spring(duration: 0.24, bounce: 0.08)
-    public static let liquid: Animation = .spring(duration: 0.32, bounce: 0.12)
-    public static let unfold: Animation = .spring(duration: 0.42, bounce: 0.06)
+    public static let crisp: Animation = .spring(duration: 0.20, bounce: 0.06)
+    public static let liquid: Animation = .spring(duration: 0.28, bounce: 0.10)
+    public static let unfold: Animation = .spring(duration: 0.38, bounce: 0.06)
 }
 
 /// Tactile press button style inspired by Bencho / Transitions.dev micro-interactions.
@@ -43,6 +43,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
 
     @Namespace private var underlineNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
     public init(selection: Binding<Selection>, options: [Option], equalWidth: Bool = true) {
         self._selection = selection
@@ -51,13 +52,20 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
     }
 
     public var body: some View {
+        let disableAnim = reduceMotion || Self.forceStaticMotion
         VStack(spacing: 0) {
             HStack(spacing: equalWidth ? 0 : 22) {
                 ForEach(options) { opt in
                     let isSelected = selection == opt.id
                     Button {
                         guard selection != opt.id else { return }
-                        selection = opt.id
+                        if disableAnim {
+                            selection = opt.id
+                        } else {
+                            withAnimation(IceSpring.crisp) {
+                                selection = opt.id
+                            }
+                        }
                     } label: {
                         VStack(spacing: 9) {
                             Text(LocalizedStringKey(opt.title))
@@ -90,7 +98,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
             }
             .padding(.horizontal, equalWidth ? 8 : 16)
             .background(Color.white)
-            .animation(reduceMotion ? nil : IceSpring.crisp, value: selection)
+            .animation(disableAnim ? nil : IceSpring.crisp, value: selection)
 
             IceHairline()
         }
@@ -117,6 +125,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
     public let options: [Option]
     @Namespace private var segNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
     public init(selection: Binding<Selection>, options: [Option]) {
         self._selection = selection
@@ -124,12 +133,17 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
     }
 
     public var body: some View {
+        let disableAnim = reduceMotion || Self.forceStaticMotion
         HStack(spacing: 3) {
             ForEach(options) { opt in
                 let isSelected = selection == opt.id
                 Button {
                     guard selection != opt.id else { return }
-                    selection = opt.id
+                    if disableAnim {
+                        selection = opt.id
+                    } else {
+                        withAnimation(IceSpring.crisp) { selection = opt.id }
+                    }
                 } label: {
                     HStack(spacing: 4.5) {
                         if let icon = opt.systemImage {
@@ -169,7 +183,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .animation(reduceMotion ? nil : IceSpring.liquid, value: selection)
+        .animation(disableAnim ? nil : IceSpring.crisp, value: selection)
         .padding(3.5)
         .background(
             RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -235,13 +249,13 @@ public struct IceLiquidFilterStrip<Item: Identifiable & Hashable>: View where It
                                         .shadow(color: (accent == IcePalette.ink ? IcePalette.ink : IceHue.sky.mark).opacity(0.18), radius: 5, x: 0, y: 2)
                                 } else {
                                     Capsule(style: .continuous)
-                                        .fill(Color.white)
+                                        .fill(IcePalette.subSurface)
                                 }
                             }
                             .overlay {
                                 if !isSelected {
                                     Capsule(style: .continuous)
-                                        .strokeBorder(IcePalette.cardBorder, lineWidth: 0.8)
+                                        .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
                                 }
                             }
                     }

@@ -22,9 +22,9 @@ struct MarketIceHero: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 7) {
                     if showTitle {
                         Text("market.temperature")
                             .font(.subheadline.weight(.semibold))
@@ -32,7 +32,7 @@ struct MarketIceHero: View {
                     }
 
                     Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                        .font(.system(size: 56, weight: .bold, design: .rounded))
+                        .font(.system(size: 54, weight: .bold, design: .rounded))
                         .foregroundStyle(bandHue.ink)
                         .tracking(-1.8)
                         .monospacedDigit()
@@ -44,21 +44,21 @@ struct MarketIceHero: View {
                     HStack(spacing: 6) {
                         Circle()
                             .fill(bandHue.iconGradient)
-                            .frame(width: 8, height: 8)
+                            .frame(width: 7.5, height: 7.5)
                         Text(snapshot.band.rawValue)
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(bandHue.ink)
                     }
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, 10.5)
+                    .padding(.vertical, 4.5)
                     .background(bandHue.pillFill, in: Capsule(style: .continuous))
                     .overlay(
                         Capsule(style: .continuous)
-                            .strokeBorder(bandHue.pillBorder, lineWidth: 0.75)
+                            .strokeBorder(bandHue.pillBorder, lineWidth: 0.7)
                     )
 
                     // 90D percentile micro-bar
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 4.5) {
                         Text("90日分位 · P\(snapshot.percentile90d)")
                             .font(.caption.weight(.medium).monospacedDigit())
                             .foregroundStyle(IcePalette.inkSecondary)
@@ -68,23 +68,23 @@ struct MarketIceHero: View {
                             hue: .sky,
                             height: 5
                         )
-                        .frame(maxWidth: 132)
+                        .frame(maxWidth: 136)
                         .accessibilityHidden(true)
                     }
-                    .padding(.top, 2)
+                    .padding(.top, 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                // Unobstructed 3D ice cube resting cleanly on pure white (zero circular dial clutter)
+                // Unobstructed 3D ice cube resting directly on pure white (zero frame or dial clutter)
                 LivingIceCoreView(
                     band: snapshot.band,
-                    size: type.isAccessibilitySize ? 112 : 148,
+                    size: type.isAccessibilitySize ? 108 : 138,
                     animated: animated
                 )
             }
 
             // Sleek full-width calibrated -50° ~ +50° linear rail
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 IceThermalTrackView(
                     progress: IceThermalScale.progress(snapshot.compositeTemperature),
                     thumbColor: bandHue.mark
@@ -196,27 +196,39 @@ struct MarketTrend: View {
                     .sensoryFeedback(.selection, trigger: selectedRange)
                 }
 
-                // 当前读数条 + 宏观锚点胶囊
-                HStack(spacing: 6) {
-                    Text(point.day)
-                        .font(.caption.weight(.medium))
-                        .monospacedDigit()
-                        .foregroundStyle(IcePalette.inkSecondary)
-                    Text(IceFormat.temperature(point.composite, decimals: 1))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(IcePalette.thermalColor(for: point.composite))
-                    Text("· \(point.band)")
-                        .font(.caption)
-                        .foregroundStyle(IcePalette.inkSecondary)
-                        .lineLimit(1)
+                // 当前读数条 + 优雅单行宏观锚点提示（绝不折成臃肿双行胶囊）
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        Text(point.day)
+                            .font(.caption.weight(.medium))
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.inkSecondary)
+                        Text(IceFormat.temperature(point.composite, decimals: 1))
+                            .font(.caption.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.thermalColor(for: point.composite))
+                        Text("· \(point.band)")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .lineLimit(1)
 
-                    Spacer(minLength: 4)
+                        Spacer(minLength: 4)
+
+                        if isScrubbingHistorical {
+                            IcePillBadge("历史回看", color: IcePalette.sky)
+                        }
+                    }
 
                     if let anchor = point.anchorLabel, !anchor.isEmpty {
-                        IcePillBadge(anchor, color: IcePalette.wisteria)
-                    } else if isScrubbingHistorical {
-                        IcePillBadge("历史回看", color: IcePalette.sky)
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(IceHue.wisteria.mark)
+                                .frame(width: 5.5, height: 5.5)
+                            Text(anchor)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(IcePalette.wisteria)
+                                .lineLimit(1)
+                        }
                     }
                 }
 
@@ -455,7 +467,7 @@ struct MarketTrend: View {
             }
         }
         .chartXSelection(value: $selection)
-        .frame(height: 146)
+        .frame(height: 136)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
@@ -561,13 +573,8 @@ struct MarketTrend: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 IceIndicatorView(indicator: .rate(rateVal), animated: animated)
-                    .frame(width: 96)
-                    .padding(4)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
-                    )
+                    .frame(width: 92)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -645,13 +652,8 @@ struct MarketTrend: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 IceIndicatorView(indicator: .depth(depthVal), animated: animated)
-                    .frame(width: 96)
-                    .padding(4)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
-                    )
+                    .frame(width: 92)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -721,13 +723,8 @@ struct MarketTrend: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 IceIndicatorView(indicator: .crack(crackVal), animated: animated)
-                    .frame(width: 96)
-                    .padding(4)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
-                    )
+                    .frame(width: 92)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -789,11 +786,12 @@ struct MarketTrend: View {
 
             if !cracks.isEmpty {
                 IceHairline()
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text("当前活跃背离（\(cracks.count) 组）")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(IcePalette.ink)
-                    ForEach(cracks.prefix(4)) { crack in
+                        .padding(.bottom, 6)
+                    ForEach(Array(cracks.prefix(4).enumerated()), id: \.element.id) { idx, crack in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
                                 Text(crack.title)
@@ -819,13 +817,12 @@ struct MarketTrend: View {
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(2)
                         }
-                        .padding(10)
+                        .padding(.vertical, 8)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
-                        )
+
+                        if idx < min(cracks.count, 4) - 1 {
+                            IceHairline()
+                        }
                     }
                 }
             }
@@ -921,13 +918,7 @@ struct MarketTrend: View {
                 .foregroundStyle(IcePalette.ink)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(IcePalette.hairline, lineWidth: 0.65)
-        )
+        .padding(.vertical, 4)
     }
 
     // MARK: - Hue & Color Helpers

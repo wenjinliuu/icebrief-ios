@@ -16,33 +16,33 @@ struct OfficialMacroDashboardSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 0) {
             if let liq = macro.liquidity, liq.netLiquidityT != nil {
                 liquiditySection(liq)
-                    .padding(.horizontal, 16)
             }
 
             if let yc = macro.yieldCurve {
+                if macro.liquidity?.netLiquidityT != nil { IceSectionBand() }
                 yieldCurveSection(yc)
-                    .padding(.horizontal, 16)
             }
 
             if let fn = macro.fundamentals,
                fn.cpiYoy != nil || fn.corePceYoy != nil || fn.unemploymentRate != nil {
+                IceSectionBand()
                 inflationAndJobsSection(fn)
-                    .padding(.horizontal, 16)
             }
 
             if let cal = macro.calendar, !cal.isEmpty {
+                IceSectionBand()
                 macroCalendarSection(cal)
-                    .padding(.horizontal, 16)
             }
 
             Text(macro.attribution)
                 .font(.caption)
                 .foregroundStyle(IcePalette.inkTertiary)
                 .lineSpacing(3)
-                .padding(.horizontal, 20)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
         }
         .accessibilityIdentifier("explore_official_macro_dashboard")
     }
@@ -148,7 +148,8 @@ struct OfficialMacroDashboardSection: View {
                 subCol("隔夜逆回购", liq.onRrpB.map { String(format: "$%.1fB", $0) } ?? "—", color: IcePalette.indigo)
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
     // MARK: - 2. Official Yield Curve & Funding Rates
@@ -292,7 +293,8 @@ struct OfficialMacroDashboardSection: View {
                 }
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
     private func fullYieldCurveChart(
@@ -428,7 +430,8 @@ struct OfficialMacroDashboardSection: View {
                 macroPillar("失业率", item: fn.unemploymentRate, hue: .sky)
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
     }
 
     // MARK: - 4. Official US Macro Calendar Countdown
@@ -485,8 +488,7 @@ struct OfficialMacroDashboardSection: View {
                 }
             }
         }
-        .padding(.bottom, 6)
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 8)
     }
 
     private func macroPillar(_ title: String, item: OfficialMacroValueDTO?, hue: IceHue) -> some View {

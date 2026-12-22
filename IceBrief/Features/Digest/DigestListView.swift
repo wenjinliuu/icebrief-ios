@@ -18,12 +18,16 @@ struct DigestListView: View {
     var body: some View {
         NavigationStack(path: $store.digestPath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     dailyReportsQuickRail
                         .padding(.horizontal, 16)
-                        .padding(.top, 8)
+                        .padding(.top, 10)
+                        .padding(.bottom, 14)
+
+                    IceHairline()
 
                     categoryStrip
+                        .padding(.vertical, 12)
 
                     if loadState.isLoading && listData == nil {
                         ProgressView("正在同步冰析刊物…")
@@ -40,12 +44,12 @@ struct DigestListView: View {
                             } label: {
                                 leadEditorialCover(lead)
                             }
-                            .iceCrystallinePress(scale: 0.985)
-                            .padding(.horizontal, 16)
+                            .buttonStyle(.plain)
                             .accessibilityIdentifier("digest_lead")
                         }
 
                         if items.count > 1 {
+                            IceSectionBand()
                             VStack(alignment: .leading, spacing: 0) {
                                 IceSectionHeader(
                                     "近期冰析",
@@ -70,9 +74,7 @@ struct DigestListView: View {
                                     }
                                 }
                             }
-                            .padding(.bottom, 6)
-                            .icePaperCard(cornerRadius: 20, padding: 0)
-                            .padding(.horizontal, 16)
+                            .padding(.bottom, 8)
                         }
                     } else {
                         ContentUnavailableView(
@@ -87,11 +89,12 @@ struct DigestListView: View {
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 22)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .padding(.bottom, 24)
                 }
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await load(forceRefresh: true)
@@ -156,7 +159,6 @@ struct DigestListView: View {
                 }
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 15)
     }
 
     private func reportLabel(_ kind: DailyReportKind, date: String?, hue: IceHue) -> some View {
@@ -196,13 +198,13 @@ struct DigestListView: View {
                                         .shadow(color: IceHue.sky.mark.opacity(0.22), radius: 6, x: 0, y: 2)
                                 } else {
                                     Capsule(style: .continuous)
-                                        .fill(Color.white)
+                                        .fill(IcePalette.subSurface)
                                 }
                             }
                             .overlay {
                                 if !isSel {
                                     Capsule(style: .continuous)
-                                        .strokeBorder(IcePalette.cardBorder, lineWidth: 0.85)
+                                        .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
                                 }
                             }
                     }
@@ -267,11 +269,13 @@ struct DigestListView: View {
             }
 
             if let raw = item.thumbUrl, let thumbURL = URL(string: raw) {
-                posterThumbnail(url: thumbURL, width: 90, height: 120)
+                posterThumbnail(url: thumbURL, width: 92, height: 122)
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .icePaperCard(cornerRadius: 20, padding: 16)
         .contentShape(Rectangle())
     }
 

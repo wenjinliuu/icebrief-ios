@@ -2,48 +2,69 @@ import Charts
 import SwiftUI
 
 public enum ProChartStyle: String, CaseIterable, Identifiable, Sendable {
-    case candle = "K 线"
+    case candle = "K线"
     case line = "走势"
 
     public var id: String { rawValue }
 }
 
-/// 专业券商级全宽图表引擎（供个股 StockHubView 与跨资产 CrossAssetDetailView 共用）
-/// - 主图：精修蜡烛/分时走势 + MA / EMA / BOLL 叠加 + 周期高低点 + 现价虚线标签 + 纵横联动十字准星
-/// - 右侧边缘：投行目标价圆点/聚类锚点（点击弹出悬浮窗展示投行名、评级、目标价与具体理由，不遮挡蜡烛）
-/// - 副图：VOL / MACD / RSI / KDJ 切换，与主图共享 X 轴同步拖动
+/// 专业券商级全宽多周期图表引擎（供个股 StockHubView 与跨资产 CrossAssetDetailView 共用）
+/// - 顶部直选 日K / 周K / 月K / 年K（客户端无损聚合，零额外请求）+ K线 / 走势切换
+/// - 主图：双指捏合缩放 + 横向平移历史 + 双击复原 + 精修蜡烛/分时 + MA/EMA/BOLL 可点击关闭叠加 + 投行目标价右侧锚点
+/// - 副图：VOL / MACD / RSI / KDJ 自由多选叠展（选 1 个展 1 个、选 2 个同步上下叠展，X 轴与十字准星实时锁定）
 struct ProFinancialChartView: View {
-    let window: ChartWindow
+    let dailyBars: [OHLCBar]
     var unitPrefix: String = "$"
     var unitSuffix: String = ""
     var priceDecimals: Int = 2
     var currentPrice: Double? = nil
     var eventMarkers: [ChartEventMarker] = []
     var analystTargets: [AnalystTargetPoint] = []
-    @Binding var selectedBarIndex: Int?
+    @Binding var selectedInterval: KLineInterval
+    @Binding var selectedBar: OHLCBar?
+    var onVisibleRangeStatsChange: ((_ high: Double, _ low: Double, _ count: Int) -> Void)? = nil
 
+    @State private var history = ChartHistory([])
+    @State private var viewport = ChartViewport.initial(totalCount: 0, interval: .daily)
+    @State private var selectedVisibleIndex: Int?
     @State private var chartStyle: ProChartStyle = .candle
     @State private var mainOverlay: MainOverlayIndicator = .ma
-    @State private var subIndicator: SubChartIndicator = .volume
+    @State private var activeSubIndicators: [SubChartIndicator] = [.volume]
     @State private var showTargetMarkers: Bool = true
     @State private var activeCluster: AnalystTargetCluster?
     @State private var activeBankIndexInPopover: Int = 0
-    @State private var didInitSubIndicator = false
+    @State private var didInitSubIndicators = false
+
+    // Gesture states for smooth pinch-to-zoom, horizontal pan, and timeline scrub
+    @State private var pinchAnchorViewport: ChartViewport?
+    @State private var panAnchorViewport: ChartViewport?
+    @State private var isHorizontalPanning = false
+    @State private var isLongPressScrubbing = false
+    @State private var plotWidth: CGFloat = 320
+    @State private var zoomHapticToken = 0
+
+    @Namespace private var intervalNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
+
+    private var currentWindow: ChartWindow {
+        history.window(range: viewport.sliceRange)
+    }
+
+    private var visibleBars: [OHLCBar] { currentWindow.bars }
+    private var indicators: TechnicalIndicatorSeries { currentWindow.indicators }
 
     private var hasVolumeData: Bool {
-        visibleBars.contains { $0.volume > 0 }
+        history.bars.contains { $0.volume > 0 }
     }
 
     private var availableSubIndicators: [SubChartIndicator] {
         hasVolumeData ? SubChartIndicator.allCases : [.macd, .rsi, .kdj]
     }
 
-    private var visibleBars: [OHLCBar] { window.bars }
-    private var indicators: TechnicalIndicatorSeries { window.indicators }
-
     private var activeIndex: Int? {
         guard !visibleBars.isEmpty else { return nil }
-        if let sel = selectedBarIndex, sel >= 0, sel < visibleBars.count {
+        if let sel = selectedVisibleIndex, visibleBars.indices.contains(sel) {
             return sel
         }
         return visibleBars.count - 1
@@ -82,55 +103,172 @@ struct ProFinancialChartView: View {
         visibleBars.enumerated().min(by: { $0.element.low < $1.element.low })?.offset
     }
 
+    /// Adaptive X-domain keeps sparse charts (e.g. 2–6 yearly bars) balanced instead of overly wide.
+    private func xDomain(for count: Int) -> ClosedRange<Double> {
+        let minSlots = max(count, selectedInterval == .yearly ? 5 : 6)
+        let trailingPad = Double(minSlots - count) * 0.5
+        let leadingPad = Double(minSlots - count) * 0.5
+        return (-0.65 - leadingPad)...(Double(max(count, 1)) - 0.35 + trailingPad)
+    }
+
+    private func candleHalfWidth(for count: Int) -> Double {
+        if count <= 6 { return 0.26 }
+        if count <= 25 { return 0.34 }
+        if count <= 110 { return 0.38 }
+        return 0.33
+    }
+
     var body: some View {
         let bars = visibleBars
         let ind = indicators
         let domain = priceDomain
         let clusters = showTargetMarkers ? AnalystTargetCluster.cluster(points: analystTargets, domain: domain) : []
+        let resolvedSubs = SubChartSelection.normalized(activeSubIndicators, available: availableSubIndicators)
 
-        VStack(alignment: .leading, spacing: 6) {
-            // 1. 顶部紧凑工具条（左：K线/走势；右：主图叠加 MA/EMA/BOLL + 投行点开关）
-            chartToolbarRow
+        VStack(alignment: .leading, spacing: 7) {
+            // 1. 顶部券商周期条（日K / 周K / 月K / 年K）+ K线/走势 切换
+            intervalAndStyleHeader
 
-            // 2. 实时指标数值 HUD（单行紧凑等宽，随手指拖动瞬时回显）
+            // 2. 主图指标开关（MA / EMA / BOLL 点击切换/关闭）+ 投行目标 + 缩放复原
+            overlayToolbarRow
+
+            // 3. 实时指标数值 HUD（等宽单行，随十字准星/缩放瞬时同步）
             if let idx = activeIndex {
                 mainIndicatorLegendRow(index: idx, bars: bars, ind: ind)
             }
 
-            // 3. 全宽主图（蜡烛 / 走势 + 叠加指标 + 现价虚线 + 右侧投行目标价锚点）
+            // 4. 全宽主图（支持双指捏合缩放、横向平移、点击/长按十字准星、双击复原）
             mainChartView(bars: bars, ind: ind, domain: domain, clusters: clusters)
 
+            // 5. 紧凑历史进度微轨（当总历史多于当前视野时显现，可拖动快速回溯历史）
+            if viewport.canPan, let firstBar = bars.first, let lastBar = bars.last {
+                historyScrubRail(firstDate: firstBar.date, lastDate: lastBar.date)
+            }
+
             IceHairline()
+                .padding(.top, 2)
 
-            // 4. 副图切换栏 + 实时副图指标读数
-            subIndicatorHeaderRow(bars: bars, ind: ind)
+            // 6. 多选副图切换栏（VOL / MACD / RSI / KDJ 自由叠加）
+            subIndicatorSelectorStrip(resolvedSubs: resolvedSubs)
 
-            // 5. 同步副图（VOL / MACD / RSI / KDJ）
-            subChartView(bars: bars, ind: ind)
+            // 7. 动态叠展副图栈（选 1 个展 1 个，选 2 个同步叠展 2 个，全关则收起）
+            ForEach(Array(resolvedSubs.enumerated()), id: \.element) { paneIdx, mode in
+                if paneIdx > 0 {
+                    IceHairline(insetLeading: 16)
+                        .padding(.top, 2)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    subIndicatorLegendLine(mode: mode, bars: bars, ind: ind)
+                    subChartCanvas(
+                        mode: mode,
+                        bars: bars,
+                        ind: ind,
+                        paneHeight: resolvedSubs.count >= 2 ? 72 : 82
+                    )
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("sub_chart_pane_\(mode.rawValue)")
+            }
         }
         .onAppear {
-            if !didInitSubIndicator {
-                didInitSubIndicator = true
-                if !hasVolumeData {
-                    subIndicator = .macd
-                }
+            rebuildSeries(resetViewport: true)
+            if !didInitSubIndicators {
+                didInitSubIndicators = true
+                activeSubIndicators = hasVolumeData ? [.volume] : [.macd]
             }
         }
-        .onChange(of: window.bars) {
-            activeCluster = nil
-            activeBankIndexInPopover = 0
-        }
-        .onChange(of: hasVolumeData) { _, hasVol in
-            if !hasVol && subIndicator == .volume {
-                subIndicator = .macd
+        .onChange(of: dailyBars) {
+            rebuildSeries(resetViewport: true)
+            if !hasVolumeData {
+                let cleaned = SubChartSelection.normalized(activeSubIndicators, available: availableSubIndicators)
+                activeSubIndicators = cleaned.isEmpty ? [.macd] : cleaned
             }
         }
+        .onChange(of: selectedInterval) {
+            rebuildSeries(resetViewport: true)
+        }
+        .onChange(of: viewport) {
+            notifyRangeStats()
+        }
+        .onChange(of: selectedVisibleIndex) { _, newIdx in
+            if let i = newIdx, visibleBars.indices.contains(i) {
+                selectedBar = visibleBars[i]
+            } else {
+                selectedBar = nil
+            }
+        }
+        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.45), trigger: zoomHapticToken)
     }
 
-    // MARK: - 1. Chart Toolbar
+    private func rebuildSeries(resetViewport: Bool) {
+        let aggregated = OHLCAggregator.aggregate(dailyBars, interval: selectedInterval)
+        history = ChartHistory(aggregated)
+        if resetViewport || viewport.totalCount != aggregated.count {
+            viewport = ChartViewport.initial(totalCount: aggregated.count, interval: selectedInterval)
+        }
+        selectedVisibleIndex = nil
+        selectedBar = nil
+        activeCluster = nil
+        activeBankIndexInPopover = 0
+        notifyRangeStats()
+    }
 
-    private var chartToolbarRow: some View {
-        HStack(spacing: 8) {
+    private func notifyRangeStats() {
+        let bars = visibleBars
+        guard !bars.isEmpty,
+              let hi = bars.map(\.high).max(),
+              let lo = bars.map(\.low).min() else { return }
+        onVisibleRangeStatsChange?(hi, lo, bars.count)
+    }
+
+    // MARK: - 1. Interval Bar (日K / 周K / 月K / 年K) + Style Switch
+
+    private var intervalAndStyleHeader: some View {
+        let animate = !reduceMotion && !Self.forceStaticMotion
+        return HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                ForEach(KLineInterval.allCases) { interval in
+                    let sel = selectedInterval == interval
+                    Button {
+                        guard selectedInterval != interval else { return }
+                        if animate {
+                            withAnimation(IceSpring.crisp) { selectedInterval = interval }
+                        } else {
+                            selectedInterval = interval
+                        }
+                    } label: {
+                        Text(LocalizedStringKey(interval.localizationKey))
+                            .font(.system(size: 12.5, weight: sel ? .bold : .medium))
+                            .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 32)
+                            .background {
+                                if sel {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(Color.white)
+                                        .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(IceHue.sky.pillBorder.opacity(0.85), lineWidth: 0.75)
+                                        )
+                                        .matchedGeometryEffect(id: "kline_interval_thumb", in: intervalNS)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(sel ? .isSelected : [])
+                    .accessibilityIdentifier("kline_interval_\(interval.rawValue)")
+                }
+            }
+            .padding(2.5)
+            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 10.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10.5, style: .continuous)
+                    .strokeBorder(IcePalette.hairline, lineWidth: 0.6)
+            )
+            .sensoryFeedback(.selection, trigger: selectedInterval)
+
             HStack(spacing: 2) {
                 ForEach(ProChartStyle.allCases) { style in
                     let sel = chartStyle == style
@@ -139,51 +277,56 @@ struct ProFinancialChartView: View {
                     } label: {
                         Text(style.rawValue)
                             .font(.system(size: 11.5, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
-                            .padding(.horizontal, 9)
-                            .frame(minHeight: 30)
+                            .foregroundStyle(sel ? IcePalette.ink : IcePalette.inkTertiary)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 32)
                             .background {
                                 if sel {
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                                         .fill(Color.white)
-                                        .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                .strokeBorder(IceHue.sky.pillBorder.opacity(0.8), lineWidth: 0.7)
-                                        )
+                                        .shadow(color: IcePalette.cardShadow, radius: 2.5, x: 0, y: 1)
                                 }
                             }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(sel ? .isSelected : [])
                 }
             }
             .padding(2.5)
-            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 10.5, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                RoundedRectangle(cornerRadius: 10.5, style: .continuous)
                     .strokeBorder(IcePalette.hairline, lineWidth: 0.6)
             )
+            .fixedSize()
             .sensoryFeedback(.selection, trigger: chartStyle)
+        }
+        .padding(.horizontal, 16)
+    }
 
+    // MARK: - 2. Overlay Pills (MA / EMA / BOLL) + Targets + Zoom Reset
+
+    private var overlayToolbarRow: some View {
+        HStack(spacing: 6) {
             ScrollView(.horizontal) {
-                HStack(spacing: 5) {
-                    ForEach(MainOverlayIndicator.allCases) { mode in
+                HStack(spacing: 6) {
+                    ForEach(MainOverlayIndicator.toggleableCases) { mode in
                         let sel = mainOverlay == mode
                         Button {
-                            mainOverlay = mode
+                            mainOverlay = sel ? .none : mode
                         } label: {
                             Text(mode.rawValue)
-                                .font(.caption.weight(sel ? .bold : .medium))
+                                .font(.caption2.weight(sel ? .bold : .medium))
                                 .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
-                                .padding(.horizontal, 9)
-                                .frame(minHeight: 30)
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 27)
                                 .background(
                                     Capsule(style: .continuous)
                                         .fill(sel ? IceHue.sky.pillFill : IcePalette.subSurface)
                                 )
                                 .overlay(
                                     Capsule(style: .continuous)
-                                        .strokeBorder(sel ? IceHue.sky.pillBorder : IcePalette.hairline, lineWidth: 0.75)
+                                        .strokeBorder(sel ? IceHue.sky.pillBorder : IcePalette.hairline, lineWidth: 0.7)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -201,21 +344,21 @@ struct ProFinancialChartView: View {
                             HStack(spacing: 3.5) {
                                 Circle()
                                     .fill(showTargetMarkers ? IceHue.indigo.mark : IcePalette.inkTertiary)
-                                    .frame(width: 5.5, height: 5.5)
+                                    .frame(width: 5, height: 5)
                                 Text("投行目标 \(analystTargets.count)")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.caption2.weight(.semibold))
                                     .monospacedDigit()
                             }
                             .foregroundStyle(showTargetMarkers ? IcePalette.indigo : IcePalette.inkTertiary)
                             .padding(.horizontal, 9)
-                            .frame(minHeight: 30)
+                            .frame(minHeight: 27)
                             .background(
                                 Capsule(style: .continuous)
                                     .fill(showTargetMarkers ? IceHue.indigo.pillFill : IcePalette.subSurface)
                             )
                             .overlay(
                                 Capsule(style: .continuous)
-                                    .strokeBorder(showTargetMarkers ? IceHue.indigo.pillBorder : IcePalette.hairline, lineWidth: 0.75)
+                                    .strokeBorder(showTargetMarkers ? IceHue.indigo.pillBorder : IcePalette.hairline, lineWidth: 0.7)
                             )
                         }
                         .buttonStyle(.plain)
@@ -224,18 +367,50 @@ struct ProFinancialChartView: View {
                 }
             }
             .scrollIndicators(.hidden)
+
+            if viewport.isModified(from: selectedInterval) {
+                Button {
+                    withAnimation(IceSpring.crisp) {
+                        viewport = ChartViewport.initial(totalCount: history.bars.count, interval: selectedInterval)
+                        selectedVisibleIndex = nil
+                    }
+                    zoomHapticToken += 1
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 9.5, weight: .bold))
+                        Text("复原")
+                            .font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(IcePalette.sky)
+                    .padding(.horizontal, 8.5)
+                    .frame(minHeight: 27)
+                    .background(IceHue.sky.pillFill, in: Capsule(style: .continuous))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(IceHue.sky.pillBorder, lineWidth: 0.7)
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("chart_zoom_reset")
+            } else if viewport.canZoom {
+                Text("双指缩放")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(IcePalette.inkTertiary)
+                    .fixedSize()
+            }
         }
         .padding(.horizontal, 16)
     }
 
-    // MARK: - 2. Main Indicator Live Legend HUD
+    // MARK: - 3. Main Indicator Live Legend HUD
 
     private func mainIndicatorLegendRow(index: Int, bars: [OHLCBar], ind: TechnicalIndicatorSeries) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
-                if selectedBarIndex != nil, bars.indices.contains(index) {
+                if selectedVisibleIndex != nil, bars.indices.contains(index) {
                     let b = bars[index]
-                    legendTag("日期", String(b.date.suffix(5)), IcePalette.inkSecondary)
+                    legendTag("日期", selectedInterval.axisDateLabel(for: b.date), IcePalette.inkSecondary)
                     legendTag("开", formatPrice(b.open), IcePalette.ink)
                     legendTag("高", formatPrice(b.high), IcePalette.sage)
                     legendTag("低", formatPrice(b.low), IcePalette.coral)
@@ -244,13 +419,13 @@ struct ProFinancialChartView: View {
 
                 switch mainOverlay {
                 case .none:
-                    if selectedBarIndex == nil, let last = bars.last {
+                    if selectedVisibleIndex == nil, let last = bars.last {
                         legendTag("最新", formatPrice(last.close), IcePalette.ink)
                         if let hiIdx = periodHighIndex {
-                            legendTag("区间高", formatPrice(bars[hiIdx].high), IcePalette.sage)
+                            legendTag("高", formatPrice(bars[hiIdx].high), IcePalette.sage)
                         }
                         if let loIdx = periodLowIndex {
-                            legendTag("区间低", formatPrice(bars[loIdx].low), IcePalette.coral)
+                            legendTag("低", formatPrice(bars[loIdx].low), IcePalette.coral)
                         }
                     }
                 case .ma:
@@ -285,20 +460,7 @@ struct ProFinancialChartView: View {
         }
     }
 
-    // MARK: - 3. Main Candlestick / Line Chart + Right-Edge Analyst Target Markers
-
-    private func barSelectionBinding(count: Int) -> Binding<Double?> {
-        Binding(
-            get: { selectedBarIndex.map(Double.init) },
-            set: { newValue in
-                guard let v = newValue, count > 0 else {
-                    selectedBarIndex = nil
-                    return
-                }
-                selectedBarIndex = min(max(0, Int(v.rounded())), count - 1)
-            }
-        )
-    }
+    // MARK: - 4. Main Candlestick / Line Chart + Pinch-to-Zoom + Pan + Crosshair
 
     private func mainChartView(
         bars: [OHLCBar],
@@ -309,9 +471,9 @@ struct ProFinancialChartView: View {
         let indexByDate = Dictionary(bars.enumerated().map { ($0.element.date, $0.offset) }, uniquingKeysWith: { _, last in last })
         let span = max(domain.upperBound - domain.lowerBound, 0.01)
         let dojiHalfBody = span * 0.0032
-        let candleHalfWidth: Double = bars.count > 160 ? 0.34 : 0.38
-        let xDomain: ClosedRange<Double> = -0.6...(Double(max(bars.count, 1)) - 0.4)
-        let latestPrice = currentPrice ?? bars.last?.close
+        let halfW = candleHalfWidth(for: bars.count)
+        let xDom = xDomain(for: bars.count)
+        let latestPrice = currentPrice ?? history.bars.last?.close
         let xTicks = evenlySpacedIndices(count: bars.count, desired: 4).map(Double.init)
         let hiIdx = periodHighIndex
         let loIdx = periodLowIndex
@@ -326,12 +488,12 @@ struct ProFinancialChartView: View {
                             yStart: .value("下轨", dn),
                             yEnd: .value("上轨", up)
                         )
-                        .foregroundStyle(IcePalette.sky.opacity(0.075))
+                        .foregroundStyle(IceHue.sky.mark.opacity(0.085))
                     }
                 }
-                lineOverlaySeries(ind.bollUpper, name: "BOLL-UP", color: IcePalette.amber, width: 1.0)
-                lineOverlaySeries(ind.bollMid, name: "BOLL-MID", color: IcePalette.sky, width: 1.0, dashed: true)
-                lineOverlaySeries(ind.bollLower, name: "BOLL-DN", color: IcePalette.wisteria, width: 1.0)
+                lineOverlaySeries(ind.bollUpper, name: "BOLL-UP", color: IceHue.amber.mark, width: 1.1)
+                lineOverlaySeries(ind.bollMid, name: "BOLL-MID", color: IceHue.sky.mark, width: 1.1, dashed: true)
+                lineOverlaySeries(ind.bollLower, name: "BOLL-DN", color: IceHue.wisteria.mark, width: 1.1)
             }
 
             // 蜡烛图 / 走势折线
@@ -352,16 +514,16 @@ struct ProFinancialChartView: View {
                         yEnd: .value("高", bar.high)
                     )
                     .foregroundStyle(color.opacity(0.95))
-                    .lineStyle(StrokeStyle(lineWidth: bars.count > 160 ? 0.85 : 1.1))
+                    .lineStyle(StrokeStyle(lineWidth: bars.count > 130 ? 0.85 : 1.15))
 
                     RectangleMark(
-                        xStart: .value("左", xVal - candleHalfWidth),
-                        xEnd: .value("右", xVal + candleHalfWidth),
+                        xStart: .value("左", xVal - halfW),
+                        xEnd: .value("右", xVal + halfW),
                         yStart: .value("体底", drawLow),
                         yEnd: .value("体顶", drawHigh)
                     )
                     .foregroundStyle(color)
-                    .cornerRadius(bars.count > 140 ? 0.5 : 1.0)
+                    .cornerRadius(bars.count > 120 ? 0.5 : 1.2)
                 }
             } else {
                 let isGain = (bars.last?.close ?? 0) >= (bars.first?.open ?? 0)
@@ -386,15 +548,15 @@ struct ProFinancialChartView: View {
                 }
             }
 
-            // MA / EMA 均线叠加
+            // MA / EMA 均线叠加（高明度鲜亮图表描边）
             if mainOverlay == .ma {
-                lineOverlaySeries(ind.ma5, name: "MA5", color: IcePalette.amber, width: 1.15)
-                lineOverlaySeries(ind.ma10, name: "MA10", color: IcePalette.sky, width: 1.15)
-                lineOverlaySeries(ind.ma20, name: "MA20", color: IcePalette.indigo, width: 1.15)
-                lineOverlaySeries(ind.ma60, name: "MA60", color: IcePalette.wisteria, width: 1.15)
+                lineOverlaySeries(ind.ma5, name: "MA5", color: IceHue.amber.mark, width: 1.25)
+                lineOverlaySeries(ind.ma10, name: "MA10", color: IceHue.sky.mark, width: 1.25)
+                lineOverlaySeries(ind.ma20, name: "MA20", color: IceHue.indigo.mark, width: 1.25)
+                lineOverlaySeries(ind.ma60, name: "MA60", color: IceHue.wisteria.mark, width: 1.2)
             } else if mainOverlay == .ema {
-                lineOverlaySeries(ind.ema12, name: "EMA12", color: IcePalette.sky, width: 1.25)
-                lineOverlaySeries(ind.ema26, name: "EMA26", color: IcePalette.amber, width: 1.25)
+                lineOverlaySeries(ind.ema12, name: "EMA12", color: IceHue.sky.mark, width: 1.35)
+                lineOverlaySeries(ind.ema26, name: "EMA26", color: IceHue.amber.mark, width: 1.35)
             }
 
             // 区间最高/最低价微标注
@@ -408,7 +570,7 @@ struct ProFinancialChartView: View {
                             .foregroundStyle(IcePalette.inkSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(Color.white.opacity(0.90), in: RoundedRectangle(cornerRadius: 3))
+                            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 3))
                     }
             }
             if let loIdx, bars.indices.contains(loIdx), loIdx != hiIdx {
@@ -421,12 +583,12 @@ struct ProFinancialChartView: View {
                             .foregroundStyle(IcePalette.inkSecondary)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
-                            .background(Color.white.opacity(0.90), in: RoundedRectangle(cornerRadius: 3))
+                            .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 3))
                     }
             }
 
-            // 当前价虚线 + 右侧实时价签
-            if let latestPrice, domain.contains(latestPrice) {
+            // 当前价虚线 + 右侧实时价签（仅在视野包含最新价时显现）
+            if viewport.rightOffset == 0, let latestPrice, domain.contains(latestPrice) {
                 let isUp = (bars.last?.isGain ?? true)
                 let priceColor = isUp ? IcePalette.sage : IcePalette.coral
                 RuleMark(y: .value("现价", latestPrice))
@@ -443,42 +605,41 @@ struct ProFinancialChartView: View {
                     }
             }
 
-            // 当前选中的投行目标价水平虚线（仅在用户点中右侧某投行点时显现，绝不乱挡蜡烛）
+            // 当前选中的投行目标价水平虚线
             if let cluster = activeCluster, cluster.placement == .inChart {
                 let targetPrice = cluster.items.indices.contains(activeBankIndexInPopover)
                     ? cluster.items[activeBankIndexInPopover].tp
                     : cluster.representativePrice
                 if domain.contains(targetPrice) {
                     RuleMark(y: .value("投行目标", targetPrice))
-                        .foregroundStyle(IcePalette.indigo.opacity(0.75))
+                        .foregroundStyle(IceHue.indigo.mark.opacity(0.75))
                         .lineStyle(StrokeStyle(lineWidth: 1.1, dash: [4, 3]))
                 }
             }
 
-            // 期权异动打点（极克制小圆点，保持画面干净）
+            // 期权异动打点
             ForEach(eventMarkers.filter { $0.kind == .optionSurge }) { m in
                 if let idx = indexByDate[m.date] {
                     PointMark(x: .value("日", Double(idx)), y: .value("事件", m.price))
-                        .foregroundStyle(IcePalette.sky)
+                        .foregroundStyle(IceHue.sky.mark)
                         .symbolSize(26)
                 }
             }
 
-            // 手指拖动纵横联动十字准星
-            if let sel = selectedBarIndex, bars.indices.contains(sel) {
+            // 十字准星（点击定位或长按拖动）
+            if let sel = selectedVisibleIndex, bars.indices.contains(sel) {
                 RuleMark(x: .value("选中日", Double(sel)))
                     .foregroundStyle(IcePalette.ink.opacity(0.42))
                     .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                 RuleMark(y: .value("选中价", bars[sel].close))
-                    .foregroundStyle(IcePalette.ink.opacity(0.32))
+                    .foregroundStyle(IcePalette.ink.opacity(0.30))
                     .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
                 PointMark(x: .value("选中日", Double(sel)), y: .value("选中价", bars[sel].close))
                     .foregroundStyle(IcePalette.ink)
                     .symbolSize(34)
             }
         }
-        .chartXSelection(value: barSelectionBinding(count: bars.count))
-        .chartXScale(domain: xDomain)
+        .chartXScale(domain: xDom)
         .chartYScale(domain: domain)
         .chartXAxis {
             AxisMarks(values: xTicks) { mark in
@@ -488,7 +649,7 @@ struct ProFinancialChartView: View {
                     if let d = mark.as(Double.self) {
                         let i = Int(d.rounded())
                         if bars.indices.contains(i) {
-                            Text(String(bars[i].date.suffix(5)))
+                            Text(selectedInterval.axisDateLabel(for: bars[i].date))
                                 .font(.system(size: 10))
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.inkTertiary)
@@ -512,38 +673,190 @@ struct ProFinancialChartView: View {
             }
         }
         .chartOverlay { proxy in
-            if !clusters.isEmpty {
-                GeometryReader { geo in
+            GeometryReader { geo in
+                ZStack {
                     if let plotAnchor = proxy.plotFrame {
                         let plotRect = geo[plotAnchor]
-                        ForEach(clusters) { cluster in
-                            let rawY: CGFloat = {
-                                switch cluster.placement {
-                                case .aboveCeiling:
-                                    return plotRect.minY + 14
-                                case .belowFloor:
-                                    return plotRect.maxY - 14
-                                case .inChart:
-                                    if let y = proxy.position(forY: cluster.anchorPrice) {
-                                        return min(max(plotRect.minY + 12, plotRect.minY + y), plotRect.maxY - 12)
-                                    }
-                                    return plotRect.midY
+
+                        // 交互手势承接层（位于投行目标锚点之下，避免抢占点击）
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onAppear {
+                                if plotRect.width > 40 { plotWidth = plotRect.width }
+                            }
+                            .onChange(of: plotRect.width) { _, w in
+                                if w > 40 { plotWidth = w }
+                            }
+                            // 1. 双击复原默认缩放与视野
+                            .onTapGesture(count: 2) {
+                                withAnimation(IceSpring.crisp) {
+                                    viewport = ChartViewport.initial(totalCount: history.bars.count, interval: selectedInterval)
+                                    selectedVisibleIndex = nil
                                 }
-                            }()
-                            rightEdgeTargetButton(cluster: cluster)
-                                .position(
-                                    x: cluster.placement == .inChart ? plotRect.maxX - 10 : plotRect.maxX - 38,
-                                    y: rawY
-                                )
+                                zoomHapticToken += 1
+                            }
+                            // 2. 单击落点/取消十字准星
+                            .simultaneousGesture(
+                                SpatialTapGesture()
+                                    .onEnded { value in
+                                        guard !bars.isEmpty else { return }
+                                        let relX = value.location.x - plotRect.minX
+                                        guard let xVal: Double = proxy.value(atX: relX) else { return }
+                                        let idx = min(max(0, Int(xVal.rounded())), bars.count - 1)
+                                        selectedVisibleIndex = (selectedVisibleIndex == idx) ? nil : idx
+                                    }
+                            )
+                            // 3. 长按后拖动平滑查价十字准星
+                            .simultaneousGesture(
+                                LongPressGesture(minimumDuration: 0.22)
+                                    .sequenced(before: DragGesture(minimumDistance: 0))
+                                    .onChanged { step in
+                                        switch step {
+                                        case .first(true):
+                                            isLongPressScrubbing = true
+                                        case .second(true, let drag):
+                                            isLongPressScrubbing = true
+                                            guard let drag, !bars.isEmpty else { return }
+                                            let relX = drag.location.x - plotRect.minX
+                                            if let xVal: Double = proxy.value(atX: relX) {
+                                                selectedVisibleIndex = min(max(0, Int(xVal.rounded())), bars.count - 1)
+                                            }
+                                        default:
+                                            break
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        isLongPressScrubbing = false
+                                    }
+                            )
+                            // 4. 双指捏合放大缩小（实时动态重算可见根数与 Y 轴域）
+                            .simultaneousGesture(
+                                MagnifyGesture()
+                                    .onChanged { value in
+                                        guard viewport.canZoom else { return }
+                                        if pinchAnchorViewport == nil {
+                                            pinchAnchorViewport = viewport
+                                            selectedVisibleIndex = nil
+                                        }
+                                        guard let base = pinchAnchorViewport else { return }
+                                        let next = base.zoomed(scale: Double(value.magnification), interval: selectedInterval)
+                                        if next != viewport {
+                                            viewport = next
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        pinchAnchorViewport = nil
+                                        zoomHapticToken += 1
+                                    }
+                            )
+                            // 5. 横向单指拖拽平移历史（严格判定 |dx| > |dy|*1.35，绝不抢占页面纵向滚动）
+                            .simultaneousGesture(
+                                DragGesture(minimumDistance: 10)
+                                    .onChanged { value in
+                                        guard !isLongPressScrubbing, pinchAnchorViewport == nil, viewport.canPan else { return }
+                                        let dx = value.translation.width
+                                        let dy = value.translation.height
+                                        if !isHorizontalPanning {
+                                            guard abs(dx) > abs(dy) * 1.35, abs(dx) > 10 else { return }
+                                            isHorizontalPanning = true
+                                            panAnchorViewport = viewport
+                                            selectedVisibleIndex = nil
+                                        }
+                                        guard let base = panAnchorViewport else { return }
+                                        let pxPerBar = max(4.0, plotRect.width / CGFloat(max(base.visibleCount, 1)))
+                                        let barDelta = Int((dx / pxPerBar).rounded())
+                                        let next = base.panned(barDelta: barDelta)
+                                        if next != viewport {
+                                            viewport = next
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        isHorizontalPanning = false
+                                        panAnchorViewport = nil
+                                    }
+                            )
+
+                        // 右侧投行目标价锚点（置于交互层之上，保证点击必弹详情）
+                        if !clusters.isEmpty {
+                            ForEach(clusters) { cluster in
+                                let rawY: CGFloat = {
+                                    switch cluster.placement {
+                                    case .aboveCeiling:
+                                        return plotRect.minY + 14
+                                    case .belowFloor:
+                                        return plotRect.maxY - 14
+                                    case .inChart:
+                                        if let y = proxy.position(forY: cluster.anchorPrice) {
+                                            return min(max(plotRect.minY + 12, plotRect.minY + y), plotRect.maxY - 12)
+                                        }
+                                        return plotRect.midY
+                                    }
+                                }()
+                                rightEdgeTargetButton(cluster: cluster)
+                                    .position(
+                                        x: cluster.placement == .inChart ? plotRect.maxX - 10 : plotRect.maxX - 38,
+                                        y: rawY
+                                    )
+                            }
                         }
                     }
                 }
             }
         }
-        .frame(height: 238)
-        .padding(.leading, 8)
-        .padding(.trailing, 8)
-        .sensoryFeedback(.selection, trigger: selectedBarIndex)
+        .transaction { $0.animation = nil }
+        .frame(height: 242)
+        .padding(.horizontal, 8)
+        .sensoryFeedback(.selection, trigger: selectedVisibleIndex)
+    }
+
+    // MARK: - 5. Interactive History Scroll Rail
+
+    private func historyScrubRail(firstDate: String, lastDate: String) -> some View {
+        VStack(spacing: 4) {
+            GeometryReader { geo in
+                let totalW = max(geo.size.width, 1)
+                let thumbW = max(28, totalW * CGFloat(viewport.thumbFraction))
+                let travel = max(0, totalW - thumbW)
+                let offsetX = travel * CGFloat(viewport.scrollFraction)
+
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(IcePalette.subSurface)
+                        .frame(height: 4.5)
+                    Capsule(style: .continuous)
+                        .fill(IceHue.sky.toneGradient)
+                        .frame(width: thumbW, height: 4.5)
+                        .offset(x: offsetX)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { val in
+                            let frac = travel > 0 ? Double((val.location.x - thumbW / 2) / travel) : 1.0
+                            let next = viewport.positioned(scrollFraction: frac)
+                            if next != viewport {
+                                selectedVisibleIndex = nil
+                                viewport = next
+                            }
+                        }
+                )
+            }
+            .frame(height: 16)
+
+            HStack {
+                Text("\(firstDate) — \(lastDate)")
+                    .font(.system(size: 10, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(IcePalette.inkTertiary)
+                Spacer()
+                Text("\(viewport.visibleCount)/\(viewport.totalCount) 根")
+                    .font(.system(size: 10, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(IcePalette.inkTertiary)
+            }
+        }
+        .padding(.horizontal, 16)
     }
 
     @ChartContentBuilder
@@ -580,13 +893,13 @@ struct ProFinancialChartView: View {
             if cluster.placement == .inChart {
                 ZStack {
                     Circle()
-                        .fill(isSelected ? IcePalette.indigo : IcePalette.indigo.opacity(0.92))
+                        .fill(isSelected ? IceHue.indigo.solidDeep : IceHue.indigo.mark)
                         .frame(width: cluster.items.count > 1 ? 18 : 13, height: cluster.items.count > 1 ? 18 : 13)
                         .overlay(
                             Circle()
                                 .strokeBorder(Color.white, lineWidth: 2)
                         )
-                        .shadow(color: IcePalette.indigo.opacity(0.28), radius: 3, y: 1)
+                        .shadow(color: IceHue.indigo.mark.opacity(0.32), radius: 3, y: 1)
                     if cluster.items.count > 1 {
                         Text("\(cluster.items.count)")
                             .font(.system(size: 9.5, weight: .bold))
@@ -613,8 +926,8 @@ struct ProFinancialChartView: View {
                 .padding(.vertical, 3.5)
                 .background(
                     Capsule(style: .continuous)
-                        .fill(isSelected ? IcePalette.ink : IcePalette.indigo)
-                        .shadow(color: IcePalette.indigo.opacity(0.24), radius: 3, y: 1)
+                        .fill(isSelected ? IcePalette.ink : IceHue.indigo.solidDeep)
+                        .shadow(color: IceHue.indigo.mark.opacity(0.24), radius: 3, y: 1)
                 )
             }
         }
@@ -640,30 +953,42 @@ struct ProFinancialChartView: View {
         .accessibilityIdentifier("analyst_target_dot_\(cluster.id)")
     }
 
-    // MARK: - 4. Sub-Indicator Selector & Live Readout
+    // MARK: - 6. Multi-Select Sub-Indicator Toggle Strip (自由多选叠展)
 
-    private func subIndicatorHeaderRow(bars: [OHLCBar], ind: TechnicalIndicatorSeries) -> some View {
-        let idx = activeIndex ?? max(0, bars.count - 1)
-        return HStack(spacing: 8) {
-            HStack(spacing: 4) {
+    private func subIndicatorSelectorStrip(resolvedSubs: [SubChartIndicator]) -> some View {
+        HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach(availableSubIndicators) { mode in
-                    let sel = subIndicator == mode
+                    let sel = resolvedSubs.contains(mode)
                     Button {
-                        subIndicator = mode
+                        withAnimation(reduceMotion || Self.forceStaticMotion ? nil : IceSpring.crisp) {
+                            activeSubIndicators = SubChartSelection.toggle(
+                                mode,
+                                in: activeSubIndicators,
+                                available: availableSubIndicators
+                            )
+                        }
                     } label: {
-                        Text(mode.rawValue)
-                            .font(.caption2.weight(sel ? .bold : .medium))
-                            .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 28)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(sel ? IceHue.sky.pillFill : Color.clear)
-                            )
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(sel ? IceHue.sky.pillBorder : Color.clear, lineWidth: 0.7)
-                            )
+                        HStack(spacing: 4) {
+                            if sel {
+                                Circle()
+                                    .fill(IceHue.sky.mark)
+                                    .frame(width: 5, height: 5)
+                            }
+                            Text(mode.rawValue)
+                                .font(.caption2.weight(sel ? .bold : .medium))
+                        }
+                        .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                        .padding(.horizontal, 9.5)
+                        .frame(minHeight: 28)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(sel ? IceHue.sky.pillFill : IcePalette.subSurface)
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .strokeBorder(sel ? IceHue.sky.pillBorder : IcePalette.hairline, lineWidth: 0.7)
+                        )
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(sel ? .isSelected : [])
@@ -673,207 +998,245 @@ struct ProFinancialChartView: View {
 
             Spacer(minLength: 4)
 
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    switch subIndicator {
-                    case .volume:
-                        if bars.indices.contains(idx) {
-                            legendTag("VOL", formatVolume(bars[idx].volume), IcePalette.inkSecondary)
-                        }
-                        if let m5 = safeAt(ind.volMa5, idx) {
-                            legendTag("MA5", formatVolume(m5), IcePalette.amber)
-                        }
-                    case .macd:
-                        if let d = safeAt(ind.macdDif, idx) { legendTag("DIF", String(format: "%.2f", d), IcePalette.sky) }
-                        if let s = safeAt(ind.macdDea, idx) { legendTag("DEA", String(format: "%.2f", s), IcePalette.amber) }
-                        if let h = safeAt(ind.macdHist, idx) { legendTag("MACD", String(format: "%+.2f", h), h >= 0 ? IcePalette.sage : IcePalette.coral) }
-                    case .rsi:
-                        if let r6 = safeAt(ind.rsi6, idx) { legendTag("RSI6", String(format: "%.1f", r6), IcePalette.amber) }
-                        if let r12 = safeAt(ind.rsi12, idx) { legendTag("RSI12", String(format: "%.1f", r12), IcePalette.sky) }
-                        if let r24 = safeAt(ind.rsi24, idx) { legendTag("RSI24", String(format: "%.1f", r24), IcePalette.wisteria) }
-                    case .kdj:
-                        if let k = safeAt(ind.kdjK, idx) { legendTag("K", String(format: "%.1f", k), IcePalette.sky) }
-                        if let d = safeAt(ind.kdjD, idx) { legendTag("D", String(format: "%.1f", d), IcePalette.amber) }
-                        if let j = safeAt(ind.kdjJ, idx) { legendTag("J", String(format: "%.1f", j), IcePalette.wisteria) }
-                    }
-                }
-            }
-            .scrollIndicators(.hidden)
+            Text(
+                resolvedSubs.isEmpty
+                    ? "点选副图"
+                    : (resolvedSubs.count == 1 ? "可多选叠加" : "已叠 \(resolvedSubs.count) 副图")
+            )
+            .font(.system(size: 10.5, weight: .medium))
+            .monospacedDigit()
+            .foregroundStyle(resolvedSubs.count >= 2 ? IcePalette.sky : IcePalette.inkTertiary)
+            .lineLimit(1)
         }
         .padding(.horizontal, 16)
         .padding(.top, 2)
-        .sensoryFeedback(.selection, trigger: subIndicator)
+        .sensoryFeedback(.selection, trigger: resolvedSubs)
     }
 
-    // MARK: - 5. Sub-Chart Canvas (VOL / MACD / RSI / KDJ)
+    // MARK: - 7. Individual Stacked Sub-Chart HUD & Synchronized Canvas
+
+    private func subIndicatorLegendLine(mode: SubChartIndicator, bars: [OHLCBar], ind: TechnicalIndicatorSeries) -> some View {
+        let idx = activeIndex ?? max(0, bars.count - 1)
+        return ScrollView(.horizontal) {
+            HStack(spacing: 9) {
+                Text(mode.rawValue)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(IcePalette.ink)
+
+                switch mode {
+                case .volume:
+                    if bars.indices.contains(idx) {
+                        legendTag("量", formatVolume(bars[idx].volume), IcePalette.inkSecondary)
+                    }
+                    if let m5 = safeAt(ind.volMa5, idx) {
+                        legendTag("MA5", formatVolume(m5), IcePalette.amber)
+                    }
+                    if let m10 = safeAt(ind.volMa10, idx) {
+                        legendTag("MA10", formatVolume(m10), IcePalette.sky)
+                    }
+                case .macd:
+                    if let d = safeAt(ind.macdDif, idx) { legendTag("DIF", String(format: "%.2f", d), IcePalette.sky) }
+                    if let s = safeAt(ind.macdDea, idx) { legendTag("DEA", String(format: "%.2f", s), IcePalette.amber) }
+                    if let h = safeAt(ind.macdHist, idx) { legendTag("柱", String(format: "%+.2f", h), h >= 0 ? IcePalette.sage : IcePalette.coral) }
+                case .rsi:
+                    if let r6 = safeAt(ind.rsi6, idx) { legendTag("RSI6", String(format: "%.1f", r6), IcePalette.amber) }
+                    if let r12 = safeAt(ind.rsi12, idx) { legendTag("RSI12", String(format: "%.1f", r12), IcePalette.sky) }
+                    if let r24 = safeAt(ind.rsi24, idx) { legendTag("RSI24", String(format: "%.1f", r24), IcePalette.wisteria) }
+                case .kdj:
+                    if let k = safeAt(ind.kdjK, idx) { legendTag("K", String(format: "%.1f", k), IcePalette.sky) }
+                    if let d = safeAt(ind.kdjD, idx) { legendTag("D", String(format: "%.1f", d), IcePalette.amber) }
+                    if let j = safeAt(ind.kdjJ, idx) { legendTag("J", String(format: "%.1f", j), IcePalette.wisteria) }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollIndicators(.hidden)
+        .frame(height: 15)
+    }
 
     @ViewBuilder
-    private func subChartView(bars: [OHLCBar], ind: TechnicalIndicatorSeries) -> some View {
-        let xDomain: ClosedRange<Double> = -0.6...(Double(max(bars.count, 1)) - 0.4)
-        let barHalfW: Double = bars.count > 160 ? 0.32 : 0.36
-        switch subIndicator {
-        case .volume:
-            let maxVol = max(bars.map(\.volume).max() ?? 1, 1)
-            Chart {
-                ForEach(bars.indices, id: \.self) { idx in
-                    let bar = bars[idx]
-                    let isSel = selectedBarIndex == idx
-                    let c = bar.isGain ? IcePalette.gainMark : IcePalette.lossMark
-                    RectangleMark(
-                        xStart: .value("左", Double(idx) - barHalfW),
-                        xEnd: .value("右", Double(idx) + barHalfW),
-                        yStart: .value("底", 0.0),
-                        yEnd: .value("量", bar.volume)
-                    )
-                    .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.65))
-                    .cornerRadius(0.8)
-                }
-                lineOverlaySeries(ind.volMa5, name: "VMA5", color: IcePalette.amber, width: 1.0)
-                lineOverlaySeries(ind.volMa10, name: "VMA10", color: IcePalette.sky, width: 1.0)
-                if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", Double(sel)))
-                        .foregroundStyle(IcePalette.ink.opacity(0.4))
-                        .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
-                }
-            }
-            .chartXSelection(value: barSelectionBinding(count: bars.count))
-            .chartXScale(domain: xDomain)
-            .chartYScale(domain: 0...(maxVol * 1.15))
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: [maxVol]) { _ in
-                    AxisValueLabel {
-                        Text(formatVolume(maxVol))
-                            .font(.system(size: 9.5))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
-                    }
-                }
-            }
-            .frame(height: 78)
-            .padding(.horizontal, 8)
+    private func subChartCanvas(
+        mode: SubChartIndicator,
+        bars: [OHLCBar],
+        ind: TechnicalIndicatorSeries,
+        paneHeight: CGFloat
+    ) -> some View {
+        let xDom = xDomain(for: bars.count)
+        let barHalfW = candleHalfWidth(for: bars.count) * 0.92
 
-        case .macd:
-            let allVals = (ind.macdDif + ind.macdDea + ind.macdHist).compactMap { $0 }
-            let absMax = max(allVals.map(abs).max() ?? 1.0, 0.05) * 1.15
-            Chart {
-                RuleMark(y: .value("零轴", 0.0))
-                    .foregroundStyle(IcePalette.inkTertiary.opacity(0.55))
-                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                ForEach(bars.indices, id: \.self) { idx in
-                    if let h = ind.macdHist[idx] {
+        Group {
+            switch mode {
+            case .volume:
+                let maxVol = max(bars.map(\.volume).max() ?? 1, 1)
+                Chart {
+                    ForEach(bars.indices, id: \.self) { idx in
+                        let bar = bars[idx]
+                        let isSel = selectedVisibleIndex == idx
+                        let c = bar.isGain ? IcePalette.gainMark : IcePalette.lossMark
                         RectangleMark(
-                            xStart: .value("左", Double(idx) - barHalfW * 0.85),
-                            xEnd: .value("右", Double(idx) + barHalfW * 0.85),
-                            yStart: .value("零", min(0.0, h)),
-                            yEnd: .value("柱", max(0.0, h))
+                            xStart: .value("左", Double(idx) - barHalfW),
+                            xEnd: .value("右", Double(idx) + barHalfW),
+                            yStart: .value("底", 0.0),
+                            yEnd: .value("量", bar.volume)
                         )
-                        .foregroundStyle(h >= 0 ? IcePalette.gainMark : IcePalette.lossMark)
-                        .cornerRadius(0.6)
+                        .foregroundStyle(isSel ? IcePalette.ink : c.opacity(0.68))
+                        .cornerRadius(0.9)
+                    }
+                    lineOverlaySeries(ind.volMa5, name: "VMA5", color: IceHue.amber.mark, width: 1.05)
+                    lineOverlaySeries(ind.volMa10, name: "VMA10", color: IceHue.sky.mark, width: 1.05)
+                    if let sel = selectedVisibleIndex, bars.indices.contains(sel) {
+                        RuleMark(x: .value("选中", Double(sel)))
+                            .foregroundStyle(IcePalette.ink.opacity(0.4))
+                            .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                     }
                 }
-                lineOverlaySeries(ind.macdDif, name: "DIF", color: IcePalette.sky, width: 1.2)
-                lineOverlaySeries(ind.macdDea, name: "DEA", color: IcePalette.amber, width: 1.2)
-                if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", Double(sel)))
-                        .foregroundStyle(IcePalette.ink.opacity(0.4))
-                        .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
-                }
-            }
-            .chartXSelection(value: barSelectionBinding(count: bars.count))
-            .chartXScale(domain: xDomain)
-            .chartYScale(domain: (-absMax)...absMax)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: [-absMax * 0.7, 0, absMax * 0.7]) { val in
-                    AxisValueLabel {
-                        if let d = val.as(Double.self) {
-                            Text(String(format: "%.1f", d))
+                .chartXScale(domain: xDom)
+                .chartYScale(domain: 0...(maxVol * 1.15))
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .trailing, values: [maxVol]) { _ in
+                        AxisValueLabel {
+                            Text(formatVolume(maxVol))
                                 .font(.system(size: 9.5))
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.inkTertiary)
                         }
                     }
                 }
-            }
-            .frame(height: 82)
-            .padding(.horizontal, 8)
 
-        case .rsi:
-            Chart {
-                RuleMark(y: .value("超买", 70.0))
-                    .foregroundStyle(IcePalette.coral.opacity(0.4))
-                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                RuleMark(y: .value("超卖", 30.0))
-                    .foregroundStyle(IcePalette.sage.opacity(0.4))
-                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                lineOverlaySeries(ind.rsi6, name: "RSI6", color: IcePalette.amber, width: 1.2)
-                lineOverlaySeries(ind.rsi12, name: "RSI12", color: IcePalette.sky, width: 1.2)
-                lineOverlaySeries(ind.rsi24, name: "RSI24", color: IcePalette.wisteria, width: 1.1)
-                if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", Double(sel)))
-                        .foregroundStyle(IcePalette.ink.opacity(0.4))
-                        .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
+            case .macd:
+                let allVals = (ind.macdDif + ind.macdDea + ind.macdHist).compactMap { $0 }
+                let absMax = max(allVals.map(abs).max() ?? 1.0, 0.05) * 1.15
+                Chart {
+                    RuleMark(y: .value("零轴", 0.0))
+                        .foregroundStyle(IcePalette.inkTertiary.opacity(0.55))
+                        .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                    ForEach(bars.indices, id: \.self) { idx in
+                        if let h = ind.macdHist[idx] {
+                            RectangleMark(
+                                xStart: .value("左", Double(idx) - barHalfW * 0.85),
+                                xEnd: .value("右", Double(idx) + barHalfW * 0.85),
+                                yStart: .value("零", min(0.0, h)),
+                                yEnd: .value("柱", max(0.0, h))
+                            )
+                            .foregroundStyle(h >= 0 ? IcePalette.gainMark : IcePalette.lossMark)
+                            .cornerRadius(0.6)
+                        }
+                    }
+                    lineOverlaySeries(ind.macdDif, name: "DIF", color: IceHue.sky.mark, width: 1.25)
+                    lineOverlaySeries(ind.macdDea, name: "DEA", color: IceHue.amber.mark, width: 1.25)
+                    if let sel = selectedVisibleIndex, bars.indices.contains(sel) {
+                        RuleMark(x: .value("选中", Double(sel)))
+                            .foregroundStyle(IcePalette.ink.opacity(0.4))
+                            .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
+                    }
                 }
-            }
-            .chartXSelection(value: barSelectionBinding(count: bars.count))
-            .chartXScale(domain: xDomain)
-            .chartYScale(domain: 0...100)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: [30, 50, 70]) { val in
-                    AxisValueLabel {
-                        if let d = val.as(Double.self) {
-                            Text("\(Int(d))")
-                                .font(.system(size: 9.5))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
+                .chartXScale(domain: xDom)
+                .chartYScale(domain: (-absMax)...absMax)
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .trailing, values: [-absMax * 0.7, 0, absMax * 0.7]) { val in
+                        AxisValueLabel {
+                            if let d = val.as(Double.self) {
+                                Text(String(format: "%.1f", d))
+                                    .font(.system(size: 9.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                            }
                         }
                     }
                 }
-            }
-            .frame(height: 82)
-            .padding(.horizontal, 8)
 
-        case .kdj:
-            let allKdj = (ind.kdjK + ind.kdjD + ind.kdjJ).compactMap { $0 }
-            let lo = min(0, (allKdj.min() ?? 0) - 5)
-            let hi = max(100, (allKdj.max() ?? 100) + 5)
-            Chart {
-                RuleMark(y: .value("80", 80.0))
-                    .foregroundStyle(IcePalette.coral.opacity(0.38))
-                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                RuleMark(y: .value("20", 20.0))
-                    .foregroundStyle(IcePalette.sage.opacity(0.38))
-                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
-                lineOverlaySeries(ind.kdjK, name: "K", color: IcePalette.sky, width: 1.2)
-                lineOverlaySeries(ind.kdjD, name: "D", color: IcePalette.amber, width: 1.2)
-                lineOverlaySeries(ind.kdjJ, name: "J", color: IcePalette.wisteria, width: 1.15)
-                if let sel = selectedBarIndex, bars.indices.contains(sel) {
-                    RuleMark(x: .value("选中", Double(sel)))
-                        .foregroundStyle(IcePalette.ink.opacity(0.4))
-                        .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
+            case .rsi:
+                Chart {
+                    RuleMark(y: .value("超买", 70.0))
+                        .foregroundStyle(IceHue.crimson.mark.opacity(0.38))
+                        .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                    RuleMark(y: .value("超卖", 30.0))
+                        .foregroundStyle(IceHue.jade.mark.opacity(0.38))
+                        .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                    lineOverlaySeries(ind.rsi6, name: "RSI6", color: IceHue.amber.mark, width: 1.25)
+                    lineOverlaySeries(ind.rsi12, name: "RSI12", color: IceHue.sky.mark, width: 1.25)
+                    lineOverlaySeries(ind.rsi24, name: "RSI24", color: IceHue.wisteria.mark, width: 1.15)
+                    if let sel = selectedVisibleIndex, bars.indices.contains(sel) {
+                        RuleMark(x: .value("选中", Double(sel)))
+                            .foregroundStyle(IcePalette.ink.opacity(0.4))
+                            .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
+                    }
                 }
-            }
-            .chartXSelection(value: barSelectionBinding(count: bars.count))
-            .chartXScale(domain: xDomain)
-            .chartYScale(domain: lo...hi)
-            .chartXAxis(.hidden)
-            .chartYAxis {
-                AxisMarks(position: .trailing, values: [20, 50, 80]) { val in
-                    AxisValueLabel {
-                        if let d = val.as(Double.self) {
-                            Text("\(Int(d))")
-                                .font(.system(size: 9.5))
-                                .monospacedDigit()
-                                .foregroundStyle(IcePalette.inkTertiary)
+                .chartXScale(domain: xDom)
+                .chartYScale(domain: 0...100)
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .trailing, values: [30, 50, 70]) { val in
+                        AxisValueLabel {
+                            if let d = val.as(Double.self) {
+                                Text("\(Int(d))")
+                                    .font(.system(size: 9.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                            }
+                        }
+                    }
+                }
+
+            case .kdj:
+                let allKdj = (ind.kdjK + ind.kdjD + ind.kdjJ).compactMap { $0 }
+                let lo = min(0, (allKdj.min() ?? 0) - 5)
+                let hi = max(100, (allKdj.max() ?? 100) + 5)
+                Chart {
+                    RuleMark(y: .value("80", 80.0))
+                        .foregroundStyle(IceHue.crimson.mark.opacity(0.38))
+                        .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                    RuleMark(y: .value("20", 20.0))
+                        .foregroundStyle(IceHue.jade.mark.opacity(0.38))
+                        .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+                    lineOverlaySeries(ind.kdjK, name: "K", color: IceHue.sky.mark, width: 1.25)
+                    lineOverlaySeries(ind.kdjD, name: "D", color: IceHue.amber.mark, width: 1.25)
+                    lineOverlaySeries(ind.kdjJ, name: "J", color: IceHue.wisteria.mark, width: 1.2)
+                    if let sel = selectedVisibleIndex, bars.indices.contains(sel) {
+                        RuleMark(x: .value("选中", Double(sel)))
+                            .foregroundStyle(IcePalette.ink.opacity(0.4))
+                            .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
+                    }
+                }
+                .chartXScale(domain: xDom)
+                .chartYScale(domain: lo...hi)
+                .chartXAxis(.hidden)
+                .chartYAxis {
+                    AxisMarks(position: .trailing, values: [20, 50, 80]) { val in
+                        AxisValueLabel {
+                            if let d = val.as(Double.self) {
+                                Text("\(Int(d))")
+                                    .font(.system(size: 9.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                            }
                         }
                     }
                 }
             }
-            .frame(height: 82)
-            .padding(.horizontal, 8)
         }
+        .transaction { $0.animation = nil }
+        .frame(height: paneHeight)
+        .padding(.horizontal, 8)
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { value in
+                    guard viewport.canZoom else { return }
+                    if pinchAnchorViewport == nil {
+                        pinchAnchorViewport = viewport
+                        selectedVisibleIndex = nil
+                    }
+                    guard let base = pinchAnchorViewport else { return }
+                    let next = base.zoomed(scale: Double(value.magnification), interval: selectedInterval)
+                    if next != viewport { viewport = next }
+                }
+                .onEnded { _ in
+                    pinchAnchorViewport = nil
+                    zoomHapticToken += 1
+                }
+        )
     }
 
     // MARK: - Helpers
@@ -1041,7 +1404,7 @@ struct AnalystTargetPopoverCard: View {
                 }
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(width: fixedWidth, alignment: .leading)
         .frame(maxWidth: fixedWidth == nil ? .infinity : nil, alignment: .leading)
         .background(Color.white)

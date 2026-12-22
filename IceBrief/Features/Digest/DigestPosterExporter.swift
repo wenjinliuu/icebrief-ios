@@ -240,12 +240,12 @@ public struct DigestVectorDiagramView: View {
                     .foregroundStyle(IcePalette.inkSecondary)
             }
         }
-        .padding(compact ? 12 : 24)
+        .padding(compact ? 14 : 24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(IcePalette.frostTop, in: RoundedRectangle(cornerRadius: compact ? 16 : 20, style: .continuous))
+        .background(IceHue.sky.mistGradient, in: RoundedRectangle(cornerRadius: compact ? 16 : 20, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: compact ? 16 : 20, style: .continuous)
-                .strokeBorder(IcePalette.hairline, lineWidth: 1)
+                .strokeBorder(IceHue.sky.cardBorder, lineWidth: 0.9)
         )
     }
 
@@ -270,17 +270,17 @@ public struct DigestVectorDiagramView: View {
                     .lineLimit(2)
             }
         }
-        .padding(compact ? 8 : 16)
+        .padding(compact ? 9 : 16)
         .frame(maxWidth: .infinity, alignment: dashed ? .leading : .center)
         .background(
-            RoundedRectangle(cornerRadius: compact ? 11 : 14, style: .continuous)
+            RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
                 .fill(dashed ? accent.opacity(0.06) : Color.white)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: compact ? 11 : 14, style: .continuous)
+            RoundedRectangle(cornerRadius: compact ? 12 : 14, style: .continuous)
                 .strokeBorder(
-                    accent.opacity(dashed ? 0.45 : 0.65),
-                    style: dashed ? StrokeStyle(lineWidth: 1.2, dash: [5, 3]) : StrokeStyle(lineWidth: 1.4)
+                    accent.opacity(dashed ? 0.42 : 0.45),
+                    style: dashed ? StrokeStyle(lineWidth: 1.1, dash: [5, 3]) : StrokeStyle(lineWidth: 1.1)
                 )
         )
 

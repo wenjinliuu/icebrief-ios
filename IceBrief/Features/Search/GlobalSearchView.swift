@@ -72,20 +72,21 @@ struct GlobalSearchView: View {
                 IceHairline()
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if trimmed.isEmpty {
                             Text("search.hint")
                                 .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(3)
-                                .padding(.horizontal, 18)
+                                .padding(.horizontal, 16)
                                 .padding(.top, 12)
+                                .padding(.bottom, 6)
 
                             VStack(alignment: .leading, spacing: 0) {
                                 IceSectionHeader("热门观察", accent: .sky)
                                     .padding(.horizontal, 16)
-                                    .padding(.top, 14)
+                                    .padding(.top, 10)
                                     .padding(.bottom, 6)
 
                                 ForEach(Array(quickTickers.enumerated()), id: \.element.symbol) { idx, item in
@@ -120,9 +121,7 @@ struct GlobalSearchView: View {
                                     }
                                 }
                             }
-                            .padding(.bottom, 4)
-                            .icePaperCard(cornerRadius: 20, padding: 0)
-                            .padding(.horizontal, 16)
+                            .padding(.bottom, 8)
                         } else {
                             if isSearching {
                                 HStack(spacing: 10) {
@@ -207,8 +206,7 @@ struct GlobalSearchView: View {
                                     }
                                 }
                                 .padding(.bottom, 4)
-                                .icePaperCard(cornerRadius: 20, padding: 0)
-                                .padding(.horizontal, 16)
+                                IceSectionBand()
                             }
 
                             if let segments = result?.segments, !segments.isEmpty {
@@ -244,8 +242,7 @@ struct GlobalSearchView: View {
                                     }
                                 }
                                 .padding(.bottom, 4)
-                                .icePaperCard(cornerRadius: 20, padding: 0)
-                                .padding(.horizontal, 16)
+                                IceSectionBand()
                             }
 
                             if let digests = result?.digests, !digests.isEmpty {
@@ -278,8 +275,6 @@ struct GlobalSearchView: View {
                                     }
                                 }
                                 .padding(.bottom, 4)
-                                .icePaperCard(cornerRadius: 20, padding: 0)
-                                .padding(.horizontal, 16)
                             }
 
                             if searchFailed {
@@ -305,9 +300,9 @@ struct GlobalSearchView: View {
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
-                .background(IcePalette.canvas)
+                .background(Color.white)
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .toolbarVisibility(.hidden, for: .navigationBar)
             .onAppear {
                 isFieldFocused = true

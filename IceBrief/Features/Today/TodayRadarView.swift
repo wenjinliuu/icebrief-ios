@@ -48,71 +48,79 @@ struct TodayRadarView: View {
     var body: some View {
         NavigationStack(path: $store.todayPath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     mastheadHeader
 
                     if store.todayState.isStale {
                         staleNotice
+                            .padding(.bottom, 10)
                     } else if let err = store.todayState.errorMessage, store.today == nil {
                         errorNotice(message: err)
+                            .padding(.bottom, 10)
                     }
 
-                    // 1. 活体冰核 + 多周期冰度走势 + 四维遥测（统一纯白主卡，保证 3D 冰块零边界无缝融合）
+                    // 1. 活体冰核 + 多周期冰度走势 + 四维遥测（全白无框直铺，3D 冰块与纯白画布无缝相融）
                     livingIceHeroStage
-                        .padding(.horizontal, 16)
 
-                    // 2. 6 项跨资产精致卡片横带（轻点全屏查看 K 线与指标）
+                    // 2. 6 项跨资产精致横带（轻雾微底，轻点全屏查看多周期 K 线）
                     CrossAssetInstrumentBar(assets: store.today?.crossAssets) { asset in
                         store.openCrossAsset(asset)
                     }
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
 
-                    // 3. 重点催化（同色雾光框）+ 冰脉冲实时快讯
+                    IceSectionBand()
+
+                    // 3. 重点催化（单层同色浅雾聚焦块）+ 冰脉冲实时快讯直铺流
                     unifiedFlashHubSection
-                        .padding(.horizontal, 16)
+
+                    IceSectionBand()
 
                     // 4. 今日完整报告（珊瑚橙 / 柔薰衣紫 / 冰蓝 三色雾光封面横滑）
                     dailyReportsMagazineRail
+                        .padding(.vertical, 16)
 
-                    // 5. 自选与行业雷达
+                    IceSectionBand()
+
+                    // 5. 自选与行业雷达（纯白直铺）
                     watchlistRadarSection
-                        .padding(.horizontal, 16)
 
-                    // 6. 盘前焦点
+                    // 6. 盘前焦点（纯白直铺）
                     if let focus = store.today?.premarketFocus {
+                        IceSectionBand()
                         premarketFocusSection(focus)
-                            .padding(.horizontal, 16)
                     }
 
-                    // 7. 期权异动雷达
+                    // 7. 期权异动雷达（纯白直铺）
                     if let option = store.today?.optionRadar {
+                        IceSectionBand()
                         optionRadarSection(option)
-                            .padding(.horizontal, 16)
                     }
 
-                    // 8. 外资公开评级速览
+                    // 8. 外资公开评级速览（纯白直铺）
                     if let ratings = store.today?.ratingsBrief, !ratings.items.isEmpty {
+                        IceSectionBand()
                         ratingsBriefSection(ratings)
-                            .padding(.horizontal, 16)
                     }
 
-                    // 9. 官方宏观日程与预测脉冲预览
+                    // 9. 官方宏观日程与预测脉冲预览（纯白直铺）
                     let upcomingCalendar = store.today?.macroCalendar ?? []
                     let macro = store.today?.macroPulsePreview ?? []
                     if !macro.isEmpty || !upcomingCalendar.isEmpty {
+                        IceSectionBand()
                         macroPreviewSection(macro, calendar: upcomingCalendar)
-                            .padding(.horizontal, 16)
                     }
 
                     Text(store.today?.disclaimer ?? AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 4)
-                        .padding(.bottom, 22)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
+                        .padding(.bottom, 24)
                 }
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.loadToday(forceRefresh: true)
@@ -228,9 +236,9 @@ struct TodayRadarView: View {
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 
     // MARK: - Subtle Status Notices
@@ -352,7 +360,9 @@ struct TodayRadarView: View {
                 animated: heroAnimated
             )
         }
-        .icePaperCard(cornerRadius: 22, padding: 16)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
         .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.45), trigger: store.showIceLab)
         .task(id: index?.day) {
             if index != nil, store.resolvedIceHistory.isEmpty {
@@ -381,7 +391,7 @@ struct TodayRadarView: View {
 
             if !alerts.isEmpty {
                 pinnedAlertsBlock(alerts)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 6)
             }
 
@@ -435,8 +445,7 @@ struct TodayRadarView: View {
                 }
             }
         }
-        .padding(.bottom, 4)
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 6)
         .accessibilityIdentifier("today_flash_card")
     }
 
@@ -557,7 +566,7 @@ struct TodayRadarView: View {
     private var dailyReportsMagazineRail: some View {
         VStack(alignment: .leading, spacing: 11) {
             IceSectionHeader("今日完整报告", accent: .orchid, trailingTitle: "原版精排")
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
 
             ScrollView(.horizontal) {
                 HStack(spacing: 11) {
@@ -707,7 +716,7 @@ struct TodayRadarView: View {
                 .padding(.bottom, 6)
             }
         }
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 6)
         .accessibilityIdentifier("watchlist_radar_card")
     }
 
@@ -792,7 +801,6 @@ struct TodayRadarView: View {
             }
         }
         .padding(.vertical, 16)
-        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 
     // MARK: - 7. Option Activity Radar
@@ -834,8 +842,7 @@ struct TodayRadarView: View {
                 }
             }
         }
-        .padding(.bottom, 6)
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 8)
     }
 
     // MARK: - 8. Public Ratings Brief
@@ -858,8 +865,7 @@ struct TodayRadarView: View {
                 }
             }
         }
-        .padding(.bottom, 6)
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 8)
     }
 
     // MARK: - 9. Macro Calendar & Polymarket Preview
@@ -973,8 +979,7 @@ struct TodayRadarView: View {
                 }
             }
         }
-        .padding(.bottom, 6)
-        .icePaperCard(cornerRadius: 20, padding: 0)
+        .padding(.bottom, 8)
     }
 }
 
@@ -1058,7 +1063,12 @@ private struct CrossAssetInstrumentBar: View {
                                     .lineLimit(1)
                             }
                             .frame(width: 102, alignment: .leading)
-                            .icePaperCard(cornerRadius: 16, padding: 12)
+                            .padding(11)
+                            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
+                            )
                             .contentShape(Rectangle())
                         }
                         .iceCrystallinePress(scale: 0.96)
@@ -1075,7 +1085,7 @@ private struct CrossAssetInstrumentBar: View {
             Text("assets.delay")
                 .font(.system(size: 10.5))
                 .foregroundStyle(IcePalette.inkTertiary)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 16)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cross_asset_strip")
@@ -1559,18 +1569,16 @@ private struct FlashFeedSheet: View {
                                 }
                             }
                         }
-                        .icePaperCard(cornerRadius: 20, padding: 0)
-                        .padding(.horizontal, 16)
                     }
 
                     Text(AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 20)
                 }
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.loadFlashes(forceRefresh: true)

@@ -133,3 +133,7 @@
 "watch.flat %lld" = "持平 %lld";
 "watch.down %lld" = "下跌 %lld";
 "watch.addSymbol" = "代碼或簡稱，如 NVDA、台積電";
+"kline.daily" = "日K";
+"kline.weekly" = "週K";
+"kline.monthly" = "月K";
+"kline.yearly" = "年K";

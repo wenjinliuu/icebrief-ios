@@ -77,7 +77,8 @@ private struct BreadthStrip: View {
                 .frame(height: 6.5)
                 .accessibilityHidden(true)
             }
-            .icePaperCard(cornerRadius: 18, padding: 14)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
     }
 }
@@ -122,7 +123,7 @@ struct WatchlistAndSettingsView: View {
                     }
 
                     Section {
-                        VStack(alignment: .leading, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 0) {
                             switch activeSegment {
                             case .stocks:
                                 watchlistStocksContent
@@ -132,14 +133,13 @@ struct WatchlistAndSettingsView: View {
                                 bookmarksContent
                             }
                         }
-                        .padding(.top, 14)
                         .padding(.bottom, 22)
                     } header: {
                         IceUnderlineTabBar(selection: $activeSegment, options: segmentOptions)
                     }
                 }
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("自选")
             .scrollDismissesKeyboard(.interactively)
@@ -178,7 +178,7 @@ struct WatchlistAndSettingsView: View {
 
     @ViewBuilder
     private var watchlistStocksContent: some View {
-        // 快速添加栏（纯白悬浮输入卡）
+        // 快速添加栏（纯白直铺 + 轻雾输入槽）
         HStack(spacing: 10) {
             HStack(spacing: 8) {
                 Image(systemName: "plus.circle.fill")
@@ -196,6 +196,10 @@ struct WatchlistAndSettingsView: View {
             .padding(.horizontal, 12)
             .frame(minHeight: 42)
             .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
+            )
 
             Button(action: addTicker) {
                 Text("添加")
@@ -216,8 +220,9 @@ struct WatchlistAndSettingsView: View {
             .buttonStyle(.plain)
             .disabled(inputIsBlank)
         }
-        .icePaperCard(cornerRadius: 18, padding: 10)
         .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 10)
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: addTickerPulse)
 
         if store.watchlist.isEmpty {
@@ -228,10 +233,13 @@ struct WatchlistAndSettingsView: View {
             )
             .padding(.vertical, 56)
         } else {
+            IceHairline()
+
             BreadthStrip(counts: WatchlistBreadth(changes: store.watchlist.map {
                 store.resolvedQuote(for: $0).changePct
             }))
-            .padding(.horizontal, 16)
+
+            IceSectionBand()
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -304,8 +312,6 @@ struct WatchlistAndSettingsView: View {
                     }
                 }
             }
-            .icePaperCard(cornerRadius: 20, padding: 0)
-            .padding(.horizontal, 16)
         }
     }
 
@@ -425,8 +431,6 @@ struct WatchlistAndSettingsView: View {
                     }
                 }
             }
-            .icePaperCard(cornerRadius: 20, padding: 0)
-            .padding(.horizontal, 16)
         }
     }
 
@@ -481,8 +485,6 @@ struct WatchlistAndSettingsView: View {
                     }
                 }
             }
-            .icePaperCard(cornerRadius: 20, padding: 0)
-            .padding(.horizontal, 16)
         }
     }
 }
@@ -538,7 +540,8 @@ struct ProSubscriptionSheet: View {
                                 .lineSpacing(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .icePaperCard(cornerRadius: 18, padding: 16)
+                        .padding(16)
+                        .iceSubTile(cornerRadius: 16)
                     } else {
                         VStack(spacing: 10) {
                             ForEach(storeKit.products, id: \.id) { product in
@@ -565,7 +568,8 @@ struct ProSubscriptionSheet: View {
                                             .monospacedDigit()
                                             .foregroundStyle(IcePalette.sky)
                                     }
-                                    .icePaperCard(cornerRadius: 18, padding: 16)
+                                    .padding(16)
+                                    .iceSubTile(cornerRadius: 16)
                                 }
                                 .iceCrystallinePress()
                                 .disabled(storeKit.isLoading)
@@ -607,7 +611,7 @@ struct ProSubscriptionSheet: View {
                 }
                 .padding(16)
             }
-            .background(IcePalette.canvas.ignoresSafeArea())
+            .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("IceBrief Pro")
             .toolbarTitleDisplayMode(.inline)

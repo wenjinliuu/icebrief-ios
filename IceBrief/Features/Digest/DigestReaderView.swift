@@ -69,9 +69,9 @@ struct DigestReaderView: View {
                         VStack(alignment: .leading, spacing: 20) {
                             editorialSummaryContent(detail)
                         }
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, 20)
                         .padding(.top, 16)
-                        .padding(.bottom, 36)
+                        .padding(.bottom, 96)
                     }
                     .scrollEdgeEffectStyle(.soft, for: .bottom)
                     .background(Color.white.ignoresSafeArea())
