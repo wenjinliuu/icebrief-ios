@@ -204,7 +204,7 @@ struct SettingsView: View {
 
                     HStack(spacing: 8) {
                         providerStatusChip("Finnhub 实时/估值/新闻", active: byokConfig.hasFinnhub)
-                        providerStatusChip("Twelve Data 日 K 线", active: byokConfig.hasTwelveData)
+                        providerStatusChip("Twelve Data 多周期 K 线", active: byokConfig.hasTwelveData)
                     }
                 }
                 .contentShape(Rectangle())

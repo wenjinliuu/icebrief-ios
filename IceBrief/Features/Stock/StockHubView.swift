@@ -1227,6 +1227,7 @@ struct StockHubView: View {
                     Text("\(item.resolvedKeyPoints.count)要点")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(IcePalette.sky)
+                        .fixedSize()
                 }
                 if isEng && zhHeadline == nil && mode != .original {
                     Button {
@@ -1241,12 +1242,16 @@ struct StockHubView: View {
                             .background(IcePalette.glacier, in: Capsule(style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .fixedSize()
                 }
                 if !item.timeLabel.isEmpty {
-                    Text(item.timeLabel)
+                    let shortTime = item.timeLabel.range(of: " · ").map { String(item.timeLabel[..<$0.lowerBound]) } ?? item.timeLabel
+                    Text(shortTime)
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(IcePalette.inkTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
 

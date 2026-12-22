@@ -42,7 +42,6 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
     public let options: [Option]
     public var equalWidth: Bool = true
 
-    @Namespace private var underlineNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(selection: Binding<Selection>, options: [Option], equalWidth: Bool = true) {
@@ -74,17 +73,11 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                                 .lineLimit(1)
                                 .padding(.top, 10)
 
-                            ZStack {
-                                Rectangle()
-                                    .fill(Color.clear)
-                                    .frame(height: 3.5)
-                                if isSelected {
-                                    Capsule(style: .continuous)
-                                        .fill(IcePalette.brandGradient)
-                                        .frame(width: 34, height: 3.5)
-                                        .matchedGeometryEffect(id: "ice_underline_indicator", in: underlineNS)
-                                }
-                            }
+                            Capsule(style: .continuous)
+                                .fill(IcePalette.brandGradient)
+                                .frame(width: 34, height: 3.5)
+                                .opacity(isSelected ? 1.0 : 0.0)
+                                .scaleEffect(x: isSelected ? 1.0 : 0.35, y: 1.0)
                         }
                         .frame(maxWidth: equalWidth ? .infinity : nil, minHeight: 44, alignment: .bottom)
                         .contentShape(Rectangle())

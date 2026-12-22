@@ -314,9 +314,21 @@ struct MarketTrend: View {
         let domain = spec.domain
         let dataMin = values.min() ?? 0.0
         let dataMax = values.max() ?? 0.0
-        let xTicks = evenlySpacedIndices(count: visibleHistory.count, desired: 4)
+        let xTicks = evenlySpacedIndices(count: visibleHistory.count, desired: 4).map(Double.init)
         let activeVal = visibleHistory[activeIdx].composite
         let activeHue = IcePalette.hue(forTemperature: activeVal)
+        let maxX = Double(max(visibleHistory.count - 1, 1))
+        let xDomain: ClosedRange<Double> = -0.35...(maxX + max(0.85, maxX * 0.045))
+        let doubleSelection = Binding<Double?>(
+            get: { selection.map(Double.init) },
+            set: { newVal in
+                guard let v = newVal, !visibleHistory.isEmpty else {
+                    selection = nil
+                    return
+                }
+                selection = min(max(0, Int(v.rounded())), visibleHistory.count - 1)
+            }
+        )
 
         // Same-hue translucent area wash split cleanly at 0°
         let areaGradient: LinearGradient = {
@@ -391,7 +403,7 @@ struct MarketTrend: View {
 
             ForEach(Array(visibleHistory.enumerated()), id: \.element.id) { i, point in
                 AreaMark(
-                    x: .value("日", i),
+                    x: .value("日", Double(i)),
                     yStart: .value("零轴", 0.0),
                     yEnd: .value("冰度", point.composite)
                 )
@@ -399,7 +411,7 @@ struct MarketTrend: View {
                 .interpolationMethod(.monotone)
 
                 LineMark(
-                    x: .value("日", i),
+                    x: .value("日", Double(i)),
                     y: .value("冰度", point.composite)
                 )
                 .foregroundStyle(lineGradient)
@@ -407,7 +419,7 @@ struct MarketTrend: View {
                 .interpolationMethod(.monotone)
 
                 if let anchor = point.anchorLabel, !anchor.isEmpty {
-                    PointMark(x: .value("日", i), y: .value("冰度", point.composite))
+                    PointMark(x: .value("日", Double(i)), y: .value("冰度", point.composite))
                         .foregroundStyle(IceHue.wisteria.mark)
                         .symbol {
                             Circle()
@@ -419,12 +431,12 @@ struct MarketTrend: View {
             }
 
             if selection != nil {
-                RuleMark(x: .value("选中", activeIdx))
+                RuleMark(x: .value("选中", Double(activeIdx)))
                     .foregroundStyle(IcePalette.ink.opacity(0.32))
                     .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
             }
 
-            PointMark(x: .value("日", activeIdx), y: .value("冰度", activeVal))
+            PointMark(x: .value("日", Double(activeIdx)), y: .value("冰度", activeVal))
                 .foregroundStyle(activeHue.mark)
                 .symbol {
                     ZStack {
@@ -438,6 +450,7 @@ struct MarketTrend: View {
                     }
                 }
         }
+        .chartXScale(domain: xDomain)
         .chartYScale(domain: domain)
         .chartYAxis {
             AxisMarks(position: .trailing, values: spec.ticks) { val in
@@ -457,16 +470,19 @@ struct MarketTrend: View {
         .chartXAxis {
             AxisMarks(values: xTicks) { mark in
                 AxisValueLabel {
-                    if let i = mark.as(Int.self), visibleHistory.indices.contains(i) {
-                        Text(String(visibleHistory[i].day.suffix(5)))
-                            .font(.system(size: 10))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
+                    if let d = mark.as(Double.self) {
+                        let i = Int(d.rounded())
+                        if visibleHistory.indices.contains(i) {
+                            Text(String(visibleHistory[i].day.suffix(5)))
+                                .font(.system(size: 10))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
                     }
                 }
             }
         }
-        .chartXSelection(value: $selection)
+        .chartXSelection(value: doubleSelection)
         .frame(height: 136)
         .sensoryFeedback(.selection, trigger: selection)
     }

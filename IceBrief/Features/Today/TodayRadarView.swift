@@ -498,31 +498,38 @@ struct TodayRadarView: View {
                             Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : "P0")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(IcePalette.warmingInk)
+                                .fixedSize()
                             if item.isUpdatedEvent {
                                 Text("已更新")
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundStyle(IcePalette.aqua)
+                                    .fixedSize()
                             }
                             Text(item.source)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineLimit(1)
+                                .layoutPriority(-1)
                             if let seg = item.resolvedSegments.first {
                                 Text("· \(seg)")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(IcePalette.indigo)
                                     .lineLimit(1)
+                                    .layoutPriority(-1)
                             }
                             Spacer(minLength: 4)
                             if item.resolvedKeyPoints.count >= 2 {
                                 Text("\(item.resolvedKeyPoints.count)要点")
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundStyle(IcePalette.sky)
+                                    .fixedSize()
                             }
-                            Text(item.timeLabel)
+                            Text(compactRelativeTime(item.timeLabel))
                                 .font(.caption)
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.inkTertiary)
+                                .lineLimit(1)
+                                .fixedSize()
                         }
                         Text(headline)
                             .font(.subheadline.weight(.semibold))
@@ -1409,12 +1416,15 @@ private struct FlashItemRow: View {
                     Text("\(item.resolvedKeyPoints.count)要点")
                         .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(IcePalette.sky)
+                        .fixedSize()
                 }
                 if !item.timeLabel.isEmpty {
-                    Text(item.timeLabel)
+                    Text(compactRelativeTime(item.timeLabel))
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(IcePalette.inkTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .bold))
@@ -1500,6 +1510,13 @@ private struct FlashItemRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
     }
+}
+
+private func compactRelativeTime(_ raw: String) -> String {
+    if let range = raw.range(of: " · ") {
+        return String(raw[..<range.lowerBound])
+    }
+    return raw
 }
 
 private struct FlashFeedSheet: View {

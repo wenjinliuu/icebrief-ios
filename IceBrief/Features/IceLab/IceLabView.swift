@@ -787,8 +787,8 @@ struct IceRadarHexagonChart: View {
             let w = geo.size.width
             let h = geo.size.height
             let center = IceRadarGeometry.Point2D(x: w / 2.0, y: h / 2.0)
-            let maxRadius = min(w * 0.31, h * 0.35)
-            let labelRadius = min(maxRadius + 34, h / 2 - 22)
+            let maxRadius = min(w * 0.275, h * 0.325)
+            let labelRadius = min(maxRadius + 38, h / 2 - 20)
 
             ZStack {
                 Canvas { context, _ in

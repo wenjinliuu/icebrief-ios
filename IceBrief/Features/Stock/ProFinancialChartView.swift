@@ -428,10 +428,16 @@ struct ProFinancialChartView: View {
                         }
                     }
                 case .ma:
+                    let hasMA = safeAt(ind.ma5, index) != nil || safeAt(ind.ma10, index) != nil
                     if let v = safeAt(ind.ma5, index) { legendTag("MA5", formatPrice(v), IcePalette.amber) }
                     if let v = safeAt(ind.ma10, index) { legendTag("MA10", formatPrice(v), IcePalette.sky) }
                     if let v = safeAt(ind.ma20, index) { legendTag("MA20", formatPrice(v), IcePalette.indigo) }
                     if let v = safeAt(ind.ma60, index) { legendTag("MA60", formatPrice(v), IcePalette.wisteria) }
+                    if !hasMA && selectedVisibleIndex == nil {
+                        Text("\(selectedInterval.shortTitle)样本较少，均线需 ≥5 根")
+                            .font(.system(size: 10))
+                            .foregroundStyle(IcePalette.inkTertiary)
+                    }
                 case .ema:
                     if let v = safeAt(ind.ema12, index) { legendTag("EMA12", formatPrice(v), IcePalette.sky) }
                     if let v = safeAt(ind.ema26, index) { legendTag("EMA26", formatPrice(v), IcePalette.amber) }
@@ -439,6 +445,11 @@ struct ProFinancialChartView: View {
                     if let v = safeAt(ind.bollUpper, index) { legendTag("UP", formatPrice(v), IcePalette.amber) }
                     if let v = safeAt(ind.bollMid, index) { legendTag("MID", formatPrice(v), IcePalette.sky) }
                     if let v = safeAt(ind.bollLower, index) { legendTag("DN", formatPrice(v), IcePalette.wisteria) }
+                    if safeAt(ind.bollMid, index) == nil && selectedVisibleIndex == nil {
+                        Text("\(selectedInterval.shortTitle)样本不足 20 根，暂不绘制布林带")
+                            .font(.system(size: 10))
+                            .foregroundStyle(IcePalette.inkTertiary)
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -572,7 +583,7 @@ struct ProFinancialChartView: View {
                             .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 3))
                     }
             }
-            if let loIdx, bars.indices.contains(loIdx), loIdx != hiIdx {
+            if let loIdx, bars.indices.contains(loIdx) {
                 PointMark(x: .value("日", Double(loIdx)), y: .value("低点", bars[loIdx].low))
                     .symbolSize(0)
                     .annotation(position: .bottom, alignment: loIdx > bars.count / 2 ? .trailing : .leading, spacing: 3) {
@@ -1053,6 +1064,15 @@ struct ProFinancialChartView: View {
         .frame(height: 15)
     }
 
+    private func subSeriesHasEnoughPoints(mode: SubChartIndicator, ind: TechnicalIndicatorSeries, barCount: Int) -> Bool {
+        switch mode {
+        case .volume: return barCount >= 1
+        case .macd: return ind.macdDif.compactMap { $0 }.count >= 2
+        case .rsi: return ind.rsi6.compactMap { $0 }.count >= 2
+        case .kdj: return ind.kdjK.compactMap { $0 }.count >= 2
+        }
+    }
+
     @ViewBuilder
     private func subChartCanvas(
         mode: SubChartIndicator,
@@ -1062,8 +1082,15 @@ struct ProFinancialChartView: View {
     ) -> some View {
         let xDom = xDomain(for: bars.count)
         let barHalfW = candleHalfWidth(for: bars.count) * 0.92
+        let hasPoints = subSeriesHasEnoughPoints(mode: mode, ind: ind, barCount: bars.count)
 
         Group {
+            if !hasPoints {
+                Text("\(selectedInterval.shortTitle)仅 \(bars.count) 根，切至日K / 周K 查看 \(mode.rawValue) 曲线")
+                    .font(.caption2)
+                    .foregroundStyle(IcePalette.inkTertiary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
             switch mode {
             case .volume:
                 let maxVol = max(bars.map(\.volume).max() ?? 1, 1)
@@ -1214,6 +1241,7 @@ struct ProFinancialChartView: View {
                         }
                     }
                 }
+            }
             }
         }
         .transaction { $0.animation = nil }

@@ -352,12 +352,13 @@ struct StockSecFinancialsCard: View {
     }
 
     private func revenueAndNetIncomeChart(_ periods: [StockFinancialPeriodDTO]) -> some View {
-        Chart {
+        return Chart {
             ForEach(Array(periods.enumerated()), id: \.element.id) { idx, p in
                 if let rev = p.revenue {
                     BarMark(
                         x: .value("期", idx),
-                        y: .value("金额", rev / 1e9)
+                        y: .value("金额", rev / 1e9),
+                        width: .fixed(11)
                     )
                     .position(by: .value("口径", "营收"))
                     .foregroundStyle(
@@ -365,16 +366,17 @@ struct StockSecFinancialsCard: View {
                             ? LinearGradient(colors: [IcePalette.ink, IcePalette.ink.opacity(0.75)], startPoint: .top, endPoint: .bottom)
                             : IceHue.sky.verticalBarGradient
                     )
-                    .cornerRadius(4)
+                    .cornerRadius(3.5)
                 }
                 if let ni = p.netIncome {
                     BarMark(
                         x: .value("期", idx),
-                        y: .value("金额", ni / 1e9)
+                        y: .value("金额", ni / 1e9),
+                        width: .fixed(11)
                     )
                     .position(by: .value("口径", "净利润"))
                     .foregroundStyle(ni >= 0 ? IceHue.jade.verticalBarGradient : IceHue.crimson.verticalBarGradient)
-                    .cornerRadius(4)
+                    .cornerRadius(3.5)
                 }
             }
         }
@@ -482,20 +484,22 @@ struct StockSecFinancialsCard: View {
                 if let rd = p.rdExpense {
                     BarMark(
                         x: .value("期", idx),
-                        y: .value("金额", rd / 1e9)
+                        y: .value("金额", rd / 1e9),
+                        width: .fixed(11)
                     )
                     .position(by: .value("口径", "研发"))
                     .foregroundStyle(IceHue.wisteria.verticalBarGradient)
-                    .cornerRadius(4)
+                    .cornerRadius(3.5)
                 }
                 if let fcf = p.freeCashFlow {
                     BarMark(
                         x: .value("期", idx),
-                        y: .value("金额", fcf / 1e9)
+                        y: .value("金额", fcf / 1e9),
+                        width: .fixed(11)
                     )
                     .position(by: .value("口径", "自由现金流"))
                     .foregroundStyle(fcf >= 0 ? IceHue.jade.verticalBarGradient : IceHue.crimson.verticalBarGradient)
-                    .cornerRadius(4)
+                    .cornerRadius(3.5)
                 }
             }
         }
@@ -556,10 +560,7 @@ struct StockSecFinancialsCard: View {
         let visible = showAllFilings ? filings : Array(filings.prefix(5))
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("SEC 官方公告原件")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(IcePalette.ink)
-                Spacer()
+                IceSectionHeader("SEC 官方公告原件", accent: .indigo)
                 if filings.count > 5 {
                     Button(showAllFilings ? "收起" : "全部 \(filings.count) 份") {
                         withAnimation(IceSpring.crisp) { showAllFilings.toggle() }

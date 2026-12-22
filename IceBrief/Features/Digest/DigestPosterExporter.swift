@@ -190,14 +190,15 @@ public struct DigestVectorDiagramView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: compact ? 10 : 18) {
-            HStack {
+            VStack(alignment: .leading, spacing: compact ? 3 : 6) {
                 Text(diagram.title)
                     .font(compact ? .caption.weight(.bold) : .system(size: 24, weight: .bold))
                     .foregroundStyle(IcePalette.sky)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(diagram.subtitle ?? "冰块原创矢量重绘")
                     .font(compact ? .caption2 : .system(size: 18))
                     .foregroundStyle(IcePalette.inkSecondary)
+                    .lineLimit(compact ? 1 : 2)
             }
 
             // 核心链路（实线彩边 + 方向箭头）
