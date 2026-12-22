@@ -73,11 +73,14 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                                 .lineLimit(1)
                                 .padding(.top, 10)
 
-                            Capsule(style: .continuous)
-                                .fill(IcePalette.brandGradient)
-                                .frame(width: 34, height: 3.5)
-                                .opacity(isSelected ? 1.0 : 0.0)
-                                .scaleEffect(x: isSelected ? 1.0 : 0.35, y: 1.0)
+                            if isSelected {
+                                Capsule(style: .continuous)
+                                    .fill(IcePalette.brandGradient)
+                                    .frame(width: 34, height: 3.5)
+                            } else {
+                                Color.clear
+                                    .frame(width: 34, height: 3.5)
+                            }
                         }
                         .frame(maxWidth: equalWidth ? .infinity : nil, minHeight: 44, alignment: .bottom)
                         .contentShape(Rectangle())
@@ -91,7 +94,6 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
             }
             .padding(.horizontal, equalWidth ? 8 : 16)
             .background(Color.white)
-            .animation(disableAnim ? nil : IceSpring.crisp, value: selection)
 
             IceHairline()
         }

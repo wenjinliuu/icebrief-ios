@@ -351,16 +351,31 @@ struct StockSecFinancialsCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func periodSelectionBinding(count: Int) -> Binding<Double?> {
+        Binding(
+            get: { selectedPeriodIndex.map(Double.init) },
+            set: { newVal in
+                guard let v = newVal, count > 0 else {
+                    selectedPeriodIndex = nil
+                    return
+                }
+                selectedPeriodIndex = min(max(0, Int(v.rounded())), count - 1)
+            }
+        )
+    }
+
     private func revenueAndNetIncomeChart(_ periods: [StockFinancialPeriodDTO]) -> some View {
+        let xTicks = periods.indices.map(Double.init)
+        let maxX = Double(max(periods.count - 1, 1))
         return Chart {
             ForEach(Array(periods.enumerated()), id: \.element.id) { idx, p in
+                let xBase = Double(idx)
                 if let rev = p.revenue {
                     BarMark(
-                        x: .value("期", idx),
+                        x: .value("期", xBase - 0.17),
                         y: .value("金额", rev / 1e9),
-                        width: .fixed(11)
+                        width: .fixed(10)
                     )
-                    .position(by: .value("口径", "营收"))
                     .foregroundStyle(
                         selectedPeriodIndex == idx
                             ? LinearGradient(colors: [IcePalette.ink, IcePalette.ink.opacity(0.75)], startPoint: .top, endPoint: .bottom)
@@ -370,25 +385,28 @@ struct StockSecFinancialsCard: View {
                 }
                 if let ni = p.netIncome {
                     BarMark(
-                        x: .value("期", idx),
+                        x: .value("期", xBase + 0.17),
                         y: .value("金额", ni / 1e9),
-                        width: .fixed(11)
+                        width: .fixed(10)
                     )
-                    .position(by: .value("口径", "净利润"))
                     .foregroundStyle(ni >= 0 ? IceHue.jade.verticalBarGradient : IceHue.crimson.verticalBarGradient)
                     .cornerRadius(3.5)
                 }
             }
         }
-        .chartXSelection(value: $selectedPeriodIndex)
+        .chartXScale(domain: -0.55...(maxX + 0.65))
+        .chartXSelection(value: periodSelectionBinding(count: periods.count))
         .chartXAxis {
-            AxisMarks(values: Array(periods.indices)) { val in
-                if let idx = val.as(Int.self), idx >= 0, idx < periods.count {
-                    AxisValueLabel {
-                        Text(periods[idx].label)
-                            .font(.system(size: 10.5))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
+            AxisMarks(values: xTicks) { val in
+                if let d = val.as(Double.self) {
+                    let idx = Int(d.rounded())
+                    if idx >= 0, idx < periods.count {
+                        AxisValueLabel {
+                            Text(periods[idx].label)
+                                .font(.system(size: 10.5))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
                     }
                 }
             }
@@ -479,39 +497,44 @@ struct StockSecFinancialsCard: View {
     }
 
     private func rdAndCashFlowChart(_ periods: [StockFinancialPeriodDTO]) -> some View {
-        Chart {
+        let xTicks = periods.indices.map(Double.init)
+        let maxX = Double(max(periods.count - 1, 1))
+        return Chart {
             ForEach(Array(periods.enumerated()), id: \.element.id) { idx, p in
+                let xBase = Double(idx)
                 if let rd = p.rdExpense {
                     BarMark(
-                        x: .value("期", idx),
+                        x: .value("期", xBase - 0.17),
                         y: .value("金额", rd / 1e9),
-                        width: .fixed(11)
+                        width: .fixed(10)
                     )
-                    .position(by: .value("口径", "研发"))
                     .foregroundStyle(IceHue.wisteria.verticalBarGradient)
                     .cornerRadius(3.5)
                 }
                 if let fcf = p.freeCashFlow {
                     BarMark(
-                        x: .value("期", idx),
+                        x: .value("期", xBase + 0.17),
                         y: .value("金额", fcf / 1e9),
-                        width: .fixed(11)
+                        width: .fixed(10)
                     )
-                    .position(by: .value("口径", "自由现金流"))
                     .foregroundStyle(fcf >= 0 ? IceHue.jade.verticalBarGradient : IceHue.crimson.verticalBarGradient)
                     .cornerRadius(3.5)
                 }
             }
         }
-        .chartXSelection(value: $selectedPeriodIndex)
+        .chartXScale(domain: -0.55...(maxX + 0.65))
+        .chartXSelection(value: periodSelectionBinding(count: periods.count))
         .chartXAxis {
-            AxisMarks(values: Array(periods.indices)) { val in
-                if let idx = val.as(Int.self), idx >= 0, idx < periods.count {
-                    AxisValueLabel {
-                        Text(periods[idx].label)
-                            .font(.system(size: 10.5))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkTertiary)
+            AxisMarks(values: xTicks) { val in
+                if let d = val.as(Double.self) {
+                    let idx = Int(d.rounded())
+                    if idx >= 0, idx < periods.count {
+                        AxisValueLabel {
+                            Text(periods[idx].label)
+                                .font(.system(size: 10.5))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkTertiary)
+                        }
                     }
                 }
             }

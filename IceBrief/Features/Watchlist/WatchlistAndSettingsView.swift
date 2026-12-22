@@ -100,7 +100,7 @@ struct WatchlistAndSettingsView: View {
     var body: some View {
         NavigationStack(path: $store.watchlistPath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if let statusBanner {
                         HStack(spacing: 10) {
                             Image(systemName: "info.circle.fill")
@@ -122,22 +122,21 @@ struct WatchlistAndSettingsView: View {
                         .padding(.vertical, 8)
                     }
 
-                    Section {
-                        VStack(alignment: .leading, spacing: 0) {
-                            switch activeSegment {
-                            case .stocks:
-                                watchlistStocksContent
-                            case .segments:
-                                followedSegmentsContent
-                            case .bookmarks:
-                                bookmarksContent
-                            }
+                    VStack(alignment: .leading, spacing: 0) {
+                        switch activeSegment {
+                        case .stocks:
+                            watchlistStocksContent
+                        case .segments:
+                            followedSegmentsContent
+                        case .bookmarks:
+                            bookmarksContent
                         }
-                        .padding(.bottom, 22)
-                    } header: {
-                        IceUnderlineTabBar(selection: $activeSegment, options: segmentOptions)
                     }
+                    .padding(.bottom, 22)
                 }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                IceUnderlineTabBar(selection: $activeSegment, options: segmentOptions)
             }
             .background(Color.white.ignoresSafeArea())
             .scrollIndicators(.hidden)

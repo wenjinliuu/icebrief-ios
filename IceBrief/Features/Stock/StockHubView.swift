@@ -154,6 +154,7 @@ struct StockHubView: View {
                             .padding(.vertical, 18)
                     } header: {
                         IceUnderlineTabBar(selection: $activeTab, options: detailTabOptions)
+                            .id(activeTab)
                     }
                 }
             }

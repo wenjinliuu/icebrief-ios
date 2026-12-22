@@ -250,7 +250,6 @@ struct ProFinancialChartView: View {
                                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                                 .strokeBorder(IceHue.sky.pillBorder.opacity(0.85), lineWidth: 0.75)
                                         )
-                                        .matchedGeometryEffect(id: "kline_interval_thumb", in: intervalNS)
                                 }
                             }
                             .contentShape(Rectangle())
