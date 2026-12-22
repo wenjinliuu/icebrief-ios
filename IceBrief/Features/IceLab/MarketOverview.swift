@@ -1,125 +1,110 @@
 import Charts
 import SwiftUI
 
-/// The open arc maps a degree to the same angle in every band, even at the extremes.
-enum IceDialScale {
+/// Linear -50° to +50° calibration helpers shared by the thermal rail and tests.
+enum IceThermalScale {
     static let boundaries: [Double] = [-50, -30, -15, -5, 5, 15, 30, 50]
 
-    static func degrees(_ temperature: Double) -> Double {
-        150 + 240 * IceIndexCalculator.normalizedProgress(for: temperature.isFinite ? temperature : 0)
+    static func progress(_ temperature: Double) -> Double {
+        IceIndexCalculator.normalizedProgress(for: temperature.isFinite ? temperature : 0)
     }
 }
 
-private struct IceTemperatureDial: View {
-    let temperature: Double
-
-    var body: some View {
-        Canvas { context, size in
-            let side = min(size.width, size.height)
-            let center = CGPoint(x: size.width / 2, y: size.height * 0.51)
-            let radius = side * 0.445
-            let width = side * 0.041
-            let colors = [IcePalette.deepFrost, IcePalette.coldMark, IcePalette.blueLight,
-                          IcePalette.mintLight, IcePalette.sun, IcePalette.warming, IcePalette.lossMark]
-            func point(_ value: Double, at distance: CGFloat) -> CGPoint {
-                let angle = IceDialScale.degrees(value) * .pi / 180
-                return CGPoint(x: center.x + distance * cos(angle), y: center.y + distance * sin(angle))
-            }
-            for (index, color) in colors.enumerated() {
-                let lower = IceDialScale.boundaries[index]
-                let upper = IceDialScale.boundaries[index + 1]
-                var path = Path()
-                path.addArc(center: center, radius: radius,
-                            startAngle: .degrees(IceDialScale.degrees(lower) + 1.2),
-                            endAngle: .degrees(IceDialScale.degrees(upper) - 1.2), clockwise: false)
-                context.stroke(path, with: .color(color), lineWidth: width)
-            }
-            for tick in stride(from: -50, through: 50, by: 5) {
-                var mark = Path()
-                mark.move(to: point(Double(tick), at: radius - width))
-                mark.addLine(to: point(Double(tick), at: radius - width * (tick.isMultiple(of: 10) ? 1.8 : 1.38)))
-                context.stroke(mark, with: .color(tick == 0 ? IcePalette.ink : IcePalette.inkTertiary.opacity(0.55)), lineWidth: 1)
-            }
-            let pin = point(temperature, at: radius)
-            let dot = Path(ellipseIn: CGRect(x: pin.x - width, y: pin.y - width, width: width * 2, height: width * 2))
-            context.fill(dot, with: .color(IcePalette.ink))
-            context.stroke(dot, with: .color(.white), lineWidth: 2.5)
-            for value in [-50.0, 50.0] {
-                let end = point(value, at: radius)
-                let label = Text(verbatim: value < 0 ? "−50°" : "+50°")
-                    .font(.system(size: min(11, side * 0.067), weight: .semibold, design: .rounded))
-                    .foregroundStyle(IcePalette.inkSecondary)
-                context.draw(label, at: CGPoint(x: end.x, y: end.y + side * 0.112))
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
-    }
-}
-
+/// Clean pure-white hero stage: unobstructed 3D ice cube + luminous editorial readout + sleek linear thermal rail.
 struct MarketIceHero: View {
     let snapshot: IceIndexSnapshot
     let animated: Bool
     var showTitle: Bool = true
     @Environment(\.dynamicTypeSize) private var type
 
-    private var tint: Color {
-        switch snapshot.band {
-        case .icePoint: IcePalette.aqua
-        case .deepFreeze, .hardFrost, .lightChill: IcePalette.sky
-        case .earlyThaw, .warming, .boiling: IcePalette.amber
-        }
+    private var bandHue: IceHue {
+        IcePalette.hue(forBand: snapshot.band)
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 7) {
-                if showTitle {
-                    Text("market.temperature")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(IcePalette.ink)
-                }
-                Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
-                    .font(.system(size: 58, weight: .bold, design: .rounded))
-                    .foregroundStyle(tint)
-                    .tracking(-1.6)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.63)
-                    .contentTransition(.numericText(value: snapshot.compositeTemperature))
-                Text(snapshot.band.rawValue)
-                    .font(.headline.bold())
-                    .foregroundStyle(IcePalette.ink)
-                Text("90日分位 · P\(snapshot.percentile90d)")
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(IcePalette.inkSecondary)
-                    .padding(.top, 5)
-                Capsule()
-                    .fill(IcePalette.hairline)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { proxy in
-                            Capsule().fill(IcePalette.brandGradient)
-                                .frame(width: proxy.size.width * CGFloat(snapshot.percentile90d) / 100)
-                        }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
+                    if showTitle {
+                        Text("market.temperature")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.inkSecondary)
                     }
-                    .frame(maxWidth: 128, maxHeight: 5)
-                    .frame(height: 5)
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(IcePalette.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
 
-            GeometryReader { geo in
-                let side = min(geo.size.width, geo.size.height)
-                LivingIceCoreView(band: snapshot.band, size: side * 0.84, animated: animated)
-                    .frame(width: side, height: side)
-                    .overlay { IceTemperatureDial(temperature: snapshot.compositeTemperature) }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
+                        .font(.system(size: 56, weight: .bold, design: .rounded))
+                        .foregroundStyle(bandHue.ink)
+                        .tracking(-1.8)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.62)
+                        .contentTransition(.numericText(value: snapshot.compositeTemperature))
+
+                    // Band status pill with same-hue dot and soft mist fill
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(bandHue.iconGradient)
+                            .frame(width: 8, height: 8)
+                        Text(snapshot.band.rawValue)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(bandHue.ink)
+                    }
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 5)
+                    .background(bandHue.pillFill, in: Capsule(style: .continuous))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(bandHue.pillBorder, lineWidth: 0.75)
+                    )
+
+                    // 90D percentile micro-bar
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("90日分位 · P\(snapshot.percentile90d)")
+                            .font(.caption.weight(.medium).monospacedDigit())
+                            .foregroundStyle(IcePalette.inkSecondary)
+
+                        IceProgressBar(
+                            progress: Double(snapshot.percentile90d) / 100.0,
+                            hue: .sky,
+                            height: 5
+                        )
+                        .frame(maxWidth: 132)
+                        .accessibilityHidden(true)
+                    }
+                    .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // Unobstructed 3D ice cube resting cleanly on pure white (zero circular dial clutter)
+                LivingIceCoreView(
+                    band: snapshot.band,
+                    size: type.isAccessibilitySize ? 112 : 148,
+                    animated: animated
+                )
             }
-            .frame(maxWidth: type.isAccessibilitySize ? 120 : 200)
-            .frame(height: 182)
+
+            // Sleek full-width calibrated -50° ~ +50° linear rail
+            VStack(spacing: 4) {
+                IceThermalTrackView(
+                    progress: IceThermalScale.progress(snapshot.compositeTemperature),
+                    thumbColor: bandHue.mark
+                )
+                HStack {
+                    Text(verbatim: "−50°")
+                    Spacer()
+                    Text("0° 冰点")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(IcePalette.inkSecondary)
+                    Spacer()
+                    Text(verbatim: "+50°")
+                }
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(IcePalette.inkTertiary)
+            }
+            .accessibilityHidden(true)
         }
-        .frame(minHeight: 182)
+        .foregroundStyle(IcePalette.ink)
     }
 }
 
@@ -135,6 +120,7 @@ struct MarketTrend: View {
     @State private var selectedRange: IceTrendRange = .thirtyDays
     @State private var selection: Int?
     @State private var expandedMetric: Int?
+    @Namespace private var rangeNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
 
@@ -156,12 +142,12 @@ struct MarketTrend: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if !visibleHistory.isEmpty {
                 let activeIdx = (selection.flatMap { visibleHistory.indices.contains($0) ? $0 : nil }) ?? (visibleHistory.count - 1)
                 let point = visibleHistory[activeIdx]
 
-                // 标题 + 周期切换（7日 / 30日 / 90日 / 1年）
+                // 标题 + 轻盈浮白周期切换器（7日 / 30日 / 90日 / 1年）
                 HStack(alignment: .center, spacing: 8) {
                     Text("market.trend")
                         .font(.subheadline.bold())
@@ -179,21 +165,33 @@ struct MarketTrend: View {
                             } label: {
                                 Text(LocalizedStringKey(r.rawValue))
                                     .font(.system(size: 12, weight: sel ? .bold : .medium))
-                                    .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                                    .padding(.horizontal, 8)
-                                    .frame(minWidth: 24, minHeight: 32)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(sel ? IcePalette.sky : Color.clear)
-                                    )
+                                    .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                                    .padding(.horizontal, 9)
+                                    .frame(minWidth: 26, minHeight: 30)
+                                    .background {
+                                        if sel {
+                                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                                .fill(Color.white)
+                                                .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                                                        .strokeBorder(IceHue.sky.pillBorder.opacity(0.8), lineWidth: 0.7)
+                                                )
+                                                .matchedGeometryEffect(id: "ice_trend_range_thumb", in: rangeNS)
+                                        }
+                                    }
                             }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(sel ? .isSelected : [])
                             .accessibilityIdentifier("ice_trend_range_\(r.rawValue)")
                         }
                     }
-                    .padding(2)
-                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(2.5)
+                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(IcePalette.hairline, lineWidth: 0.6)
+                    )
                     .animation(reduceMotion ? nil : IceSpring.crisp, value: selectedRange)
                     .sensoryFeedback(.selection, trigger: selectedRange)
                 }
@@ -216,22 +214,20 @@ struct MarketTrend: View {
                     Spacer(minLength: 4)
 
                     if let anchor = point.anchorLabel, !anchor.isEmpty {
-                        IcePillBadge(anchor, color: IcePalette.amber)
+                        IcePillBadge(anchor, color: IcePalette.wisteria)
                     } else if isScrubbingHistorical {
-                        Text("历史回看")
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(IcePalette.sky)
+                        IcePillBadge("历史回看", color: IcePalette.sky)
                     }
                 }
 
-                // 精修带 0° 冰点线与右侧刻度的走势图
+                // 同色渐变 0° 冰点对称走势图
                 mainTrendChart(at: activeIdx)
                     .transaction { $0.animation = nil }
             }
 
             IceHairline()
 
-            // 四维紧凑读数条（点击任一项平滑展开详情曲线与背离明细）
+            // 四维紧凑读数卡片（轻雾微格，点击展开同色雾光抽屉）
             if metrics != nil || bed != nil {
                 let displayedRate = isScrubbingHistorical ? activePoint?.meltRate1d : metrics?.meltRate1d
                 let displayedDepth = isScrubbingHistorical ? activePoint?.iceDepth : metrics?.iceDepth
@@ -240,16 +236,17 @@ struct MarketTrend: View {
 
                 LazyVGrid(
                     columns: Array(
-                        repeating: GridItem(.flexible(), spacing: 6),
+                        repeating: GridItem(.flexible(), spacing: 7),
                         count: type.isAccessibilitySize ? 2 : 4
                     ),
-                    spacing: 6
+                    spacing: 7
                 ) {
                     statCell(
                         0,
                         label: "market.change",
                         value: displayedRate.map { IceFormat.deltaTemperature($0) },
                         status: isScrubbingHistorical ? rateLabel(for: displayedRate) : metrics?.meltTrendLabel,
+                        hue: rateHue(for: displayedRate),
                         tint: rateColor(for: displayedRate),
                         id: "ice_stat_change"
                     )
@@ -258,6 +255,7 @@ struct MarketTrend: View {
                         label: "market.depth",
                         value: displayedDepth.map { String($0) },
                         status: isScrubbingHistorical ? depthLabel(for: displayedDepth) : metrics?.iceDepthLabel,
+                        hue: depthHue(for: displayedDepth),
                         tint: depthColor(for: displayedDepth),
                         id: "ice_stat_depth"
                     )
@@ -266,6 +264,7 @@ struct MarketTrend: View {
                         label: "market.cracks",
                         value: displayedCrack.map { String(format: "%.1f°", $0) },
                         status: isScrubbingHistorical ? crackLabel(for: displayedCrack) : metrics?.crackLevel,
+                        hue: crackHue(for: displayedCrack),
                         tint: crackColor(for: displayedCrack),
                         id: "ice_stat_cracks"
                     )
@@ -274,11 +273,11 @@ struct MarketTrend: View {
                         label: "market.bed",
                         value: displayedBed.map { IceFormat.temperature($0, decimals: 1) },
                         status: isScrubbingHistorical ? bedLabel(for: displayedBed) : bed?.statusLabel,
+                        hue: displayedBed.map { IcePalette.hue(forTemperature: $0) } ?? .indigo,
                         tint: displayedBed.map { IcePalette.thermalColor(for: $0) } ?? IcePalette.ink,
                         id: "ice_stat_bed"
                     )
                 }
-
                 .sensoryFeedback(.selection, trigger: expandedMetric)
 
                 if let expandedMetric {
@@ -295,7 +294,7 @@ struct MarketTrend: View {
         .foregroundStyle(IcePalette.ink)
     }
 
-    // MARK: - Main Zero-Anchored Ice Trend Chart
+    // MARK: - Main Zero-Anchored Luminous Same-Hue Ice Trend Chart
 
     private func mainTrendChart(at activeIdx: Int) -> some View {
         let values = visibleHistory.map(\.composite)
@@ -304,21 +303,21 @@ struct MarketTrend: View {
         let dataMin = values.min() ?? 0.0
         let dataMax = values.max() ?? 0.0
         let xTicks = evenlySpacedIndices(count: visibleHistory.count, desired: 4)
-        let activeColor = IcePalette.thermalColor(for: visibleHistory[activeIdx].composite)
+        let activeVal = visibleHistory[activeIdx].composite
+        let activeHue = IcePalette.hue(forTemperature: activeVal)
 
-        // Swift Charts applies LinearGradient across the mark's OWN plotted Y bounds, not chartYScale.
-        // Anchor color splits strictly against actual plotted min/max so sub-zero curves never bleed orange.
+        // Same-hue translucent area wash split cleanly at 0°
         let areaGradient: LinearGradient = {
             if dataMax <= 0.0 {
                 return LinearGradient(
-                    colors: [IcePalette.mintLight.opacity(0.08), IcePalette.blueLight.opacity(0.38)],
+                    colors: [IceHue.sky.soft.opacity(0.05), IceHue.sky.mark.opacity(0.32)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
             if dataMin >= 0.0 {
                 return LinearGradient(
-                    colors: [IcePalette.warming.opacity(0.36), IcePalette.sun.opacity(0.09)],
+                    colors: [IceHue.coral.mark.opacity(0.32), IceHue.coral.soft.opacity(0.06)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -326,27 +325,28 @@ struct MarketTrend: View {
             let z = min(max(dataMax / max(dataMax - dataMin, 0.01), 0.01), 0.99)
             return LinearGradient(
                 stops: [
-                    .init(color: IcePalette.warming.opacity(0.36), location: 0.0),
-                    .init(color: IcePalette.sun.opacity(0.09), location: z),
-                    .init(color: IcePalette.mintLight.opacity(0.08), location: z),
-                    .init(color: IcePalette.blueLight.opacity(0.38), location: 1.0),
+                    .init(color: IceHue.coral.mark.opacity(0.30), location: 0.0),
+                    .init(color: IceHue.coral.soft.opacity(0.06), location: z),
+                    .init(color: IceHue.sky.soft.opacity(0.06), location: z),
+                    .init(color: IceHue.sky.mark.opacity(0.32), location: 1.0),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
         }()
 
+        // Same-hue luminous curve stroke split cleanly at 0°
         let lineGradient: LinearGradient = {
             if dataMax <= 0.0 {
                 return LinearGradient(
-                    colors: [IcePalette.turquoise, IcePalette.coldMark, IcePalette.deepFrost],
+                    colors: [IceHue.sky.soft, IceHue.sky.mark, IceHue.cobalt.mark],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
             if dataMin >= 0.0 {
                 return LinearGradient(
-                    colors: [IcePalette.coral, IcePalette.warming],
+                    colors: [IceHue.coral.mark, IceHue.coral.soft],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -354,10 +354,10 @@ struct MarketTrend: View {
             let z = min(max(dataMax / max(dataMax - dataMin, 0.01), 0.01), 0.99)
             return LinearGradient(
                 stops: [
-                    .init(color: IcePalette.coral, location: 0.0),
-                    .init(color: IcePalette.warming, location: max(0.0, z - 0.008)),
-                    .init(color: IcePalette.turquoise, location: min(1.0, z + 0.008)),
-                    .init(color: IcePalette.coldMark, location: 1.0),
+                    .init(color: IceHue.coral.mark, location: 0.0),
+                    .init(color: IceHue.coral.soft, location: max(0.0, z - 0.008)),
+                    .init(color: IceHue.sky.soft, location: min(1.0, z + 0.008)),
+                    .init(color: IceHue.sky.mark, location: 1.0),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -365,16 +365,15 @@ struct MarketTrend: View {
         }()
 
         return Chart {
-            // 0° 冰点硬中轴线（明确标注 0° 冰点，绝不杂乱）
             RuleMark(y: .value("冰点", 0.0))
-                .lineStyle(StrokeStyle(lineWidth: 1.15, dash: [4, 3]))
-                .foregroundStyle(IcePalette.inkTertiary.opacity(0.85))
+                .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [4, 3]))
+                .foregroundStyle(IcePalette.inkTertiary.opacity(0.55))
                 .annotation(position: .top, alignment: .leading, spacing: 2) {
                     Text("0° 冰点")
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(IcePalette.inkSecondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1.5)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
                         .background(Color.white.opacity(0.92), in: Capsule(style: .continuous))
                 }
 
@@ -392,29 +391,39 @@ struct MarketTrend: View {
                     y: .value("冰度", point.composite)
                 )
                 .foregroundStyle(lineGradient)
-                .lineStyle(StrokeStyle(lineWidth: 2.8, lineCap: .round, lineJoin: .round))
+                .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                 .interpolationMethod(.monotone)
 
-                // 宏观锚点微圆点标记
                 if let anchor = point.anchorLabel, !anchor.isEmpty {
                     PointMark(x: .value("日", i), y: .value("冰度", point.composite))
-                        .foregroundStyle(IcePalette.indigo)
-                        .symbolSize(26)
+                        .foregroundStyle(IceHue.wisteria.mark)
+                        .symbol {
+                            Circle()
+                                .fill(IceHue.wisteria.mark)
+                                .frame(width: 7, height: 7)
+                                .overlay { Circle().stroke(Color.white, lineWidth: 1.5) }
+                        }
                 }
             }
 
             if selection != nil {
                 RuleMark(x: .value("选中", activeIdx))
-                    .foregroundStyle(IcePalette.ink.opacity(0.38))
+                    .foregroundStyle(IcePalette.ink.opacity(0.32))
                     .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
             }
 
-            PointMark(x: .value("日", activeIdx), y: .value("冰度", visibleHistory[activeIdx].composite))
-                .foregroundStyle(activeColor)
+            PointMark(x: .value("日", activeIdx), y: .value("冰度", activeVal))
+                .foregroundStyle(activeHue.mark)
                 .symbol {
-                    Circle().fill(activeColor).frame(width: 10, height: 10)
-                        .overlay { Circle().stroke(Color.white, lineWidth: 2) }
-                        .background { Circle().fill(activeColor.opacity(0.17)).frame(width: 18, height: 18) }
+                    ZStack {
+                        Circle()
+                            .fill(activeHue.mark.opacity(0.20))
+                            .frame(width: 19, height: 19)
+                        Circle()
+                            .fill(activeHue.mark)
+                            .frame(width: 10, height: 10)
+                            .overlay { Circle().stroke(Color.white, lineWidth: 2.2) }
+                    }
                 }
         }
         .chartYScale(domain: domain)
@@ -446,55 +455,62 @@ struct MarketTrend: View {
             }
         }
         .chartXSelection(value: $selection)
-        .frame(height: 144)
+        .frame(height: 146)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    // MARK: - 4 Compact Interactive Telemetry Cells
+    // MARK: - 4 Compact Interactive Telemetry Mini-Cards
 
     private func statCell(
         _ index: Int,
         label: LocalizedStringKey,
         value: String?,
         status: String?,
+        hue: IceHue,
         tint: Color,
         id: String
     ) -> some View {
         let isExpanded = expandedMetric == index
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         return Button {
             withAnimation(reduceMotion ? nil : IceSpring.crisp) {
                 expandedMetric = isExpanded ? nil : index
             }
         } label: {
-            VStack(spacing: 3.5) {
+            VStack(spacing: 4) {
                 HStack(spacing: 2.5) {
                     Text(label)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(isExpanded ? IcePalette.ink : IcePalette.inkSecondary)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(isExpanded ? hue.ink : IcePalette.inkSecondary)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(isExpanded ? IcePalette.sky : IcePalette.inkTertiary.opacity(0.8))
+                        .foregroundStyle(isExpanded ? hue.ink : IcePalette.inkTertiary.opacity(0.8))
                 }
                 Text(value ?? "—")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(tint)
                 Text(status ?? "—")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(IcePalette.inkSecondary)
             }
             .lineLimit(type.isAccessibilitySize ? 2 : 1)
-            .minimumScaleFactor(0.75)
+            .minimumScaleFactor(0.74)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
+            .padding(.vertical, 9)
             .padding(.horizontal, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isExpanded ? IcePalette.glacier : Color.clear)
-            )
+            .background {
+                if isExpanded {
+                    shape.fill(hue.mistGradient)
+                } else {
+                    shape.fill(IcePalette.subSurface)
+                }
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(isExpanded ? IcePalette.blueLight.opacity(0.22) : Color.clear, lineWidth: 1)
+                shape.strokeBorder(
+                    isExpanded ? hue.cardBorder : IcePalette.hairline,
+                    lineWidth: isExpanded ? 1.0 : 0.65
+                )
             )
             .contentShape(Rectangle())
         }
@@ -504,11 +520,21 @@ struct MarketTrend: View {
         .accessibilityIdentifier(id)
     }
 
-    // MARK: - Inline Space-Saving Expandable Metric Drawer (Curve + Visual + Divergence Detail)
+    // MARK: - Inline Space-Saving Expandable Metric Drawer
+
+    private func drawerHue(for index: Int) -> IceHue {
+        switch index {
+        case 0: return rateHue(for: metrics?.meltRate1d)
+        case 1: return depthHue(for: metrics?.iceDepth)
+        case 2: return crackHue(for: metrics?.crackIndex)
+        default: return bed.map { IcePalette.hue(forTemperature: $0.temperature) } ?? .indigo
+        }
+    }
 
     @ViewBuilder
     private func expandedMetricDrawer(for index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let hue = drawerHue(for: index)
+        VStack(alignment: .leading, spacing: 11) {
             switch index {
             case 0:
                 rateDrawerContent
@@ -520,9 +546,8 @@ struct MarketTrend: View {
                 macroBedDrawerContent
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(IcePalette.iceMist, in: .rect(cornerRadius: 14))
+        .iceMistCard(hue: hue, cornerRadius: 16, padding: 13)
         .accessibilityIdentifier("ice_metric_drawer_\(index)")
     }
 
@@ -537,7 +562,12 @@ struct MarketTrend: View {
             HStack(spacing: 12) {
                 IceIndicatorView(indicator: .rate(rateVal), animated: animated)
                     .frame(width: 96)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(4)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
+                    )
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -572,7 +602,7 @@ struct MarketTrend: View {
                         .foregroundStyle(IcePalette.inkTertiary)
                     Chart {
                         RuleMark(y: .value("零", 0.0))
-                            .foregroundStyle(IcePalette.inkTertiary.opacity(0.6))
+                            .foregroundStyle(IcePalette.inkTertiary.opacity(0.5))
                             .lineStyle(StrokeStyle(lineWidth: 0.8))
                         ForEach(points, id: \.0) { idx, _, val in
                             BarMark(
@@ -581,8 +611,8 @@ struct MarketTrend: View {
                                 yEnd: .value("温变", val),
                                 width: .ratio(0.65)
                             )
-                            .foregroundStyle(val >= 0 ? IcePalette.warming.opacity(0.82) : IcePalette.sky.opacity(0.82))
-                            .cornerRadius(1.5)
+                            .foregroundStyle(val >= 0 ? IceHue.coral.verticalBarGradient : IceHue.sky.verticalBarGradient)
+                            .cornerRadius(2)
                         }
                     }
                     .chartYScale(domain: (-absMax)...absMax)
@@ -616,7 +646,12 @@ struct MarketTrend: View {
             HStack(spacing: 12) {
                 IceIndicatorView(indicator: .depth(depthVal), animated: animated)
                     .frame(width: 96)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(4)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
+                    )
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -640,24 +675,18 @@ struct MarketTrend: View {
                         .foregroundStyle(IcePalette.inkTertiary)
                     Chart {
                         RuleMark(y: .value("厚冰", 70))
-                            .foregroundStyle(IcePalette.sage.opacity(0.45))
+                            .foregroundStyle(IceHue.jade.mark.opacity(0.45))
                             .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
                         RuleMark(y: .value("薄冰", 45))
-                            .foregroundStyle(IcePalette.coral.opacity(0.45))
+                            .foregroundStyle(IceHue.crimson.mark.opacity(0.45))
                             .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
                         ForEach(points, id: \.0) { idx, _, val in
                             AreaMark(x: .value("日", idx), yStart: .value("底", 10), yEnd: .value("厚", val))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [IcePalette.deepFrost.opacity(0.20), IcePalette.deepFrost.opacity(0.01)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
+                                .foregroundStyle(IceHue.sky.areaGradient(topOpacity: 0.24, bottomOpacity: 0.02))
                                 .interpolationMethod(.monotone)
                             LineMark(x: .value("日", idx), y: .value("厚", val))
-                                .foregroundStyle(IcePalette.deepFrost)
-                                .lineStyle(StrokeStyle(lineWidth: 2.0))
+                                .foregroundStyle(IceHue.sky.mark)
+                                .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
                                 .interpolationMethod(.monotone)
                         }
                     }
@@ -693,7 +722,12 @@ struct MarketTrend: View {
             HStack(spacing: 12) {
                 IceIndicatorView(indicator: .crack(crackVal), animated: animated)
                     .frame(width: 96)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(4)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
+                    )
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -723,21 +757,15 @@ struct MarketTrend: View {
                         .foregroundStyle(IcePalette.inkTertiary)
                     Chart {
                         RuleMark(y: .value("警戒", 18.0))
-                            .foregroundStyle(IcePalette.coral.opacity(0.55))
+                            .foregroundStyle(IceHue.crimson.mark.opacity(0.55))
                             .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [4, 3]))
                         ForEach(points, id: \.0) { idx, _, val in
                             AreaMark(x: .value("日", idx), yStart: .value("底", 0), yEnd: .value("裂", val))
-                                .foregroundStyle(
-                                    LinearGradient(
-                                        colors: [IcePalette.coral.opacity(0.22), IcePalette.coral.opacity(0.01)],
-                                        startPoint: .top,
-                                        endPoint: .bottom
-                                    )
-                                )
+                                .foregroundStyle(IceHue.crimson.areaGradient(topOpacity: 0.24, bottomOpacity: 0.02))
                                 .interpolationMethod(.monotone)
                             LineMark(x: .value("日", idx), y: .value("裂", val))
-                                .foregroundStyle(IcePalette.coral)
-                                .lineStyle(StrokeStyle(lineWidth: 2.0))
+                                .foregroundStyle(IceHue.crimson.mark)
+                                .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
                                 .interpolationMethod(.monotone)
                         }
                     }
@@ -759,7 +787,6 @@ struct MarketTrend: View {
                 }
             }
 
-            // 具名背离明细卡片（紧凑直出，一眼看清每一处结构分裂）
             if !cracks.isEmpty {
                 IceHairline()
                 VStack(alignment: .leading, spacing: 8) {
@@ -779,22 +806,26 @@ struct MarketTrend: View {
                             HStack(spacing: 5) {
                                 Text("暖端：\(crack.hotLabel)")
                                     .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(IcePalette.amber)
+                                    .foregroundStyle(IcePalette.warmingInk)
                                 Text("vs")
                                     .font(.system(size: 10))
                                     .foregroundStyle(IcePalette.inkTertiary)
                                 Text("冷端：\(crack.coldLabel)")
                                     .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(IcePalette.deepFrost)
+                                    .foregroundStyle(IcePalette.sky)
                             }
                             Text(crack.description)
                                 .font(.caption2)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(2)
                         }
-                        .padding(9)
+                        .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.white, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        .background(Color.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
+                        )
                     }
                 }
             }
@@ -847,12 +878,15 @@ struct MarketTrend: View {
                         .foregroundStyle(IcePalette.inkTertiary)
                     Chart {
                         RuleMark(y: .value("零", 0.0))
-                            .foregroundStyle(IcePalette.inkTertiary.opacity(0.65))
+                            .foregroundStyle(IcePalette.inkTertiary.opacity(0.55))
                             .lineStyle(StrokeStyle(lineWidth: 0.9, dash: [3, 3]))
                         ForEach(points, id: \.0) { idx, _, val in
+                            AreaMark(x: .value("日", idx), yStart: .value("零", 0.0), yEnd: .value("冰床", val))
+                                .foregroundStyle(IceHue.indigo.areaGradient(topOpacity: 0.20, bottomOpacity: 0.02))
+                                .interpolationMethod(.monotone)
                             LineMark(x: .value("日", idx), y: .value("冰床", val))
-                                .foregroundStyle(IcePalette.indigo)
-                                .lineStyle(StrokeStyle(lineWidth: 2.0))
+                                .foregroundStyle(IceHue.indigo.mark)
+                                .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
                                 .interpolationMethod(.monotone)
                         }
                     }
@@ -888,15 +922,38 @@ struct MarketTrend: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(.vertical, 8)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(IcePalette.hairline, lineWidth: 0.65)
+        )
     }
 
-    // MARK: - Helpers
+    // MARK: - Hue & Color Helpers
+
+    private func rateHue(for rate: Double?) -> IceHue {
+        guard let rate, abs(rate) >= 0.05 else { return .sky }
+        return rate > 0 ? .coral : .sky
+    }
+
+    private func depthHue(for depth: Int?) -> IceHue {
+        guard let depth else { return .sky }
+        if depth >= 70 { return .jade }
+        if depth < 45 { return .crimson }
+        return .sky
+    }
+
+    private func crackHue(for crack: Double?) -> IceHue {
+        guard let crack else { return .sky }
+        if crack >= 28 { return .crimson }
+        if crack >= 18 { return .coral }
+        return .aqua
+    }
 
     private func rateColor(for rate: Double?) -> Color {
         guard let rate, abs(rate) >= 0.05 else { return IcePalette.ink }
-        return rate > 0 ? IcePalette.amber : IcePalette.deepFrost
+        return rate > 0 ? IcePalette.warmingInk : IcePalette.sky
     }
 
     private func depthColor(for depth: Int?) -> Color {
@@ -909,7 +966,7 @@ struct MarketTrend: View {
     private func crackColor(for crack: Double?) -> Color {
         guard let crack else { return IcePalette.ink }
         if crack >= 28 { return IcePalette.coral }
-        if crack >= 18 { return IcePalette.amber }
+        if crack >= 18 { return IcePalette.warmingInk }
         return IcePalette.ink
     }
 

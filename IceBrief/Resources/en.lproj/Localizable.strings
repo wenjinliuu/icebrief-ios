@@ -34,7 +34,7 @@
 "chain.explore" = "Explore chain";
 "chain.map" = "Map";
 "chain.ring" = "Rings";
-"chain.mapKey" = "Area shows weight. Blue is cool, gold to orange is warm, pale gray is within ±5°.";
+"chain.mapKey" = "Area shows weight. Ice blue is cool, coral is warm, cool mist is within ±5°.";
 "chain.ringKey" = "Equal sectors inside, segments outside. A dash indicates missing data.";
 "chain.weight" = "Weight";
 "chain.observation" = "Unweighted";

@@ -189,7 +189,7 @@ struct DigestReaderView: View {
                             .monospacedDigit()
                             .foregroundStyle(.white)
                             .frame(width: 24, height: 24)
-                            .background(IcePalette.sky, in: Circle())
+                            .background(IceHue.sky.iconGradient, in: Circle())
                         Text(point)
                             .font(.subheadline)
                             .foregroundStyle(IcePalette.ink)
@@ -312,7 +312,7 @@ struct DigestReaderView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 48)
-                    .glassEffect(.regular.tint(IcePalette.deepFrost).interactive(), in: .capsule)
+                    .glassEffect(.regular.tint(IcePalette.skyMark).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .disabled(isExporting)

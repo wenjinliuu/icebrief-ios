@@ -8,7 +8,7 @@ struct ExploreView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var segmentGridCols: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 2)
+        Array(repeating: GridItem(.flexible(), spacing: 11), count: type.isAccessibilitySize ? 1 : 2)
     }
     private var assetGridCols: [GridItem] { segmentGridCols }
 
@@ -32,20 +32,23 @@ struct ExploreView: View {
                         } else if let err = store.exploreState.errorMessage, store.explore == nil {
                             exploreErrorView(err)
                         } else if let data = store.explore {
-                            if store.activeExploreTab == 0 {
-                                aiChainContent(data)
-                            } else if store.activeExploreTab == 1 {
-                                macroPulseContent(data.macroPulse)
-                            } else {
-                                sectorsContent(data.sectors)
+                            VStack(alignment: .leading, spacing: 14) {
+                                if store.activeExploreTab == 0 {
+                                    aiChainContent(data)
+                                } else if store.activeExploreTab == 1 {
+                                    macroPulseContent(data.macroPulse)
+                                } else {
+                                    sectorsContent(data.sectors)
+                                }
                             }
+                            .padding(.top, 14)
                         }
 
                         Text(store.explore?.disclaimer ?? AppConfig.complianceDisclaimer)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkTertiary)
                             .lineSpacing(3)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, 20)
                             .padding(.vertical, 18)
                     } header: {
                         IceUnderlineTabBar(
@@ -57,7 +60,7 @@ struct ExploreView: View {
                     }
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.loadExplore(forceRefresh: true)
@@ -130,7 +133,7 @@ struct ExploreView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text("\(data.totalLayers) 层 · \(data.totalSegments) 环节 · \(data.totalTickers) 标的")
-                    .font(.caption.weight(.medium))
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(IcePalette.inkSecondary)
                 Spacer()
@@ -148,20 +151,17 @@ struct ExploreView: View {
             }
 
             ChainHeatMap(layers: data.layers, selection: $store.activeExploreLayer)
-
         }
+        .icePaperCard(cornerRadius: 20, padding: 16)
         .padding(.horizontal, 16)
-        .padding(.vertical, 16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai_chain_thermal_band")
-
-        IceHairline()
 
         let visibleSegs = ExploreFilterEngine.visibleSegments(
             in: data.layers,
             selectedLayer: store.activeExploreLayer
         )
-        LazyVGrid(columns: segmentGridCols, spacing: 10) {
+        LazyVGrid(columns: segmentGridCols, spacing: 11) {
             ForEach(visibleSegs) { seg in
                 ExploreSegmentCardView(
                     segment: seg,
@@ -172,17 +172,16 @@ struct ExploreView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
         .animation(reduceMotion ? nil : IceSpring.liquid, value: store.activeExploreLayer)
 
         if !data.macroPulse.polymarketMacro.isEmpty {
-            IceSectionBand()
             PolymarketSectionView(
                 events: Array(data.macroPulse.polymarketMacro.prefix(2)),
                 title: "宏观预测脉冲"
             ) { url in
                 activeExternalURL = IdentifiableURL(url)
             }
+            .padding(.horizontal, 16)
         }
     }
 
@@ -198,24 +197,24 @@ struct ExploreView: View {
             || official.fundamentals?.unemploymentRate != nil
             || !(official.calendar ?? []).isEmpty {
             OfficialMacroDashboardSection(macro: official)
-            IceSectionBand()
         }
         if !pulse.polymarketMacro.isEmpty {
             PolymarketSectionView(events: pulse.polymarketMacro, title: "Polymarket 宏观赔率") { url in
                 activeExternalURL = IdentifiableURL(url)
             }
-            IceSectionBand()
+            .padding(.horizontal, 16)
         }
         if !pulse.polymarketTopics.isEmpty {
             PolymarketSectionView(events: pulse.polymarketTopics, title: "热点标的事件赔率") { url in
                 activeExternalURL = IdentifiableURL(url)
             }
-            IceSectionBand()
+            .padding(.horizontal, 16)
         }
         macroAssetsSection(pulse)
+            .padding(.horizontal, 16)
         if !pulse.asiaIndices.isEmpty || !pulse.asiaSummary.isEmpty {
-            IceSectionBand()
             asiaIndicesSection(pulse)
+                .padding(.horizontal, 16)
         }
     }
 
@@ -223,19 +222,17 @@ struct ExploreView: View {
 
     @ViewBuilder
     private func sectorsContent(_ sectors: [SectorTopicDTO]) -> some View {
-        ForEach(Array(sectors.enumerated()), id: \.element.id) { idx, sector in
+        ForEach(sectors) { sector in
             ExploreSectorRowView(sector: sector) {
                 store.explorePath.append(sector)
             }
-            if idx < sectors.count - 1 {
-                IceSectionBand()
-            }
+            .padding(.horizontal, 16)
         }
     }
 
     private func macroAssetsSection(_ pulse: MacroPulseDTO) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("跨资产与利率信用", trailingTitle: "公开延迟参考")
+            IceSectionHeader("跨资产与利率信用", accent: .aqua, trailingTitle: "公开延迟参考")
 
             LazyVGrid(columns: assetGridCols, spacing: 10) {
                 ForEach(pulse.crossAssets) { a in
@@ -243,7 +240,7 @@ struct ExploreView: View {
                         store.openCrossAsset(a)
                     } label: {
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 2.5) {
                                 Text(a.name)
                                     .font(.caption)
                                     .foregroundStyle(IcePalette.inkSecondary)
@@ -253,7 +250,7 @@ struct ExploreView: View {
                                     .foregroundStyle(IcePalette.ink)
                             }
                             Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
+                            VStack(alignment: .trailing, spacing: 2.5) {
                                 IcePillBadge(a.deltaText, color: IcePalette.toneColor(a.tone))
                                 Text("看 K 线 ›")
                                     .font(.system(size: 9.5, weight: .medium))
@@ -261,7 +258,7 @@ struct ExploreView: View {
                             }
                         }
                         .padding(11)
-                        .iceSubTile(cornerRadius: 10)
+                        .iceSubTile(cornerRadius: 12)
                         .contentShape(Rectangle())
                     }
                     .iceCrystallinePress(scale: 0.97)
@@ -286,9 +283,7 @@ struct ExploreView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
     }
 
     private func rateColumn(_ label: String, _ value: String) -> some View {
@@ -306,7 +301,7 @@ struct ExploreView: View {
 
     private func asiaIndicesSection(_ pulse: MacroPulseDTO) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader("亚盘与跨区联动")
+            IceSectionHeader("亚盘与跨区联动", accent: .sky)
                 .padding(.horizontal, 16)
             if !pulse.asiaSummary.isEmpty {
                 Text(pulse.asiaSummary)
@@ -329,7 +324,7 @@ struct ExploreView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 9)
-                        .iceSubTile(cornerRadius: 10)
+                        .iceSubTile(cornerRadius: 11)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -337,11 +332,11 @@ struct ExploreView: View {
             .scrollIndicators(.hidden)
         }
         .padding(.vertical, 16)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 }
 
-// MARK: - Clean Pure-White Segment Tile
+// MARK: - Refined Paper Segment Card with Subtle Same-Hue Thermal Accent
 
 private struct ExploreSegmentCardView: View {
     let segment: ExploreSegmentDTO
@@ -355,9 +350,14 @@ private struct ExploreSegmentCardView: View {
     }
 
     var body: some View {
-        let tempColor = IcePalette.thermalColor(for: segment.temperature)
+        let hue = segment.hasReading ? IcePalette.hue(forTemperature: segment.temperature) : .slate
 
         VStack(alignment: .leading, spacing: 10) {
+            Capsule(style: .continuous)
+                .fill(hue.toneGradient)
+                .frame(width: 34, height: 3.5)
+                .accessibilityHidden(true)
+
             Button(action: onTap) {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -369,7 +369,7 @@ private struct ExploreSegmentCardView: View {
                         Text(segment.heatLabel)
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(tempColor)
+                            .foregroundStyle(hue.ink)
                     }
 
                     HStack(spacing: 6) {
@@ -431,13 +431,8 @@ private struct ExploreSegmentCardView: View {
                 .accessibilityLabel(isFollowed ? "取消关注 \(segment.segment)" : "关注 \(segment.segment)")
             }
         }
-        .padding(13)
-        .frame(maxWidth: .infinity, minHeight: 138, alignment: .topLeading)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
-        )
+        .frame(maxWidth: .infinity, minHeight: 144, alignment: .topLeading)
+        .icePaperCard(cornerRadius: 18, padding: 13)
     }
 }
 
@@ -454,7 +449,7 @@ private struct PolymarketSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader(title, trailingTitle: "Polymarket")
+            IceSectionHeader(title, accent: .indigo, trailingTitle: "Polymarket")
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .padding(.bottom, 6)
@@ -495,7 +490,7 @@ private struct PolymarketSectionView: View {
                             VStack(spacing: 6) {
                                 ForEach(Array(outcomes.prefix(3).enumerated()), id: \.element.id) { oIdx, outcome in
                                     let op = min(max((outcome.prob ?? 0) / 100.0, 0), 1)
-                                    let barColor: Color = oIdx == 0 ? IcePalette.sky : (oIdx == 1 ? IcePalette.indigo.opacity(0.68) : IcePalette.inkTertiary.opacity(0.45))
+                                    let barHue: IceHue = oIdx == 0 ? .sky : (oIdx == 1 ? .indigo : .slate)
                                     VStack(alignment: .leading, spacing: 3) {
                                         HStack {
                                             Text(outcome.displayLabel)
@@ -508,7 +503,7 @@ private struct PolymarketSectionView: View {
                                                 .monospacedDigit()
                                                 .foregroundStyle(oIdx == 0 ? IcePalette.sky : IcePalette.inkSecondary)
                                         }
-                                        IceProgressBar(progress: op, color: barColor, height: oIdx == 0 ? 5.5 : 4)
+                                        IceProgressBar(progress: op, hue: barHue, height: oIdx == 0 ? 6 : 4.5)
                                     }
                                 }
                             }
@@ -520,7 +515,7 @@ private struct PolymarketSectionView: View {
                                         .foregroundStyle(IcePalette.inkSecondary)
                                         .lineLimit(1)
                                 }
-                                IceProgressBar(progress: prob, color: IcePalette.sky, height: 5.5)
+                                IceProgressBar(progress: prob, hue: .sky, height: 6)
                             }
                         }
 
@@ -552,7 +547,7 @@ private struct PolymarketSectionView: View {
             }
         }
         .padding(.bottom, 6)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 }
 
@@ -561,6 +556,7 @@ private struct ExploreSectorRowView: View {
     let onTap: () -> Void
 
     var body: some View {
+        let hue = IcePalette.hue(forTemperature: sector.temperature)
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
@@ -576,7 +572,7 @@ private struct ExploreSectorRowView: View {
                     Spacer(minLength: 8)
                     IcePillBadge(
                         "\(IceFormat.temperature(sector.temperature, decimals: 0)) \(sector.band)",
-                        color: IcePalette.thermalColor(for: sector.temperature)
+                        color: hue.ink
                     )
                 }
 
@@ -592,7 +588,7 @@ private struct ExploreSectorRowView: View {
                                 }
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 5)
-                                .iceSubTile(cornerRadius: 8)
+                                .iceSubTile(cornerRadius: 9)
                             }
                         }
                     }
@@ -613,17 +609,15 @@ private struct ExploreSectorRowView: View {
                     .foregroundStyle(IcePalette.sky)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white)
+            .icePaperCard(cornerRadius: 20, padding: 16)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .iceCrystallinePress(scale: 0.985)
     }
 }
 
-// MARK: - 26-Segment Drill-Down Page (Pure White + Full-Screen Stock Push)
+// MARK: - 26-Segment Drill-Down Page
 
 struct SegmentDetailView: View {
     let segment: ExploreSegmentDTO
@@ -642,7 +636,7 @@ struct SegmentDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {
                         IcePillBadge(segment.layer, color: IcePalette.wisteria)
@@ -675,13 +669,13 @@ struct SegmentDetailView: View {
                             .lineSpacing(3)
                     }
                 }
+                .icePaperCard(cornerRadius: 20, padding: 16)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 16)
+                .padding(.top, 10)
 
                 if !relatedFlashes.isEmpty {
-                    IceSectionBand()
                     VStack(alignment: .leading, spacing: 0) {
-                        IceSectionHeader("本环节实时资讯 · \(relatedFlashes.count)")
+                        IceSectionHeader("本环节实时资讯 · \(relatedFlashes.count)", accent: .sky)
                             .padding(.horizontal, 16)
                             .padding(.top, 16)
                             .padding(.bottom, 6)
@@ -726,19 +720,17 @@ struct SegmentDetailView: View {
                             }
                         }
                     }
+                    .padding(.bottom, 6)
+                    .icePaperCard(cornerRadius: 20, padding: 0)
+                    .padding(.horizontal, 16)
                 }
-
-                IceSectionBand()
 
                 IceLiquidFilterStrip(
                     items: ExploreTierFilter.allCases,
                     selection: $tierFilter,
-                    accent: IcePalette.ink
+                    accent: IcePalette.sky
                 ) { filterTitle($0) }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-
-                IceHairline()
 
                 if filteredMembers.isEmpty {
                     Text("当前分层下暂无标的")
@@ -747,67 +739,72 @@ struct SegmentDetailView: View {
                         .padding(.vertical, 32)
                         .frame(maxWidth: .infinity)
                 } else {
-                    ForEach(Array(filteredMembers.enumerated()), id: \.element.id) { idx, member in
-                        Button {
-                            store.openStock(member.symbol)
-                        } label: {
-                            HStack(spacing: 12) {
-                                StockLogoView(symbol: member.symbol, size: 36)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(member.symbol)
-                                            .font(.subheadline.weight(.bold))
-                                            .foregroundStyle(IcePalette.ink)
-                                        tierBadge(member.tier)
-                                        if let g = member.globalCode {
-                                            Text(g)
+                    VStack(spacing: 0) {
+                        ForEach(Array(filteredMembers.enumerated()), id: \.element.id) { idx, member in
+                            Button {
+                                store.openStock(member.symbol)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    StockLogoView(symbol: member.symbol, size: 36)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack(spacing: 6) {
+                                            Text(member.symbol)
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(IcePalette.ink)
+                                            tierBadge(member.tier)
+                                            if let g = member.globalCode {
+                                                Text(g)
+                                                    .font(.caption)
+                                                    .foregroundStyle(IcePalette.inkTertiary)
+                                            }
+                                        }
+                                        Text(member.name)
+                                            .font(.caption)
+                                            .foregroundStyle(IcePalette.inkSecondary)
+                                    }
+                                    Spacer()
+                                    VStack(alignment: .trailing, spacing: 3) {
+                                        if let chg = member.changePct {
+                                            Text(IceFormat.signedPercent(chg))
+                                                .font(.subheadline.weight(.bold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(chg >= 0 ? IcePalette.sage : IcePalette.coral)
+                                        } else if let price = member.price {
+                                            Text(String(format: "$%.2f", price))
+                                                .font(.subheadline.weight(.semibold))
+                                                .monospacedDigit()
+                                                .foregroundStyle(IcePalette.ink)
+                                        } else {
+                                            Text("详情")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(IcePalette.sky)
+                                        }
+                                        if let lean = member.optionLeanLabel, let volX = member.optionVolX {
+                                            Text(String(format: "%.1fx · %@", volX, lean))
                                                 .font(.caption)
-                                                .foregroundStyle(IcePalette.inkTertiary)
+                                                .monospacedDigit()
+                                                .foregroundStyle(IcePalette.optionLeanColor(lean))
                                         }
                                     }
-                                    Text(member.name)
-                                        .font(.caption)
-                                        .foregroundStyle(IcePalette.inkSecondary)
                                 }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    if let chg = member.changePct {
-                                        Text(IceFormat.signedPercent(chg))
-                                            .font(.subheadline.weight(.bold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(chg >= 0 ? IcePalette.sage : IcePalette.coral)
-                                    } else if let price = member.price {
-                                        Text(String(format: "$%.2f", price))
-                                            .font(.subheadline.weight(.semibold))
-                                            .monospacedDigit()
-                                            .foregroundStyle(IcePalette.ink)
-                                    } else {
-                                        Text("详情")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(IcePalette.sky)
-                                    }
-                                    if let lean = member.optionLeanLabel, let volX = member.optionVolX {
-                                        Text(String(format: "%.1fx · %@", volX, lean))
-                                            .font(.caption)
-                                            .monospacedDigit()
-                                            .foregroundStyle(IcePalette.optionLeanColor(lean))
-                                    }
-                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 12)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 12)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                            .buttonStyle(.plain)
 
-                        if idx < filteredMembers.count - 1 {
-                            IceHairline(insetLeading: 64)
+                            if idx < filteredMembers.count - 1 {
+                                IceHairline(insetLeading: 64)
+                            }
                         }
                     }
+                    .icePaperCard(cornerRadius: 20, padding: 0)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 20)
                 }
             }
         }
-        .background(Color.white.ignoresSafeArea())
+        .background(IcePalette.canvas.ignoresSafeArea())
         .scrollIndicators(.hidden)
         .navigationTitle(segment.segment)
         .toolbarTitleDisplayMode(.inline)
@@ -877,7 +874,7 @@ struct SectorTopicDetailView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         IcePillBadge(
@@ -894,13 +891,13 @@ struct SectorTopicDetailView: View {
                         .foregroundStyle(IcePalette.inkSecondary)
                         .lineSpacing(4)
                 }
+                .icePaperCard(cornerRadius: 20, padding: 16)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 16)
+                .padding(.top, 10)
 
                 if !sector.tickers.isEmpty {
-                    IceSectionBand()
                     VStack(alignment: .leading, spacing: 12) {
-                        IceSectionHeader("核心观察标的")
+                        IceSectionHeader("核心观察标的", accent: .sky)
                         let cols = Array(repeating: GridItem(.flexible(), spacing: 9), count: 3)
                         LazyVGrid(columns: cols, spacing: 9) {
                             ForEach(sector.tickers, id: \.self) { sym in
@@ -915,20 +912,19 @@ struct SectorTopicDetailView: View {
                                     }
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 10)
-                                    .iceSubTile(cornerRadius: 10)
+                                    .iceSubTile(cornerRadius: 11)
                                 }
                                 .iceCrystallinePress()
                             }
                         }
                     }
+                    .icePaperCard(cornerRadius: 20, padding: 16)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 16)
                 }
 
                 if !relatedSegments.isEmpty {
-                    IceSectionBand()
                     VStack(alignment: .leading, spacing: 0) {
-                        IceSectionHeader("所属细分环节")
+                        IceSectionHeader("所属细分环节", accent: .aqua)
                             .padding(.horizontal, 16)
                             .padding(.top, 16)
                             .padding(.bottom, 6)
@@ -966,10 +962,14 @@ struct SectorTopicDetailView: View {
                             }
                         }
                     }
+                    .padding(.bottom, 6)
+                    .icePaperCard(cornerRadius: 20, padding: 0)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 20)
                 }
             }
         }
-        .background(Color.white.ignoresSafeArea())
+        .background(IcePalette.canvas.ignoresSafeArea())
         .scrollIndicators(.hidden)
         .navigationTitle(sector.title)
         .toolbarTitleDisplayMode(.inline)

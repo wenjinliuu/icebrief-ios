@@ -48,7 +48,7 @@ struct TodayRadarView: View {
     var body: some View {
         NavigationStack(path: $store.todayPath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     mastheadHeader
 
                     if store.todayState.isStale {
@@ -57,63 +57,62 @@ struct TodayRadarView: View {
                         errorNotice(message: err)
                     }
 
-                    // 1. 纯白无框活体冰核主舞台
+                    // 1. 活体冰核 + 多周期冰度走势 + 四维遥测（统一纯白主卡，保证 3D 冰块零边界无缝融合）
                     livingIceHeroStage
+                        .padding(.horizontal, 16)
 
-                    IceHairline()
-
-                    // 2. 纯白无框横向 6 项跨资产刻度带（点击任意品种全屏查看 K 线与技术指标）
+                    // 2. 6 项跨资产精致卡片横带（轻点全屏查看 K 线与指标）
                     CrossAssetInstrumentBar(assets: store.today?.crossAssets) { asset in
                         store.openCrossAsset(asset)
                     }
 
-                    // 3. 重点催化 + 冰脉冲实时快讯一体化板块（上固定高优催化，下可上下滚动实时快讯）
-                    IceSectionBand()
+                    // 3. 重点催化（同色雾光框）+ 冰脉冲实时快讯
                     unifiedFlashHubSection
+                        .padding(.horizontal, 16)
 
-                    // 4. 今日完整报告（横向精排封面）
-                    IceSectionBand()
+                    // 4. 今日完整报告（珊瑚橙 / 柔薰衣紫 / 冰蓝 三色雾光封面横滑）
                     dailyReportsMagazineRail
 
-                    // 5. 自选与行业联动
-                    IceSectionBand()
+                    // 5. 自选与行业雷达
                     watchlistRadarSection
+                        .padding(.horizontal, 16)
 
                     // 6. 盘前焦点
                     if let focus = store.today?.premarketFocus {
-                        IceSectionBand()
                         premarketFocusSection(focus)
+                            .padding(.horizontal, 16)
                     }
 
                     // 7. 期权异动雷达
                     if let option = store.today?.optionRadar {
-                        IceSectionBand()
                         optionRadarSection(option)
+                            .padding(.horizontal, 16)
                     }
 
                     // 8. 外资公开评级速览
                     if let ratings = store.today?.ratingsBrief, !ratings.items.isEmpty {
-                        IceSectionBand()
                         ratingsBriefSection(ratings)
+                            .padding(.horizontal, 16)
                     }
 
                     // 9. 官方宏观日程与预测脉冲预览
                     let upcomingCalendar = store.today?.macroCalendar ?? []
                     let macro = store.today?.macroPulsePreview ?? []
                     if !macro.isEmpty || !upcomingCalendar.isEmpty {
-                        IceSectionBand()
                         macroPreviewSection(macro, calendar: upcomingCalendar)
+                            .padding(.horizontal, 16)
                     }
 
                     Text(store.today?.disclaimer ?? AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 20)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
+                        .padding(.bottom, 22)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.loadToday(forceRefresh: true)
@@ -178,18 +177,18 @@ struct TodayRadarView: View {
         }
     }
 
-    // MARK: - Editorial Masthead + Settings & Alerts
+    // MARK: - Editorial Masthead + Liquid Glass Controls
 
     private var mastheadHeader: some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text("冰块简报")
-                    .font(.system(size: 27, weight: .bold))
-                    .tracking(-0.5)
+                    .font(.system(size: 28, weight: .bold))
+                    .tracking(-0.6)
                     .foregroundStyle(IcePalette.ink)
 
                 HStack(spacing: 6) {
-                    IceLivePulseDot(color: IcePalette.mintLight, size: 6)
+                    IceLivePulseDot(color: IceHue.aqua.mark, size: 6)
                     Text(store.today?.sessionLabel ?? "公开市场快照 · 同步中")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(IcePalette.inkSecondary)
@@ -218,8 +217,8 @@ struct TodayRadarView: View {
                         showSettings = true
                     } label: {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 19, weight: .medium))
-                            .foregroundStyle(IcePalette.deepFrost)
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(IcePalette.ink)
                             .frame(width: 44, height: 44)
                             .glassEffect(.regular.interactive(), in: .circle)
                     }
@@ -229,10 +228,9 @@ struct TodayRadarView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 18)
         .padding(.top, 10)
-        .padding(.bottom, 12)
-        .background(Color.white)
+        .padding(.bottom, 2)
     }
 
     // MARK: - Subtle Status Notices
@@ -241,15 +239,14 @@ struct TodayRadarView: View {
         HStack(spacing: 8) {
             Image(systemName: "icloud.slash")
                 .font(.footnote)
-                .foregroundStyle(IcePalette.amber)
+                .foregroundStyle(IcePalette.warmingInk)
             Text("离线缓存快照，下拉同步最新公开数据")
                 .font(.footnote)
                 .foregroundStyle(IcePalette.ink)
             Spacer()
         }
+        .iceMistCard(hue: .coral, cornerRadius: 14, padding: 12)
         .padding(.horizontal, 16)
-        .padding(.vertical, 9)
-        .background(IcePalette.amber.opacity(0.08))
     }
 
     private func errorNotice(message: String) -> some View {
@@ -267,12 +264,11 @@ struct TodayRadarView: View {
             .font(.footnote.weight(.bold))
             .foregroundStyle(IcePalette.sky)
         }
+        .iceMistCard(hue: .crimson, cornerRadius: 14, padding: 12)
         .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(IcePalette.coral.opacity(0.08))
     }
 
-    // MARK: - 1. Frameless Pure-White Living Ice Core Stage
+    // MARK: - 1. Pure-White Living Ice Core Stage Card
 
     private var livingIceHeroStage: some View {
         let index = store.today?.iceIndex ?? store.iceLab?.iceIndex
@@ -281,12 +277,18 @@ struct TodayRadarView: View {
         let heroAnimated = store.selectedTab == .today && !store.showIceLab
             && !showSettings && !store.showSearch && !showPushSheet && !showFlashSheet && !showGlossarySheet && activeFlashURL == nil && activeBriefItem == nil
 
-        return VStack(spacing: 2) {
+        return VStack(spacing: 10) {
             // 顶部独立标题与「指标说明」入口（不嵌套在 ice_index_card 按钮内，确保点击与无障碍完全独立）
             HStack(spacing: 8) {
+                Capsule(style: .continuous)
+                    .fill(IceHue.sky.verticalBarGradient)
+                    .frame(width: 3.5, height: 16)
+                    .accessibilityHidden(true)
+
                 Text("market.temperature")
-                    .font(.subheadline.weight(.bold))
+                    .font(.headline.weight(.bold))
                     .foregroundStyle(IcePalette.ink)
+
                 Button {
                     showGlossarySheet = true
                 } label: {
@@ -297,27 +299,33 @@ struct TodayRadarView: View {
                             .font(.system(size: 11, weight: .semibold))
                     }
                     .foregroundStyle(IcePalette.sky)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(IcePalette.glacier, in: Capsule(style: .continuous))
-                    .frame(minHeight: 40)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(IceHue.sky.pillFill, in: Capsule(style: .continuous))
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(IceHue.sky.pillBorder, lineWidth: 0.7)
+                    )
+                    .frame(minHeight: 38)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("冰度指标说明")
                 .accessibilityIdentifier("home_glossary_button")
+
                 Spacer(minLength: 4)
+
                 Button {
                     store.showIceLab = true
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 3.5) {
                         Text("market.panorama")
                         Image(systemName: "arrow.up.right")
                             .font(.caption2.bold())
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 38)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -333,6 +341,8 @@ struct TodayRadarView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("ice_index_card")
 
+            IceHairline()
+
             MarketTrend(
                 history: store.resolvedIceHistory,
                 metrics: index?.cryoMetrics ?? lab?.iceIndex.cryoMetrics,
@@ -342,8 +352,7 @@ struct TodayRadarView: View {
                 animated: heroAnimated
             )
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .icePaperCard(cornerRadius: 22, padding: 16)
         .sensoryFeedback(.impact(flexibility: .solid, intensity: 0.45), trigger: store.showIceLab)
         .task(id: index?.day) {
             if index != nil, store.resolvedIceHistory.isEmpty {
@@ -352,7 +361,7 @@ struct TodayRadarView: View {
         }
     }
 
-    // MARK: - 3. Unified Pinned Catalysts + Scrollable Live Flash Stream
+    // MARK: - 3. Unified Pinned Catalysts (Same-Hue Mist Box) + Live Flash Stream
 
     private var unifiedFlashHubSection: some View {
         let alerts = importantAlerts
@@ -361,21 +370,21 @@ struct TodayRadarView: View {
         return VStack(alignment: .leading, spacing: 0) {
             IceSectionHeader(
                 "重点催化 · 冰脉冲",
+                accent: .sky,
                 trailingTitle: allFlashes.isEmpty ? "全屏" : "全屏 \(allFlashes.count)"
             ) {
                 showFlashSheet = true
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
 
-            // 上半区：固定高优重点催化（按时效衰减轮排）
             if !alerts.isEmpty {
                 pinnedAlertsBlock(alerts)
-                IceHairline()
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
             }
 
-            // 下半区：纯白直铺实时快讯流（消除双层嵌套垂直 ScrollView 滑动冲突）
             if items.isEmpty {
                 if alerts.isEmpty {
                     Text("market.flashEmpty")
@@ -389,7 +398,7 @@ struct TodayRadarView: View {
                 flashRowsStack(visibleItems)
 
                 if items.count > 5 {
-                    IceHairline()
+                    IceHairline(insetLeading: 16)
                     HStack(spacing: 12) {
                         Button {
                             withAnimation(IceSpring.crisp) {
@@ -422,12 +431,12 @@ struct TodayRadarView: View {
                         .buttonStyle(.plain)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 12)
                 }
             }
         }
         .padding(.bottom, 4)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
         .accessibilityIdentifier("today_flash_card")
     }
 
@@ -451,15 +460,16 @@ struct TodayRadarView: View {
     private func pinnedAlertsBlock(_ alerts: [FlashItemDTO]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                IceLivePulseDot(color: IcePalette.blueLight, size: 6)
+                IceLivePulseDot(color: IceHue.sky.mark, size: 6)
                 Text("每日重点催化")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.deepFrost)
+                    .foregroundStyle(IcePalette.sky)
                 Spacer()
+                Text("高优共振")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(IcePalette.sky.opacity(0.8))
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.bottom, 8)
 
             ForEach(Array(alerts.prefix(3).enumerated()), id: \.element.id) { idx, item in
                 let isEng = item.isEnglishSource
@@ -478,7 +488,7 @@ struct TodayRadarView: View {
                         HStack(spacing: 6) {
                             Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : "P0")
                                 .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(IcePalette.amber)
+                                .foregroundStyle(IcePalette.warmingInk)
                             if item.isUpdatedEvent {
                                 Text("已更新")
                                     .font(.system(size: 10.5, weight: .semibold))
@@ -525,46 +535,49 @@ struct TodayRadarView: View {
                                 .lineLimit(1)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 9)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
                 if idx < min(alerts.count, 3) - 1 {
-                    IceHairline(insetLeading: 16)
+                    Rectangle()
+                        .fill(IceHue.sky.cardBorder.opacity(0.7))
+                        .frame(height: 0.65)
                 }
             }
         }
-        .padding(.bottom, 2)
-        .background(IcePalette.iceMist)
+        .iceMistCard(hue: .sky, cornerRadius: 16, padding: 13)
         .accessibilityIdentifier("today_important_alerts_card")
     }
 
-    // MARK: - 4. Daily Reports Magazine Rail
+    // MARK: - 4. Daily Reports Magazine Rail (Same-Hue Mist Cards: Coral / Wisteria / Sky)
 
     private var dailyReportsMagazineRail: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader("今日完整报告", trailingTitle: "原版精排")
-                .padding(.horizontal, 16)
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader("今日完整报告", accent: .orchid, trailingTitle: "原版精排")
+                .padding(.horizontal, 18)
 
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
+                HStack(spacing: 11) {
                     ForEach(DailyReportKind.allCases) { kind in
                         let ch = reportChannels.first(where: { $0.kind == kind.rawValue })
-                        let accent = IcePalette.accentColor(kind.rawValue)
+                        let hue = IcePalette.hue(forReport: kind)
                         Button {
                             store.openDailyReport(kind: kind, date: ch?.latestDate)
                         } label: {
-                            VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 11) {
                                 HStack {
                                     ReportGlyph(kind: kind)
                                     Spacer()
                                     Text(ch?.latestDate.map { String($0.suffix(5)) } ?? "最新")
-                                        .font(.caption.weight(.medium))
+                                        .font(.caption.weight(.semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(IcePalette.inkTertiary)
+                                        .foregroundStyle(hue.ink)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(Color.white.opacity(0.88), in: Capsule(style: .continuous))
                                 }
 
                                 VStack(alignment: .leading, spacing: 4) {
@@ -581,21 +594,17 @@ struct TodayRadarView: View {
 
                                 HStack(spacing: 4) {
                                     Text("阅读原版")
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(accent)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(hue.ink)
                                     Spacer()
                                     Image(systemName: "arrow.up.right")
                                         .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(accent)
+                                        .foregroundStyle(hue.ink)
                                 }
                             }
-                            .padding(14)
-                            .frame(width: 162, alignment: .leading)
-                            .background(IcePalette.subSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
-                            )
+                            .frame(width: 152, alignment: .leading)
+                            .iceMistCard(hue: hue, cornerRadius: 18, padding: 14)
+                            .shadow(color: IcePalette.cardShadow, radius: 8, x: 0, y: 2)
                         }
                         .iceCrystallinePress()
                         .iceHorizontalCardScrollTransition()
@@ -603,20 +612,20 @@ struct TodayRadarView: View {
                     }
                 }
                 .padding(.horizontal, 16)
+                .padding(.vertical, 2)
             }
             .scrollIndicators(.hidden)
         }
-        .padding(.vertical, 16)
-        .background(Color.white)
     }
 
-    // MARK: - 5. Watchlist Radar (Frameless Pure-White List)
+    // MARK: - 5. Watchlist Radar
 
     private var watchlistRadarSection: some View {
         let items = store.today?.watchlistRadar ?? []
         return VStack(alignment: .leading, spacing: 0) {
             IceSectionHeader(
                 items.isEmpty ? "自选与行业雷达" : "自选与行业雷达 · \(items.count)",
+                accent: .sky,
                 trailingTitle: "\(store.watchlist.count)股 · \(store.followedSegments.count)行业"
             ) {
                 store.selectedTab = .watchlist
@@ -698,15 +707,15 @@ struct TodayRadarView: View {
                 .padding(.bottom, 6)
             }
         }
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
         .accessibilityIdentifier("watchlist_radar_card")
     }
 
-    // MARK: - 7. Premarket Focus
+    // MARK: - 6. Premarket Focus
 
     private func premarketFocusSection(_ focus: PremarketFocusDTO) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader("盘前焦点 · \(focus.moveCount) 只异动", trailingTitle: "完整盘前") {
+            IceSectionHeader("盘前焦点 · \(focus.moveCount) 只异动", accent: .coral, trailingTitle: "完整盘前") {
                 store.openDailyReport(kind: .premarket, date: focus.date)
             }
             .padding(.horizontal, 16)
@@ -718,7 +727,7 @@ struct TodayRadarView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 if !focus.mood.isEmpty {
-                    IcePillBadge(focus.mood, color: IcePalette.amber)
+                    IcePillBadge(focus.mood, color: IcePalette.warmingInk)
                 }
             }
             .padding(.horizontal, 16)
@@ -753,7 +762,7 @@ struct TodayRadarView: View {
                                 }
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 7)
-                                .iceSubTile(cornerRadius: 10)
+                                .iceSubTile(cornerRadius: 11)
                             }
                             .iceCrystallinePress()
                         }
@@ -769,8 +778,8 @@ struct TodayRadarView: View {
                     ForEach(focus.news.prefix(3)) { n in
                         HStack(alignment: .top, spacing: 8) {
                             Circle()
-                                .fill(IcePalette.amber)
-                                .frame(width: 4.5, height: 4.5)
+                                .fill(IceHue.coral.iconGradient)
+                                .frame(width: 5.5, height: 5.5)
                                 .padding(.top, 6)
                             Text(n.text)
                                 .font(.footnote)
@@ -783,14 +792,14 @@ struct TodayRadarView: View {
             }
         }
         .padding(.vertical, 16)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 
-    // MARK: - 8. Option Activity Radar
+    // MARK: - 7. Option Activity Radar
 
     private func optionRadarSection(_ radar: OptionRadarDTO) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader("期权异动雷达", trailingTitle: "完整期权") {
+            IceSectionHeader("期权异动雷达", accent: .wisteria, trailingTitle: "完整期权") {
                 store.openDailyReport(kind: .option, date: radar.date)
             }
             .padding(.horizontal, 16)
@@ -826,14 +835,14 @@ struct TodayRadarView: View {
             }
         }
         .padding(.bottom, 6)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 
-    // MARK: - 9. Public Ratings Brief
+    // MARK: - 8. Public Ratings Brief
 
     private func ratingsBriefSection(_ ratings: RatingsBriefDTO) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader("外资公开评级速览", trailingTitle: "完整研报") {
+            IceSectionHeader("外资公开评级速览", accent: .indigo, trailingTitle: "完整研报") {
                 store.openDailyReport(kind: .research, date: ratings.day)
             }
             .padding(.horizontal, 16)
@@ -850,14 +859,14 @@ struct TodayRadarView: View {
             }
         }
         .padding(.bottom, 6)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 
     // MARK: - 9. Macro Calendar & Polymarket Preview
 
     private func macroPreviewSection(_ items: [MacroOddsPreviewDTO], calendar: [OfficialMacroCalendarEventDTO]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader("宏观日程与预测脉冲", trailingTitle: "全部宏观") {
+            IceSectionHeader("宏观日程与预测脉冲", accent: .aqua, trailingTitle: "全部宏观") {
                 store.activeExploreTab = 1
                 store.selectedTab = .explore
             }
@@ -869,14 +878,15 @@ struct TodayRadarView: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
                         ForEach(calendar.prefix(3)) { ev in
+                            let hue: IceHue = ev.importance == "P0" ? .crimson : .sky
                             HStack(spacing: 7) {
                                 Text(ev.countdownLabel ?? ev.date)
                                     .font(.system(size: 10.5, weight: .bold))
                                     .monospacedDigit()
-                                    .foregroundStyle(ev.importance == "P0" ? IcePalette.coral : IcePalette.sky)
+                                    .foregroundStyle(hue.ink)
                                     .padding(.horizontal, 7)
                                     .padding(.vertical, 3)
-                                    .background((ev.importance == "P0" ? IcePalette.coral : IcePalette.sky).opacity(0.10), in: Capsule())
+                                    .background(hue.pillFill, in: Capsule())
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(ev.title)
                                         .font(.caption.weight(.semibold))
@@ -889,8 +899,8 @@ struct TodayRadarView: View {
                                 }
                             }
                             .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .iceSubTile(cornerRadius: 10)
+                            .padding(.vertical, 8)
+                            .iceSubTile(cornerRadius: 11)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -938,7 +948,7 @@ struct TodayRadarView: View {
                             }
                         }
 
-                        IceProgressBar(progress: prob, color: IcePalette.sky, height: 5)
+                        IceProgressBar(progress: prob, hue: .indigo, height: 6)
 
                         HStack(spacing: 6) {
                             if !ev.displayLeadLabel.isEmpty {
@@ -964,11 +974,11 @@ struct TodayRadarView: View {
             }
         }
         .padding(.bottom, 6)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 }
 
-// MARK: - Frameless Swiss Tabular Cross-Asset Strip (6 Assets Horizontal Scroll)
+// MARK: - Refined Cross-Asset Carousel Cards (6 Assets Horizontal Scroll)
 
 private struct CrossAssetInstrumentBar: View {
     let assets: [CrossAssetDTO]?
@@ -997,73 +1007,82 @@ private struct CrossAssetInstrumentBar: View {
         }
     }
 
+    private func cardHue(for asset: CrossAssetDTO) -> IceHue {
+        switch asset.tone.lowercased() {
+        case "bull", "up": return .jade
+        case "bear", "down": return .crimson
+        case "warn", "hot", "amber": return .coral
+        default: return .sky
+        }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             ScrollView(.horizontal) {
-                HStack(spacing: 0) {
+                HStack(spacing: 9) {
                     let list = Array(resolvedAssets.prefix(6))
-                    ForEach(Array(list.enumerated()), id: \.element.id) { idx, asset in
+                    ForEach(list) { asset in
+                        let hue = cardHue(for: asset)
                         Button {
                             onSelect(asset)
                         } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 3) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(hue.iconGradient)
+                                        .frame(width: 6.5, height: 6.5)
                                     Text(shortName(asset))
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundStyle(IcePalette.inkTertiary)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(IcePalette.inkSecondary)
                                         .lineLimit(1)
                                     Spacer(minLength: 0)
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 8.5, weight: .semibold))
+                                        .font(.system(size: 8.5, weight: .bold))
                                         .foregroundStyle(IcePalette.inkTertiary.opacity(0.65))
                                 }
+
                                 Text(asset.displayValue)
-                                    .font(.subheadline.weight(.bold))
+                                    .font(.system(size: 17, weight: .bold, design: .rounded))
                                     .monospacedDigit()
                                     .foregroundStyle(IcePalette.ink)
                                     .lineLimit(1)
-                                    .minimumScaleFactor(0.76)
+                                    .minimumScaleFactor(0.75)
+
                                 Text(asset.deltaText)
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 11, weight: .bold))
                                     .monospacedDigit()
-                                    .foregroundStyle(IcePalette.toneColor(asset.tone))
+                                    .foregroundStyle(hue.ink)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2.5)
+                                    .background(hue.pillFill, in: Capsule(style: .continuous))
                                     .lineLimit(1)
                             }
-                            .frame(width: 98, alignment: .leading)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 12)
+                            .frame(width: 102, alignment: .leading)
+                            .icePaperCard(cornerRadius: 16, padding: 12)
                             .contentShape(Rectangle())
                         }
                         .iceCrystallinePress(scale: 0.96)
                         .accessibilityIdentifier("cross_asset_\(asset.key)")
-
-                        if idx < list.count - 1 {
-                            Rectangle()
-                                .fill(IcePalette.hairline)
-                                .frame(width: 0.5, height: 34)
-                        }
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.horizontal, 5)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 2)
             }
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.viewAligned)
-            .background(Color.white)
 
             Text("assets.delay")
                 .font(.system(size: 10.5))
                 .foregroundStyle(IcePalette.inkTertiary)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 18)
         }
-        .background(Color.white)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("cross_asset_strip")
     }
 }
 
-// MARK: - Shared Brokerage Quote Trailing Pill (等宽现价 + 红绿涨跌幅胶囊)
+// MARK: - Shared Brokerage Quote Trailing Pill (等宽现价 + 同色渐变涨跌幅胶囊)
 
 struct BrokerageQuoteTrailingView: View {
     let price: Double?
@@ -1071,13 +1090,13 @@ struct BrokerageQuoteTrailingView: View {
     var isLive: Bool = false
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 3) {
+        VStack(alignment: .trailing, spacing: 3.5) {
             if let price {
-                HStack(spacing: 3) {
+                HStack(spacing: 3.5) {
                     if isLive {
                         Circle()
-                            .fill(IcePalette.gainMark)
-                            .frame(width: 5, height: 5)
+                            .fill(IceHue.jade.mark)
+                            .frame(width: 5.5, height: 5.5)
                     }
                     Text(price >= 1000 ? String(format: "$%.1f", price) : String(format: "$%.2f", price))
                         .font(.subheadline.weight(.bold))
@@ -1087,24 +1106,26 @@ struct BrokerageQuoteTrailingView: View {
                 }
             }
             if let chg = changePct, chg.isFinite {
-                let c = IcePalette.changeColor(chg)
                 Text(IceFormat.signedPercent(chg, digits: 2))
-                    .font(.caption.weight(.semibold))
+                    .font(.caption.weight(.bold))
                     .monospacedDigit()
                     .foregroundStyle(Color.white)
-                    .frame(minWidth: 76, minHeight: 26)
-                    .background(c, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .frame(minWidth: 74, minHeight: 26)
+                    .background(
+                        IcePalette.changeBadgeGradient(chg),
+                        in: RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    )
             } else if price == nil {
                 Text("查看详情")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
             }
         }
-        .frame(minWidth: 68, alignment: .trailing)
+        .frame(minWidth: 70, alignment: .trailing)
     }
 }
 
-// MARK: - Editorial Pure-White Row Components
+// MARK: - Editorial Row Components
 
 private struct WatchlistRadarRow: View {
     let item: WatchlistRadarItemDTO
@@ -1121,12 +1142,12 @@ private struct WatchlistRadarRow: View {
         Button(action: onTap) {
             HStack(alignment: .center, spacing: 11) {
                 if isSegmentRow {
-                    let accent = item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo
+                    let hue: IceHue = item.matchKind == "chain_ripple" ? .coral : .indigo
                     Image(systemName: item.matchKind == "chain_ripple" ? "arrow.triangle.branch" : "square.stack.3d.up.fill")
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(accent)
+                        .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
-                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .background(hue.iconGradient, in: RoundedRectangle(cornerRadius: 10.5, style: .continuous))
                 } else {
                     StockLogoView(symbol: item.symbol, size: 36, accentTone: item.tone)
                 }
@@ -1168,7 +1189,7 @@ private struct WatchlistRadarRow: View {
                     VStack(alignment: .trailing, spacing: 4) {
                         IcePillBadge(
                             item.badge,
-                            color: item.matchKind == "chain_ripple" ? IcePalette.amber : IcePalette.indigo
+                            color: item.matchKind == "chain_ripple" ? IcePalette.warmingInk : IcePalette.indigo
                         )
                         if !item.timestampLabel.isEmpty {
                             Text(item.timestampLabel.count > 10 ? String(item.timestampLabel.prefix(10)) : item.timestampLabel)
@@ -1327,7 +1348,7 @@ private struct FlashItemRow: View {
         if item.tier == "P0" { return IcePalette.coral }
         switch item.sourceKind {
         case "sec": return IcePalette.indigo
-        case "macro": return IcePalette.amber
+        case "macro": return IcePalette.warmingInk
         case "pulse": return IcePalette.wisteria
         case "media": return IcePalette.aqua
         default: return IcePalette.sky
@@ -1359,7 +1380,7 @@ private struct FlashItemRow: View {
             HStack(spacing: 6) {
                 IcePillBadge(badgeTitle, color: badgeColor)
                 if item.resolvedSourceCount >= 2 {
-                    IcePillBadge("\(item.resolvedSourceCount) 源共振", color: IcePalette.amber)
+                    IcePillBadge("\(item.resolvedSourceCount) 源共振", color: IcePalette.warmingInk)
                 }
                 if item.isUpdatedEvent {
                     IcePillBadge("已更新", color: IcePalette.aqua)
@@ -1434,9 +1455,13 @@ private struct FlashItemRow: View {
                                     .foregroundStyle(IcePalette.sky)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
-                                    .background(IcePalette.glacier, in: Capsule(style: .continuous))
-                    .frame(minHeight: 40)
-                    .contentShape(Rectangle())
+                                    .background(IceHue.sky.pillFill, in: Capsule(style: .continuous))
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(IceHue.sky.pillBorder, lineWidth: 0.65)
+                                    )
+                                    .frame(minHeight: 36)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
@@ -1449,7 +1474,11 @@ private struct FlashItemRow: View {
                                     .foregroundStyle(IcePalette.indigo)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 4)
-                                    .background(IcePalette.indigo.opacity(0.08), in: Capsule(style: .continuous))
+                                    .background(IceHue.indigo.pillFill, in: Capsule(style: .continuous))
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(IceHue.indigo.pillBorder, lineWidth: 0.65)
+                                    )
                             }
                             .buttonStyle(.plain)
                         }
@@ -1493,16 +1522,14 @@ private struct FlashFeedSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 12) {
                     IceLiquidFilterStrip(
                         items: FlashFilter.allCases,
                         selection: $filter,
-                        accent: IcePalette.ink
+                        accent: IcePalette.sky
                     ) { $0.rawValue }
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-
-                    IceHairline()
+                    .padding(.top, 12)
 
                     if items.isEmpty {
                         ContentUnavailableView(
@@ -1512,33 +1539,38 @@ private struct FlashFeedSheet: View {
                         )
                         .padding(.vertical, 40)
                     } else {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
-                            FlashItemRow(
-                                item: item,
-                                mode: store.newsLanguageMode,
-                                onSelectTicker: { sym in
-                                    dismiss()
-                                    store.openStock(sym)
-                                },
-                                onSelectSegment: { seg in
-                                    dismiss()
-                                    store.openSegment(seg)
-                                },
-                                onOpenBrief: { flash in activeBriefItem = NewsBriefItem(flash: flash) }
-                            )
-                            if idx < items.count - 1 {
-                                IceHairline(insetLeading: 16)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in
+                                FlashItemRow(
+                                    item: item,
+                                    mode: store.newsLanguageMode,
+                                    onSelectTicker: { sym in
+                                        dismiss()
+                                        store.openStock(sym)
+                                    },
+                                    onSelectSegment: { seg in
+                                        dismiss()
+                                        store.openSegment(seg)
+                                    },
+                                    onOpenBrief: { flash in activeBriefItem = NewsBriefItem(flash: flash) }
+                                )
+                                if idx < items.count - 1 {
+                                    IceHairline(insetLeading: 16)
+                                }
                             }
                         }
+                        .icePaperCard(cornerRadius: 20, padding: 0)
+                        .padding(.horizontal, 16)
                     }
 
                     Text(AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
-                        .padding(16)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 20)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await store.loadFlashes(forceRefresh: true)

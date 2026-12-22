@@ -20,41 +20,37 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    // 1. IceBrief Pro 光学权益横幅
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    // 1. IceBrief Pro 同色冰蓝雾光卡
                     subscriptionBanner
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
-
-                    IceSectionBand()
+                        .padding(.top, 10)
 
                     // 2. Multi-BYOK 双核数据源
                     byokDataSourceSection
+                        .padding(.horizontal, 16)
 
-                    IceSectionBand()
-
-                    // 3. 账号与云端同步（游客免登 + 可选 Apple / Google + 一键删号）
+                    // 3. 账号与云端同步
                     accountSection
-
-                    IceSectionBand()
+                        .padding(.horizontal, 16)
 
                     // 4. 阅读语言与雷达推送
                     preferencesSection
-
-                    IceSectionBand()
+                        .padding(.horizontal, 16)
 
                     // 5. 合规与支持
                     complianceSection
+                        .padding(.horizontal, 16)
 
                     Text(AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 18)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 22)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let statusBanner {
@@ -73,7 +69,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
-                    .background(IcePalette.glacier)
+                    .background(IceHue.sky.mistGradient)
                 }
             }
             .navigationTitle("设置")
@@ -134,8 +130,14 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 LivingIceCoreView(
                     band: store.storeKit.isProActive ? .hardFrost : .icePoint,
-                    size: 66,
+                    size: 58,
                     animated: false
+                )
+                .padding(5)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(IceHue.sky.cardBorder, lineWidth: 0.75)
                 )
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -164,7 +166,8 @@ struct SettingsView: View {
                     .foregroundStyle(IcePalette.sky)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 6)
+            .iceMistCard(hue: .sky, cornerRadius: 20, padding: 15)
+            .shadow(color: IcePalette.cardShadow, radius: 10, x: 0, y: 3)
             .contentShape(Rectangle())
         }
         .iceCrystallinePress()
@@ -174,7 +177,7 @@ struct SettingsView: View {
 
     private var byokDataSourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader(String(localized: "settings.data"), trailingTitle: String(localized: "settings.local"))
+            IceSectionHeader(String(localized: "settings.data"), accent: .indigo, trailingTitle: String(localized: "settings.local"))
 
             Button {
                 showBYOKSheet = true
@@ -184,10 +187,11 @@ struct SettingsView: View {
                         Label {
                             Text("settings.keys")
                         } icon: {
-                            Image(systemName: "key.fill").foregroundStyle(IcePalette.indigo)
+                            Image(systemName: "key.fill")
+                                .foregroundStyle(IceHue.indigo.mark)
                         }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(IcePalette.ink)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(IcePalette.ink)
                         Spacer()
                         IcePillBadge(
                             byokConfig.hasAnyKey ? byokConfig.statusSummary : "未配置",
@@ -208,15 +212,13 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("settings_byok_button")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
     }
 
     private func providerStatusChip(_ title: String, active: Bool) -> some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(active ? IcePalette.sage : IcePalette.inkTertiary.opacity(0.45))
+                .fill(active ? IceHue.jade.mark : IcePalette.inkTertiary.opacity(0.45))
                 .frame(width: 6, height: 6)
             Text(title)
                 .font(.caption.weight(.medium))
@@ -224,15 +226,15 @@ struct SettingsView: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 5)
-        .iceSubTile(cornerRadius: 8)
+        .padding(.vertical, 6)
+        .iceSubTile(cornerRadius: 9)
     }
 
     // MARK: - 3. Account & Cloud Sync
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("账号与云端同步", trailingTitle: "可选")
+            IceSectionHeader("账号与云端同步", accent: .sky, trailingTitle: "可选")
 
             if let user = store.auth.currentUser {
                 HStack {
@@ -264,8 +266,8 @@ struct SettingsView: View {
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .iceSubTile(cornerRadius: 10)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .iceSubTile(cornerRadius: 11)
                     .buttonStyle(.plain)
 
                     Button("退出登录") {
@@ -276,8 +278,8 @@ struct SettingsView: View {
                     }
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(IcePalette.inkSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 38)
-                    .iceSubTile(cornerRadius: 10)
+                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .iceSubTile(cornerRadius: 11)
                     .buttonStyle(.plain)
                 }
 
@@ -287,8 +289,12 @@ struct SettingsView: View {
                     Text("删除账号（清除全部云端数据）")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(IcePalette.coral)
-                        .frame(maxWidth: .infinity, minHeight: 38)
-                        .background(IcePalette.coral.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .frame(maxWidth: .infinity, minHeight: 40)
+                        .background(IceHue.crimson.pillFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                                .strokeBorder(IceHue.crimson.pillBorder, lineWidth: 0.75)
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("delete_account_button")
@@ -321,7 +327,7 @@ struct SettingsView: View {
                 }
                 .signInWithAppleButtonStyle(.black)
                 .frame(height: 48)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
 
                 Button {
                     Task {
@@ -350,22 +356,20 @@ struct SettingsView: View {
                     .foregroundStyle(IcePalette.ink)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .iceSubTile(cornerRadius: 13)
                 }
                 .iceCrystallinePress()
                 .disabled(store.auth.isBusy)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
     }
 
     // MARK: - 4. Reading Language & Push Notifications
 
     private var preferencesSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("阅读偏好与雷达提醒")
+            IceSectionHeader("阅读偏好与雷达提醒", accent: .aqua)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("重要新闻显示语言")
@@ -405,16 +409,14 @@ struct SettingsView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
     }
 
     // MARK: - 5. Compliance & Support
 
     private var complianceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader("合规与支持")
+            IceSectionHeader("合规与支持", accent: .slate)
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .padding(.bottom, 6)
@@ -426,7 +428,7 @@ struct SettingsView: View {
             legalRow("技术支持与联系我们", url: AppConfig.supportURL)
         }
         .padding(.bottom, 4)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 
     private func legalRow(_ title: String, url: URL) -> some View {

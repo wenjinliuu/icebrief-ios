@@ -3,19 +3,22 @@ import XCTest
 @testable import IceBrief
 
 final class DesignSystemTests: XCTestCase {
-    func testDialFollowsTheSameSevenBandsAsTheIce() {
-        XCTAssertEqual(IceDialScale.boundaries.count, IceThermalBand.allCases.count + 1)
-        XCTAssertEqual(IceDialScale.degrees(-60), 150)
-        XCTAssertEqual(IceDialScale.degrees(0), 270)
-        XCTAssertEqual(IceDialScale.degrees(60), 390)
-        XCTAssertEqual(IceDialScale.degrees(.nan), 270)
+    func testLinearThermalScaleMatchesAllSevenBands() {
+        XCTAssertEqual(IceThermalScale.boundaries.count, IceThermalBand.allCases.count + 1)
+        XCTAssertEqual(IceThermalScale.progress(-60), 0.0, accuracy: 1e-8)
+        XCTAssertEqual(IceThermalScale.progress(0), 0.5, accuracy: 1e-8)
+        XCTAssertEqual(IceThermalScale.progress(60), 1.0, accuracy: 1e-8)
+        XCTAssertEqual(IceThermalScale.progress(.nan), 0.5, accuracy: 1e-8)
         for (i, band) in IceThermalBand.allCases.enumerated() {
-            let lower = IceDialScale.boundaries[i]
-            let upper = IceDialScale.boundaries[i + 1]
+            let lower = IceThermalScale.boundaries[i]
+            let upper = IceThermalScale.boundaries[i + 1]
             XCTAssertEqual(IceThermalBand.from(temperature: lower + 0.01), band)
             XCTAssertEqual(IceThermalBand.from(temperature: upper - 0.01), band)
-            XCTAssertEqual(IceDialScale.degrees(upper) - IceDialScale.degrees(lower),
-                           (upper - lower) * 2.4, accuracy: 1e-8)
+            XCTAssertEqual(
+                IceThermalScale.progress(upper) - IceThermalScale.progress(lower),
+                (upper - lower) / 100.0,
+                accuracy: 1e-8
+            )
         }
     }
 
@@ -33,9 +36,15 @@ final class DesignSystemTests: XCTestCase {
             let rgb = color.resolve(in: EnvironmentValues())
             return 0.2126 * Double(rgb.linearRed) + 0.7152 * Double(rgb.linearGreen) + 0.0722 * Double(rgb.linearBlue)
         }
-        for ink in [IcePalette.sky, IcePalette.deepFrost, IcePalette.inkTertiary, IcePalette.aqua,
-                    IcePalette.sage, IcePalette.coral, IcePalette.indigo, IcePalette.amber] {
+        for ink in [
+            IcePalette.sky, IcePalette.deepFrost, IcePalette.inkTertiary, IcePalette.aqua,
+            IcePalette.sage, IcePalette.coral, IcePalette.warmingInk, IcePalette.indigo,
+            IcePalette.amber, IcePalette.wisteria, IcePalette.orchid, IcePalette.rose,
+        ] {
             XCTAssertGreaterThanOrEqual(1.05 / (luminance(ink) + 0.05), 4.5)
+        }
+        for hue in IceHue.allCases {
+            XCTAssertGreaterThanOrEqual(1.05 / (luminance(hue.ink) + 0.05), 4.5, "Hue \(hue.rawValue) ink contrast < 4.5")
         }
         let dark = luminance(IcePalette.ink)
         for degree in -50...50 {
@@ -90,7 +99,6 @@ final class DesignSystemTests: XCTestCase {
     }
 
     func testTargetPriceChartOverlayMathProtectsCandleReadability() {
-        // 1. 合理区间目标价（+15%）直接纳入 K 线 Y 轴
         let delta = TargetPriceGeometry.impliedDeltaPct(target: 230.0, current: 200.0)
         XCTAssertEqual(delta ?? 0, 15.0, accuracy: 0.01)
 
@@ -103,7 +111,6 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertTrue(inRange.targetFitsInChart)
         XCTAssertGreaterThanOrEqual(inRange.domain.upperBound, 230.0)
 
-        // 2. 极端偏离目标价（> 155% 上限）不压扁蜡烛，返回 targetFitsInChart == false
         let extreme = TargetPriceGeometry.chartYDomain(
             candleLow: 100.0,
             candleHigh: 120.0,
@@ -113,7 +120,6 @@ final class DesignSystemTests: XCTestCase {
         XCTAssertFalse(extreme.targetFitsInChart)
         XCTAssertLessThan(extreme.domain.upperBound, 150.0)
 
-        // 3. 关闭叠加时不包含目标价
         let disabled = TargetPriceGeometry.chartYDomain(
             candleLow: 170.0,
             candleHigh: 205.0,

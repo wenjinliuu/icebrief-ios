@@ -266,11 +266,11 @@ struct FlashBriefSheet: View {
     }
 
     private var keyPointsBlock: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 6) {
                 Text("核心事实要点")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(IcePalette.deepFrost)
+                    .foregroundStyle(IcePalette.sky)
                 Spacer()
                 Text("\(brief.keyPoints.count) 条")
                     .font(.caption)
@@ -279,12 +279,15 @@ struct FlashBriefSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(brief.keyPoints, id: \.self) { point in
+                ForEach(Array(brief.keyPoints.enumerated()), id: \.offset) { idx, point in
                     HStack(alignment: .top, spacing: 9) {
-                        Circle()
-                            .fill(IcePalette.sky)
-                            .frame(width: 5.5, height: 5.5)
-                            .padding(.top, 7)
+                        Text("\(idx + 1)")
+                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .frame(width: 19, height: 19)
+                            .background(IceHue.sky.iconGradient, in: Circle())
+                            .padding(.top, 1.5)
                         Text(point)
                             .font(.subheadline)
                             .foregroundStyle(IcePalette.ink)
@@ -294,9 +297,9 @@ struct FlashBriefSheet: View {
                 }
             }
         }
+        .iceMistCard(hue: .sky, cornerRadius: 16, padding: 14)
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(IcePalette.iceMist.opacity(0.65))
+        .padding(.vertical, 12)
         .accessibilityIdentifier("flash_brief_keypoints")
     }
 

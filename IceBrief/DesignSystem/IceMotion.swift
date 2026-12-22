@@ -1,31 +1,31 @@
 import Foundation
 import SwiftUI
 
-/// IceBrief V5 — 冰晶物理动效、券商级下划线导航与 iOS 26 Liquid Glass 悬浮控件
+/// IceBrief V7 — Tactile Spring Physics, Elevated Pill Controls & iOS 26 Liquid Glass Motion
 public enum IceSpring {
-    public static let crisp: Animation = .spring(duration: 0.24, bounce: 0.04)
-    public static let liquid: Animation = .spring(duration: 0.31, bounce: 0.06)
-    public static let unfold: Animation = .spring(duration: 0.40, bounce: 0.04)
+    public static let crisp: Animation = .spring(duration: 0.24, bounce: 0.08)
+    public static let liquid: Animation = .spring(duration: 0.32, bounce: 0.12)
+    public static let unfold: Animation = .spring(duration: 0.42, bounce: 0.06)
 }
 
-/// 冰脆微压反馈按钮样式
+/// Tactile press button style inspired by Bencho / Transitions.dev micro-interactions.
 public struct IceCrystallineButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     public var pressedScale: CGFloat
 
-    public init(pressedScale: CGFloat = 0.975) {
+    public init(pressedScale: CGFloat = 0.972) {
         self.pressedScale = pressedScale
     }
 
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1.0)
-            .opacity(configuration.isPressed ? 0.90 : 1.0)
+            .opacity(configuration.isPressed ? 0.92 : 1.0)
             .animation(reduceMotion ? nil : IceSpring.crisp, value: configuration.isPressed)
     }
 }
 
-/// 专业券商级纯白细下划线分段条（用于个股 `概览 | 财报 | 资讯 | 简况` 与自选分段，零厚重胶囊负担）
+/// Clean underline tab bar with a luminous same-hue Ice-Blue gradient capsule indicator.
 public struct IceUnderlineTabBar<Selection: Hashable>: View {
     public struct Option: Identifiable {
         public let id: Selection
@@ -62,18 +62,18 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                         VStack(spacing: 9) {
                             Text(LocalizedStringKey(opt.title))
                                 .font(.subheadline.weight(isSelected ? .bold : .medium))
-                                .foregroundStyle(isSelected ? IcePalette.sky : IcePalette.inkSecondary)
+                                .foregroundStyle(isSelected ? IcePalette.ink : IcePalette.inkSecondary)
                                 .lineLimit(1)
                                 .padding(.top, 10)
 
                             ZStack {
                                 Rectangle()
                                     .fill(Color.clear)
-                                    .frame(height: 2.2)
+                                    .frame(height: 3.5)
                                 if isSelected {
                                     Capsule(style: .continuous)
                                         .fill(IcePalette.brandGradient)
-                                        .frame(width: 40, height: 4)
+                                        .frame(width: 34, height: 3.5)
                                         .matchedGeometryEffect(id: "ice_underline_indicator", in: underlineNS)
                                 }
                             }
@@ -98,7 +98,8 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
     }
 }
 
-/// 精炼中性/液态分段切换器（纯白画布上清爽紧凑，无过度阴影）
+/// Refined elevated floating-pill segmented control (cool mist track + crisp elevated white thumb + Ice-Blue selected ink).
+/// Replaces heavy solid blue bricks with clean iOS 26 tactile craft.
 public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
     public struct Option: Identifiable {
         public let id: Selection
@@ -130,7 +131,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                     guard selection != opt.id else { return }
                     selection = opt.id
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 4.5) {
                         if let icon = opt.systemImage {
                             Image(systemName: icon)
                                 .font(.caption.weight(.semibold))
@@ -140,15 +141,25 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
-                    .foregroundStyle(isSelected ? Color.white : IcePalette.inkSecondary)
+                    .foregroundStyle(isSelected ? IcePalette.sky : IcePalette.inkSecondary)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 33)
-                    .padding(.horizontal, 8)
-                    .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .frame(minHeight: 34)
+                    .padding(.horizontal, 10)
+                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .background {
                         if isSelected {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(IcePalette.sky)
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(Color.white)
+                                .shadow(
+                                    color: Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.08),
+                                    radius: 4,
+                                    x: 0,
+                                    y: 1.5
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(IceHue.sky.pillBorder.opacity(0.75), lineWidth: 0.75)
+                                )
                                 .matchedGeometryEffect(id: "ice_segment_thumb", in: segNS)
                         }
                     }
@@ -159,13 +170,20 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
             }
         }
         .animation(reduceMotion ? nil : IceSpring.liquid, value: selection)
-        .padding(3)
-        .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .padding(3.5)
+        .background(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(IcePalette.subSurface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(IcePalette.hairline, lineWidth: 0.65)
+        )
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
-/// 轻盈横向筛选条（纯白底上的高对比墨色/冰蓝胶囊，干净克制）
+/// Horizontal category filter capsules with luminous same-hue Ice-Blue gradient selection.
 public struct IceLiquidFilterStrip<Item: Identifiable & Hashable>: View where Item.ID: Sendable {
     public let items: [Item]
     @Binding public var selection: Item
@@ -204,31 +222,49 @@ public struct IceLiquidFilterStrip<Item: Identifiable & Hashable>: View where It
                         Text(title(item))
                             .font(.footnote.weight(isSelected ? .bold : .medium))
                             .foregroundStyle(isSelected ? Color.white : IcePalette.inkSecondary)
-                            .padding(.horizontal, 13)
-                            .frame(minHeight: 32)
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(isSelected ? accent : IcePalette.subSurface)
-                            )
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 34)
+                            .background {
+                                if isSelected {
+                                    Capsule(style: .continuous)
+                                        .fill(
+                                            accent == IcePalette.ink
+                                                ? LinearGradient(colors: [HeatScale.color(0x2d3550), IcePalette.ink], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                                : IcePalette.primaryPillGradient
+                                        )
+                                        .shadow(color: (accent == IcePalette.ink ? IcePalette.ink : IceHue.sky.mark).opacity(0.18), radius: 5, x: 0, y: 2)
+                                } else {
+                                    Capsule(style: .continuous)
+                                        .fill(Color.white)
+                                }
+                            }
+                            .overlay {
+                                if !isSelected {
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(IcePalette.cardBorder, lineWidth: 0.8)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
+            .padding(.vertical, 2)
         }
         .scrollIndicators(.hidden)
         .sensoryFeedback(.selection, trigger: selection)
     }
 }
 
-/// 静谧实时呼吸指示点
+/// Calm live status breathing dot (honors Reduce Motion and `-icebrief-static-motion`).
 public struct IceLivePulseDot: View {
-    public var color: Color = IcePalette.aqua
+    public var color: Color = IcePalette.mintLight
     public var size: CGFloat = 6.5
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
-    public init(color: Color = IcePalette.aqua, size: CGFloat = 6.5) {
+    public init(color: Color = IcePalette.mintLight, size: CGFloat = 6.5) {
         self.color = color
         self.size = size
     }
@@ -238,24 +274,30 @@ public struct IceLivePulseDot: View {
             if !reduceMotion && !Self.forceStaticMotion {
                 Circle()
                     .fill(color.opacity(0.28))
-                    .frame(width: size * 2.0, height: size * 2.0)
+                    .frame(width: size * 2.1, height: size * 2.1)
                     .phaseAnimator([false, true]) { content, expanded in
                         content
-                            .scaleEffect(expanded ? 1.15 : 0.65)
-                            .opacity(expanded ? 0.0 : 0.60)
+                            .scaleEffect(expanded ? 1.25 : 0.65)
+                            .opacity(expanded ? 0.0 : 0.62)
                     } animation: { _ in
                         .easeOut(duration: 2.0)
                     }
             }
             Circle()
-                .fill(color)
+                .fill(
+                    LinearGradient(
+                        colors: [color.opacity(0.75), color],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
                 .frame(width: size, height: size)
         }
-        .frame(width: size * 2.0, height: size * 2.0)
+        .frame(width: size * 2.1, height: size * 2.1)
     }
 }
 
-/// 横向刊物封面微透视滚动过渡
+/// Subtle horizontal scroll perspective transition for report carousels.
 public struct IceHorizontalCardScrollEffect: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -265,15 +307,15 @@ public struct IceHorizontalCardScrollEffect: ViewModifier {
         } else {
             content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
                 view
-                    .scaleEffect(phase.isIdentity ? 1.0 : 0.97)
-                    .opacity(phase.isIdentity ? 1.0 : 0.90)
+                    .scaleEffect(phase.isIdentity ? 1.0 : 0.975)
+                    .opacity(phase.isIdentity ? 1.0 : 0.92)
             }
         }
     }
 }
 
 public extension View {
-    func iceCrystallinePress(scale: CGFloat = 0.975) -> some View {
+    func iceCrystallinePress(scale: CGFloat = 0.972) -> some View {
         buttonStyle(IceCrystallineButtonStyle(pressedScale: scale))
     }
 

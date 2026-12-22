@@ -90,8 +90,8 @@ struct CrossAssetDetailView: View {
                         .overlay { if loadState.isLoading { ProgressView() } }
                     }
 
-                    // 底部周期切换条
-                    HStack(spacing: 0) {
+                    // 轻盈浮白底部周期切换条
+                    HStack(spacing: 3) {
                         ForEach(ChartTimeRange.allCases) { r in
                             let sel = selectedRange == r
                             Button {
@@ -101,17 +101,30 @@ struct CrossAssetDetailView: View {
                             } label: {
                                 Text(r.rawValue)
                                     .font(.footnote.weight(sel ? .bold : .medium))
-                                    .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
+                                    .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
                                     .frame(maxWidth: .infinity)
-                                    .frame(minHeight: 40)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .fill(sel ? IcePalette.sky : Color.clear)
-                                    )
+                                    .frame(minHeight: 34)
+                                    .background {
+                                        if sel {
+                                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                .fill(Color.white)
+                                                .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                                        .strokeBorder(IceHue.sky.pillBorder.opacity(0.8), lineWidth: 0.7)
+                                                )
+                                        }
+                                    }
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(3)
+                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(IcePalette.hairline, lineWidth: 0.65)
+                    )
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .sensoryFeedback(.selection, trigger: selectedRange)
@@ -282,19 +295,13 @@ struct CrossAssetDetailView: View {
                                 .fill(IcePalette.subSurface)
                                 .frame(height: 6)
                             Capsule(style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [IcePalette.sky, IcePalette.aqua],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: fillW, height: 6)
+                                .fill(IceHue.sky.toneGradient)
+                                .frame(width: fillW, height: 6.5)
                             Circle()
                                 .fill(Color.white)
                                 .frame(width: 14, height: 14)
-                                .overlay(Circle().strokeBorder(IcePalette.sky, lineWidth: 3))
-                                .shadow(color: IcePalette.sky.opacity(0.25), radius: 2, y: 1)
+                                .overlay(Circle().strokeBorder(IceHue.sky.mark, lineWidth: 3))
+                                .shadow(color: IceHue.sky.mark.opacity(0.25), radius: 2, y: 1)
                                 .offset(x: min(max(0, w * clamped - 7), w - 14))
                         }
                         .frame(maxHeight: .infinity)
@@ -340,8 +347,7 @@ struct CrossAssetDetailView: View {
                         .lineSpacing(3.5)
                 }
             }
-            .padding(14)
-            .iceSubTile(cornerRadius: 12)
+            .iceMistCard(hue: .sky, cornerRadius: 15, padding: 14)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 16)

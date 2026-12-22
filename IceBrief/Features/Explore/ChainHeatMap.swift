@@ -80,8 +80,11 @@ struct ChainHeatMap: View {
             ])
             .accessibilityElement(children: .contain)
             .accessibilityLabel("chain.title")
+
             Text(ring ? LocalizedStringKey("chain.ringKey") : LocalizedStringKey("chain.mapKey"))
-                .font(.caption).foregroundStyle(IcePalette.inkSecondary)
+                .font(.caption)
+                .foregroundStyle(IcePalette.inkSecondary)
+
             if ring {
                 rings
             } else if layers.contains(where: { $0.weighted }) {
@@ -93,23 +96,46 @@ struct ChainHeatMap: View {
                 }
                 .frame(height: 300)
             }
+
             ForEach(layers.filter { !$0.weighted }) { item in
+                let isSelected = item.layer == selection
+                let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
                 Button {
                     choose(item)
                 } label: {
                     HStack {
                         Text(item.layer).bold()
-                        Text("chain.observation").foregroundStyle(IcePalette.inkSecondary)
+                        Text("chain.observation")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
                         Spacer()
-                        Text(item.heatLabel).monospacedDigit()
-                        Image(systemName: item.layer == selection ? "chevron.up" : "chevron.down")
+                        Text(item.heatLabel)
+                            .font(.subheadline.bold())
+                            .monospacedDigit()
+                        Image(systemName: isSelected ? "chevron.up" : "chevron.down")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(isSelected ? IcePalette.sky : IcePalette.inkTertiary)
                     }
-                    .font(.subheadline).padding(.horizontal, 12).frame(minHeight: 46)
-                    .background(item.layer == selection ? IcePalette.glacier : IcePalette.subSurface,
-                                in: .rect(cornerRadius: 10))
+                    .font(.subheadline)
+                    .padding(.horizontal, 13)
+                    .frame(minHeight: 46)
+                    .background {
+                        if isSelected {
+                            shape.fill(IceHue.sky.mistGradient)
+                        } else {
+                            shape.fill(IcePalette.subSurface)
+                        }
+                    }
+                    .overlay(
+                        shape.strokeBorder(
+                            isSelected ? IceHue.sky.cardBorder : IcePalette.hairline,
+                            lineWidth: 0.75
+                        )
+                    )
                 }
                 .buttonStyle(.plain)
             }
+
             if let current {
                 detail(current)
                     .transition(.opacity)
@@ -132,31 +158,39 @@ struct ChainHeatMap: View {
     private func cell(_ tile: ChainLayout.Tile) -> some View {
         let item = tile.layer
         let compact = tile.frame.height < 75 || tile.frame.width < 90
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let isSelected = selection == item.layer
         return Button {
             choose(item)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.abbreviated).font(.system(size: compact ? 12 : 14, weight: .semibold))
+                Text(item.abbreviated)
+                    .font(.system(size: compact ? 12 : 14, weight: .semibold))
+                    .foregroundStyle(IcePalette.ink.opacity(0.84))
                 Spacer(minLength: 0)
-                Text(item.heatLabel).font(.system(size: compact ? 17 : 24, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(item.heatLabel)
+                    .font(.system(size: compact ? 17 : 23, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(IcePalette.ink)
             }
-            .lineLimit(1).minimumScaleFactor(0.57)
-            .foregroundStyle(IcePalette.ink)
-            .padding(.horizontal, tile.frame.width < 65 ? 4 : 10)
-            .padding(.vertical, compact ? 6 : 11)
-            .frame(width: max(1, tile.frame.width - 4), height: max(1, tile.frame.height - 4), alignment: .leading)
+            .lineLimit(1)
+            .minimumScaleFactor(0.57)
+            .padding(.horizontal, tile.frame.width < 65 ? 5 : 11)
+            .padding(.vertical, compact ? 7 : 12)
+            .frame(width: max(1, tile.frame.width - 5), height: max(1, tile.frame.height - 5), alignment: .leading)
             .background(HeatScale.gradient(item.hasReading ? item.temperature : 0), in: shape)
             .overlay {
-                if selection == item.layer {
-                    shape.strokeBorder(.white, lineWidth: 4)
-                    shape.strokeBorder(IcePalette.deepFrost, lineWidth: 2)
+                if isSelected {
+                    shape.strokeBorder(.white, lineWidth: 3.5)
+                    shape.strokeBorder(IceHue.sky.mark, lineWidth: 2)
+                } else {
+                    shape.strokeBorder(Color.white.opacity(0.62), lineWidth: 0.75)
                 }
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.layer + " " + item.heatLabel)
-        .accessibilityAddTraits(selection == item.layer ? .isSelected : [])
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var rings: some View {
@@ -169,9 +203,18 @@ struct ChainHeatMap: View {
                 }
                 VStack(spacing: 2) {
                     Text(current?.abbreviated ?? String(localized: "chain.title"))
-                    if let current { Text(current.heatLabel).bold().monospacedDigit() }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(IcePalette.inkSecondary)
+                    if let current {
+                        Text(current.heatLabel)
+                            .font(.subheadline.bold())
+                            .monospacedDigit()
+                            .foregroundStyle(IcePalette.thermalColor(for: current.temperature))
+                    }
                 }
-                .font(.caption).lineLimit(1).minimumScaleFactor(0.65).frame(width: side * 0.26)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .frame(width: side * 0.26)
                 .allowsHitTesting(false)
             }
             .frame(width: side, height: side)
@@ -185,73 +228,93 @@ struct ChainHeatMap: View {
         let selected = item.layer == selection
         let radians = angle * .pi / 180
         let start = angle - step / 2
-        let arc = ChainArc(start: start, span: step, inner: 0.15, outer: 0.24)
+        let arc = ChainArc(start: start, span: step, inner: 0.155, outer: 0.245)
         Button { choose(item) } label: {
             arc.fill(HeatScale.gradient(item.hasReading ? item.temperature : 0))
-                .overlay { arc.stroke(selected ? IcePalette.ink : Color.white, lineWidth: selected ? 2 : 1) }
+                .overlay { arc.stroke(selected ? IceHue.sky.mark : Color.white, lineWidth: selected ? 2.2 : 1.4) }
                 .contentShape(arc)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.layer + " " + item.heatLabel)
-        .accessibilityAddTraits(selection == item.layer ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
+
         let segments = item.plotted
         let width = step / Double(max(1, segments.count))
         ForEach(Array(segments.enumerated()), id: \.element.id) { j, segment in
-            let slice = ChainArc(start: start + Double(j) * width, span: width, inner: 0.245, outer: selected ? 0.34 : 0.326)
+            let slice = ChainArc(start: start + Double(j) * width, span: width, inner: 0.252, outer: selected ? 0.344 : 0.328)
             let active = selected && segment.id == segmentID
             Button {
                 selection = item.layer
                 segmentID = segment.id
             } label: {
                 slice.fill(HeatScale.gradient(segment.hasReading ? segment.temperature : 0))
-                    .overlay { slice.stroke(active ? IcePalette.ink : Color.white, lineWidth: active ? 1.8 : 1) }
+                    .overlay { slice.stroke(active ? IceHue.sky.mark : Color.white, lineWidth: active ? 2.0 : 1.2) }
                     .contentShape(slice)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(segment.segment + " " + segment.heatLabel)
         }
+
         Button { choose(item) } label: {
             VStack(spacing: 2) {
                 Text(item.abbreviated)
-                Text(item.heatLabel).bold().monospacedDigit()
+                Text(item.heatLabel)
+                    .bold()
+                    .monospacedDigit()
             }
-            .font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+            .font(.caption)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .frame(width: side * 0.19, height: 44)
-            .foregroundStyle(selected ? IcePalette.deepFrost : IcePalette.ink)
+            .foregroundStyle(selected ? IcePalette.sky : IcePalette.ink)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .position(x: side * (0.5 + 0.404 * sin(radians)), y: side * (0.5 - 0.426 * cos(radians)))
+        .position(x: side * (0.5 + 0.408 * sin(radians)), y: side * (0.5 - 0.428 * cos(radians)))
     }
 
     private func detail(_ item: ExploreLayerDTO) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let hue = IcePalette.hue(forTemperature: item.temperature)
+        return VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text(item.layer).font(.subheadline.bold())
                 Spacer()
                 if let weight = item.weight, weight > 0 {
                     Text("chain.weight")
+                        .foregroundStyle(IcePalette.inkSecondary)
                     Text(weight, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit()
+                        .foregroundStyle(IcePalette.inkSecondary)
                 }
-                Text(item.heatLabel).bold()
+                IcePillBadge(item.heatLabel, color: hue.ink)
             }
-            .font(.caption).padding(.vertical, 6)
+            .font(.caption)
+            .padding(.bottom, 6)
+
             ForEach(item.plotted.sorted { $0.temperature > $1.temperature }) { segment in
                 Button {
                     segmentID = segment.id
                     ring = true
                 } label: {
                     HStack(spacing: 8) {
-                        Text(segment.segment).lineLimit(2).frame(maxWidth: 124, alignment: .leading)
+                        Text(segment.segment)
+                            .lineLimit(2)
+                            .frame(maxWidth: 124, alignment: .leading)
                         bar(segment)
-                        Text(segment.heatLabel).bold().monospacedDigit().frame(width: 58, alignment: .trailing)
+                        Text(segment.heatLabel)
+                            .bold()
+                            .monospacedDigit()
+                            .frame(width: 56, alignment: .trailing)
                     }
-                    .font(.footnote).frame(minHeight: 42).contentShape(Rectangle())
-                    .foregroundStyle(segmentID == segment.id ? IcePalette.deepFrost : IcePalette.ink)
+                    .font(.footnote)
+                    .frame(minHeight: 40)
+                    .contentShape(Rectangle())
+                    .foregroundStyle(segmentID == segment.id ? IcePalette.sky : IcePalette.ink)
                 }
                 .buttonStyle(.plain)
             }
         }
+        .iceMistCard(hue: hue, cornerRadius: 14, padding: 12)
     }
 
     private func bar(_ segment: ExploreSegmentDTO) -> some View {
@@ -259,10 +322,10 @@ struct ChainHeatMap: View {
         return GeometryReader { geo in
             let w = geo.size.width
             ZStack {
-                Rectangle().fill(IcePalette.hairline).frame(height: 1)
-                Rectangle().fill(IcePalette.inkTertiary).frame(width: 1)
+                Capsule().fill(IcePalette.hairline).frame(height: 2)
+                Rectangle().fill(IcePalette.inkTertiary.opacity(0.6)).frame(width: 1)
                 Capsule().fill(HeatScale.gradient(t))
-                    .frame(width: w * abs(t) / 100, height: 9)
+                    .frame(width: max(4, w * abs(t) / 100), height: 9)
                     .offset(x: w * t / 200)
             }
         }

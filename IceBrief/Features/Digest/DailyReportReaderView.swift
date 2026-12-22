@@ -183,7 +183,7 @@ struct DailyReportReaderView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 48)
-                    .glassEffect(.regular.tint(IcePalette.deepFrost).interactive(), in: .capsule)
+                    .glassEffect(.regular.tint(IcePalette.skyMark).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .disabled(isExporting || webLoading)

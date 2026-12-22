@@ -54,35 +54,50 @@ struct IceLabView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    MarketIceHero(snapshot: snapshot, animated: !showGlossary)
-                        .padding(.horizontal, 16)
-                    MarketTrend(
-                        history: store.resolvedIceHistory,
-                        metrics: dto?.cryoMetrics,
-                        bed: macroIceBed,
-                        cracks: cracks,
-                        facets: snapshot.facets,
-                        animated: !showGlossary
-                    )
-                    .padding(16)
-                    IceSectionBand()
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    // 1. Unified Hero + Multi-Range Trend + 4 Telemetry Card
+                    VStack(alignment: .leading, spacing: 14) {
+                        MarketIceHero(snapshot: snapshot, animated: !showGlossary)
+                        IceHairline()
+                        MarketTrend(
+                            history: store.resolvedIceHistory,
+                            metrics: dto?.cryoMetrics,
+                            bed: macroIceBed,
+                            cracks: cracks,
+                            facets: snapshot.facets,
+                            animated: !showGlossary
+                        )
+                    }
+                    .icePaperCard(cornerRadius: 22, padding: 16)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
+                    // 2. Six-Facet Crystal Radar
                     radarAndFacetsSection
+                        .padding(.horizontal, 16)
+
+                    // 3. AI Mainline Companion
                     if let overlay = aiOverlay {
-                        IceSectionBand()
                         aiMainlineComparisonSection(overlay)
+                            .padding(.horizontal, 16)
                     }
+
+                    // 4. Named Ice Cracks
                     if !cracks.isEmpty {
-                        IceSectionBand()
                         cracksSection
+                            .padding(.horizontal, 16)
                     }
+
+                    // 5. Macro Ice Bed Disclosure Card
                     if let bed = macroIceBed {
-                        IceSectionBand()
                         DisclosureGroup {
                             macroIceBedSection(bed)
-                                .padding(.top, 8)
+                                .padding(.top, 10)
                         } label: {
                             HStack(spacing: 8) {
+                                Capsule(style: .continuous)
+                                    .fill(IceHue.indigo.verticalBarGradient)
+                                    .frame(width: 3.5, height: 16)
                                 Text("宏观冰床（独立地基）")
                                     .font(.subheadline.weight(.bold))
                                     .foregroundStyle(IcePalette.ink)
@@ -94,23 +109,25 @@ struct IceLabView: View {
                             }
                         }
                         .tint(IcePalette.sky)
+                        .icePaperCard(cornerRadius: 20, padding: 16)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 14)
                     }
+
+                    // 6. 8-Tile Interactive Ice Matrix
                     if !matrixTiles.isEmpty {
-                        IceSectionBand()
                         matrixSection
+                            .padding(.horizontal, 16)
                     }
 
                     Text(store.iceLab?.disclaimer ?? AppConfig.complianceDisclaimer)
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 18)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 22)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("冰度全景")
             .toolbarTitleDisplayMode(.inline)
@@ -156,17 +173,28 @@ struct IceLabView: View {
         let bedColor = IcePalette.thermalColor(for: bed.temperature)
 
         return VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader(
-                "宏观冰床（独立地基）",
-                subtitle: "不混入日频 6 维，专辨情绪重定价与流动性危机",
-                trailingTitle: bed.statusLabel
-            ) {
-                store.showIceLab = false
-                store.activeExploreTab = 1
-                store.selectedTab = .explore
+            HStack {
+                Text("不混入日频 6 维，专辨情绪重定价与流动性危机")
+                    .font(.caption)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                Spacer()
+                Button {
+                    store.showIceLab = false
+                    store.activeExploreTab = 1
+                    store.selectedTab = .explore
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("看宏观")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(IcePalette.sky)
+                }
+                .buttonStyle(.plain)
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("冰床温标")
                         .font(.caption.weight(.medium))
@@ -182,7 +210,7 @@ struct IceLabView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(11)
-                .iceSubTile(cornerRadius: 10)
+                .iceSubTile(cornerRadius: 12)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("联储 NFCI")
@@ -198,7 +226,7 @@ struct IceLabView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(11)
-                .iceSubTile(cornerRadius: 10)
+                .iceSubTile(cornerRadius: 12)
 
                 VStack(alignment: .leading, spacing: 4) {
                     if let liq = bed.netLiquidity4wB {
@@ -229,7 +257,7 @@ struct IceLabView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(11)
-                .iceSubTile(cornerRadius: 10)
+                .iceSubTile(cornerRadius: 12)
             }
 
             if let note = bed.regimeNote, !note.isEmpty {
@@ -244,20 +272,20 @@ struct IceLabView: View {
                 .foregroundStyle(IcePalette.inkSecondary)
                 .lineSpacing(2)
         }
-        .padding(.vertical, 4)
-        .background(Color.white)
     }
 
-    // MARK: - 1.5 Independent AI Mainline Companion Thermometer
+    // MARK: - Independent AI Mainline Companion Thermometer
 
     private func aiMainlineComparisonSection(_ overlay: IceChainOverlayDTO) -> some View {
         let aiColor = IcePalette.thermalColor(for: overlay.temperature)
         let spreadColor = abs(overlay.spreadVsMarket) >= 18
-            ? (overlay.spreadVsMarket > 0 ? IcePalette.amber : IcePalette.sky)
+            ? (overlay.spreadVsMarket > 0 ? IcePalette.warmingInk : IcePalette.sky)
             : IcePalette.aqua
+
         return VStack(alignment: .leading, spacing: 12) {
             IceSectionHeader(
                 String(localized: "chain.title"),
+                accent: .coral,
                 trailingTitle: String(localized: "chain.explore")
             ) {
                 store.showIceLab = false
@@ -269,11 +297,11 @@ struct IceLabView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(IceFormat.temperature(overlay.temperature, decimals: 1))
-                    .font(.title.bold().monospacedDigit())
-                    .foregroundStyle(IcePalette.ink)
+                    .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(aiColor)
                 Text("market.gap")
-                Text(IceFormat.deltaTemperature(overlay.spreadVsMarket))
-                    .foregroundStyle(spreadColor)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                IcePillBadge(IceFormat.deltaTemperature(overlay.spreadVsMarket), color: spreadColor)
             }
             .font(.footnote.weight(.semibold))
 
@@ -282,9 +310,12 @@ struct IceLabView: View {
             }
 
             if let metrics = dto?.cryoMetrics {
-                HStack {
+                HStack(spacing: 6) {
                     Text("ice.metrics.focus")
-                    Text("\(metrics.coreConcentrationPct)%").bold()
+                    Text("\(metrics.coreConcentrationPct)%")
+                        .bold()
+                        .monospacedDigit()
+                        .foregroundStyle(IcePalette.ink)
                     Text(metrics.coreConcentrationLabel)
                 }
                 .font(.caption)
@@ -318,32 +349,40 @@ struct IceLabView: View {
             Text(overlay.summary)
                 .font(.caption)
                 .foregroundStyle(IcePalette.inkSecondary)
-                .lineSpacing(2)
+                .lineSpacing(2.5)
         }
+        .icePaperCard(cornerRadius: 20, padding: 16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lab_chain_content")
-        .padding(.horizontal, 16)
-        .padding(.vertical, 18)
-        .background(Color.white)
     }
 
-    // MARK: - 2. Interactive Six-Facet Crystal Radar + Breakdown
+    // MARK: - Interactive Six-Facet Crystal Radar + Breakdown
 
     private var radarAndFacetsSection: some View {
         let facets = snapshot.facets
         let activeFacet = facets.first(where: { $0.kind == selectedFacetKind }) ?? (compareFacets ? nil : facets.first)
 
-        return VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("market.facets").font(.headline)
+                HStack(spacing: 8) {
+                    Capsule(style: .continuous)
+                        .fill(IceHue.sky.verticalBarGradient)
+                        .frame(width: 3.5, height: 16)
+                    Text("market.facets")
+                        .font(.headline.bold())
+                        .foregroundStyle(IcePalette.ink)
+                }
                 Spacer()
                 IceLiquidSegmentedBar(selection: $compareFacets, options: [
                     .init(id: false, title: "market.radar"),
                     .init(id: true, title: "market.compare")
                 ])
-                .frame(maxWidth: 182)
+                .frame(maxWidth: 168)
             }
-            Text(compareFacets ? LocalizedStringKey("market.baseline") : LocalizedStringKey("market.legend")).font(.caption).foregroundStyle(IcePalette.inkSecondary)
+
+            Text(compareFacets ? LocalizedStringKey("market.baseline") : LocalizedStringKey("market.legend"))
+                .font(.caption)
+                .foregroundStyle(IcePalette.inkSecondary)
 
             if !compareFacets {
                 IceRadarHexagonChart(
@@ -351,7 +390,7 @@ struct IceLabView: View {
                     selectedFacet: $selectedFacetKind,
                     unfoldScale: radarAppeared ? 1.0 : 0.15
                 )
-                .frame(height: 292)
+                .frame(height: 288)
                 .sensoryFeedback(.selection, trigger: selectedFacetKind)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("ice_radar_canvas")
@@ -359,7 +398,7 @@ struct IceLabView: View {
 
             if let activeFacet {
                 let delta = activeFacet.temperature - activeFacet.baseline30d
-                let c = IcePalette.sky
+                let activeHue = IcePalette.hue(forTemperature: activeFacet.temperature)
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
@@ -369,10 +408,11 @@ struct IceLabView: View {
                             Text("· \(activeFacet.kind.plainTitle)")
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(IcePalette.inkSecondary)
-                            Text(IceFormat.temperature(activeFacet.temperature, decimals: 1))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(c)
+                            Spacer(minLength: 4)
+                            IcePillBadge(
+                                IceFormat.temperature(activeFacet.temperature, decimals: 1),
+                                color: activeHue.ink
+                            )
                         }
                         if !activeFacet.summary.isEmpty {
                             Text("\(activeFacet.summary)（较 30 日基线 \(IceFormat.deltaTemperature(delta, decimals: 1))）")
@@ -382,12 +422,10 @@ struct IceLabView: View {
                         Text(activeFacet.kind.plainExplanation)
                             .font(.caption)
                             .foregroundStyle(IcePalette.inkSecondary)
-                            .lineSpacing(2)
+                            .lineSpacing(2.5)
                     }
-                    Spacer()
                 }
-                .padding(12)
-                .background(IcePalette.iceMist, in: .rect(cornerRadius: 12))
+                .iceMistCard(hue: activeHue, cornerRadius: 14, padding: 12)
                 .transition(.opacity)
             }
 
@@ -395,7 +433,7 @@ struct IceLabView: View {
                 VStack(spacing: 13) {
                     ForEach(facets) { facet in
                         let delta = facet.temperature - facet.baseline30d
-                        let color = IcePalette.sky
+                        let color = IcePalette.thermalColor(for: facet.temperature)
                         let isFocused = selectedFacetKind == facet.kind
                         Button {
                             withAnimation(IceSpring.crisp) {
@@ -419,7 +457,7 @@ struct IceLabView: View {
                                     Text(IceFormat.deltaTemperature(delta, decimals: 1))
                                         .font(.caption.weight(.semibold))
                                         .monospacedDigit()
-                                        .foregroundStyle(delta >= 5 ? IcePalette.amber : delta <= -5 ? IcePalette.sky : IcePalette.inkSecondary)
+                                        .foregroundStyle(delta >= 5 ? IcePalette.warmingInk : delta <= -5 ? IcePalette.sky : IcePalette.inkSecondary)
                                     Text(IceFormat.temperature(facet.temperature, decimals: 1))
                                         .font(.footnote.weight(.bold))
                                         .monospacedDigit()
@@ -431,7 +469,7 @@ struct IceLabView: View {
                                     temperature: facet.temperature,
                                     color: color,
                                     baselineTemperature: facet.baseline30d,
-                                    height: isFocused ? 6.5 : 5.0
+                                    height: isFocused ? 7.0 : 5.5
                                 )
 
                                 if !facet.summary.isEmpty {
@@ -448,23 +486,22 @@ struct IceLabView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 18)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
     }
 
-    // MARK: - 3. Ice Cracks Divergence
+    // MARK: - Ice Cracks Divergence
 
     private var cracksSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             IceSectionHeader(
                 "冰裂背离监测",
                 subtitle: String(localized: "ice.cracks.alerts.subtitle"),
+                accent: .crimson,
                 trailingTitle: cracks.isEmpty ? String(localized: "ice.cracks.alerts.none") : "\(cracks.count) 组显著背离"
             )
             .padding(.horizontal, 16)
             .padding(.top, 16)
-            .padding(.bottom, 8)
+            .padding(.bottom, 10)
 
             if cracks.isEmpty {
                 HStack(spacing: 10) {
@@ -502,42 +539,50 @@ struct IceLabView: View {
             }
         }
         .padding(.bottom, 6)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 0)
     }
 
-
-    // MARK: - 5. 8-Tile Interactive Ice Matrix
+    // MARK: - 8-Tile Interactive Ice Matrix
 
     private var matrixSection: some View {
         let cols = Array(repeating: GridItem(.flexible(), spacing: 8), count: type.isAccessibilitySize ? 2 : 4)
         return VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader("跨资产与核心链矩阵", subtitle: "同一 -50° ～ +50° 冰度标尺", trailingTitle: "点击钻取")
+            IceSectionHeader(
+                "跨资产与核心链矩阵",
+                subtitle: "同一 -50° ～ +50° 冰度标尺",
+                accent: .aqua,
+                trailingTitle: "点击钻取"
+            )
 
             LazyVGrid(columns: cols, spacing: 8) {
                 ForEach(matrixTiles.prefix(8)) { tile in
+                    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
                     Button {
                         store.handleMatrixDrill(tile: tile)
                     } label: {
-                        VStack(spacing: 5) {
+                        VStack(spacing: 4) {
                             Text(tile.label)
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(IcePalette.ink)
+                                .foregroundStyle(IcePalette.ink.opacity(0.82))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                             Text(IceFormat.temperature(tile.temperature, decimals: 0))
-                                .font(.headline.weight(.bold))
+                                .font(.system(size: 18, weight: .bold, design: .rounded))
                                 .monospacedDigit()
                                 .foregroundStyle(IcePalette.ink)
                             Text(tile.band)
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(IcePalette.ink)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundStyle(IcePalette.ink.opacity(0.75))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.78)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 11)
                         .padding(.horizontal, 4)
-                        .background(HeatScale.gradient(tile.temperature), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .background(HeatScale.gradient(tile.temperature), in: shape)
+                        .overlay(
+                            shape.strokeBorder(Color.white.opacity(0.6), lineWidth: 0.75)
+                        )
                     }
                     .iceCrystallinePress()
                 }
@@ -545,9 +590,7 @@ struct IceLabView: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("ice_matrix_grid")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 18)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
     }
 }
 
@@ -561,11 +604,9 @@ struct IceGlossarySheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("7 档冰度温标对照（-50° ～ +50°）")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(IcePalette.ink)
+                        IceSectionHeader("7 档冰度温标对照（-50° ～ +50°）", accent: .sky)
 
                         Text("ice.band.preview.hint")
                             .font(.caption)
@@ -573,6 +614,7 @@ struct IceGlossarySheet: View {
 
                         ForEach(IceThermalBand.allCases, id: \.rawValue) { band in
                             let expanded = previewBand == band
+                            let hue = IcePalette.hue(forBand: band)
                             Button {
                                 withAnimation(IceSpring.crisp) {
                                     previewBand = expanded ? nil : band
@@ -593,7 +635,7 @@ struct IceGlossarySheet: View {
                                                 .foregroundStyle(IcePalette.ink)
                                             Text(band.rangeLabel)
                                                 .font(.caption.weight(.semibold).monospacedDigit())
-                                                .foregroundStyle(IcePalette.thermalColor(for: band.representativeTemperature))
+                                                .foregroundStyle(hue.ink)
                                         }
                                         Text(band.plainSummary)
                                             .font(.caption)
@@ -608,14 +650,23 @@ struct IceGlossarySheet: View {
                                     Spacer(minLength: 4)
                                     Image(systemName: expanded ? "chevron.up" : "play.circle")
                                         .font(.footnote.weight(.semibold))
-                                        .foregroundStyle(expanded ? IcePalette.sky : IcePalette.inkTertiary)
+                                        .foregroundStyle(expanded ? hue.ink : IcePalette.inkTertiary)
                                         .accessibilityHidden(true)
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(expanded ? IcePalette.glacier.opacity(0.6) : IcePalette.subSurface.opacity(0.5))
+                                .background {
+                                    if expanded {
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .fill(hue.mistGradient)
+                                    } else {
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .fill(IcePalette.subSurface)
+                                    }
+                                }
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .strokeBorder(expanded ? hue.cardBorder : IcePalette.hairline, lineWidth: 0.75)
                                 )
                                 .contentShape(Rectangle())
                             }
@@ -624,62 +675,57 @@ struct IceGlossarySheet: View {
                             .accessibilityIdentifier("preview-" + band.iceAssetName)
                         }
                     }
+                    .icePaperCard(cornerRadius: 20, padding: 16)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 16)
+                    .padding(.top, 8)
 
-                    IceSectionBand()
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("核心冰象模型与交互图解")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(IcePalette.ink)
-                        Text("冰度以物理中枢与 3 年/1 年历史分位混合标定为 0° 冰点，负温对应避险承压，正温对应风险偏好扩张，全部由公开全收益数据确定性计算。")
-                            .font(.footnote)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .lineSpacing(3)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 12)
-
-                    IceHairline()
-
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                Text(entry.term)
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(IcePalette.ink)
-                                Spacer(minLength: 4)
-                                IcePillBadge(entry.plainTitle, color: IcePalette.sky)
-                            }
-                            Text(entry.summary)
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            IceSectionHeader("核心冰象模型与交互图解", accent: .aqua)
+                            Text("冰度以物理中枢与 3 年/1 年历史分位混合标定为 0° 冰点，负温对应避险承压，正温对应风险偏好扩张，全部由公开全收益数据确定性计算。")
                                 .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(3)
-                            if let example = IceIndicatorExample(rawValue: entry.key) {
-                                IceIndicatorPicker(example: example)
-                            }
-                            if !entry.scaleHint.isEmpty {
-                                Text(entry.scaleHint)
-                                    .font(.caption)
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                            }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        if idx < entries.count - 1 {
-                            IceHairline(insetLeading: 16)
+                        .padding(16)
+
+                        IceHairline()
+
+                        ForEach(Array(entries.enumerated()), id: \.element.id) { idx, entry in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text(entry.term)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(IcePalette.ink)
+                                    Spacer(minLength: 4)
+                                    IcePillBadge(entry.plainTitle, color: IcePalette.sky)
+                                }
+                                Text(entry.summary)
+                                    .font(.footnote)
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .lineSpacing(3)
+                                if let example = IceIndicatorExample(rawValue: entry.key) {
+                                    IceIndicatorPicker(example: example)
+                                }
+                                if !entry.scaleHint.isEmpty {
+                                    Text(entry.scaleHint)
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            if idx < entries.count - 1 {
+                                IceHairline(insetLeading: 16)
+                            }
                         }
                     }
-
-                    IceSectionBand()
+                    .icePaperCard(cornerRadius: 20, padding: 0)
+                    .padding(.horizontal, 16)
 
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("六大正交市场风险因子")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(IcePalette.ink)
+                        IceSectionHeader("六大正交市场风险因子", accent: .indigo)
 
                         ForEach(IceFacetKind.allCases) { kind in
                             VStack(alignment: .leading, spacing: 4) {
@@ -691,10 +737,7 @@ struct IceGlossarySheet: View {
                                         .font(.caption.weight(.medium))
                                         .foregroundStyle(IcePalette.inkSecondary)
                                     Spacer()
-                                    Text("权重 \(Int((kind.defaultWeight * 100).rounded()))%")
-                                        .font(.caption.weight(.semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(IcePalette.sky)
+                                    IcePillBadge("权重 \(Int((kind.defaultWeight * 100).rounded()))%", color: IcePalette.sky)
                                 }
                                 Text(kind.plainExplanation)
                                     .font(.footnote)
@@ -703,11 +746,12 @@ struct IceGlossarySheet: View {
                             }
                         }
                     }
+                    .icePaperCard(cornerRadius: 20, padding: 16)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 16)
+                    .padding(.bottom, 20)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .navigationTitle("冰度指标说明")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -749,9 +793,9 @@ struct IceRadarHexagonChart: View {
                         let isZeroRing = ringIdx == 1
                         context.stroke(
                             gridPath,
-                            with: .color(isZeroRing ? IcePalette.inkTertiary.opacity(0.85) : IcePalette.hairline),
+                            with: .color(isZeroRing ? IcePalette.inkTertiary.opacity(0.65) : IcePalette.hairline),
                             style: isZeroRing
-                                ? StrokeStyle(lineWidth: 1)
+                                ? StrokeStyle(lineWidth: 1.0)
                                 : StrokeStyle(lineWidth: ringIdx == 3 ? 1.0 : 0.75)
                         )
                     }
@@ -764,7 +808,7 @@ struct IceRadarHexagonChart: View {
                         spoke.addLine(to: CGPoint(x: outer.x, y: outer.y))
                         context.stroke(
                             spoke,
-                            with: .color(isSelectedSpoke ? IcePalette.radarLine.opacity(0.75) : IcePalette.hairline),
+                            with: .color(isSelectedSpoke ? IceHue.sky.mark.opacity(0.75) : IcePalette.hairline),
                             lineWidth: isSelectedSpoke ? 1.6 : 0.75
                         )
                     }
@@ -783,7 +827,7 @@ struct IceRadarHexagonChart: View {
                         basePath.closeSubpath()
                         context.stroke(
                             basePath,
-                            with: .color(IcePalette.inkSecondary),
+                            with: .color(IcePalette.inkTertiary),
                             style: StrokeStyle(lineWidth: 1.2, dash: [4, 4])
                         )
                     }
@@ -802,26 +846,27 @@ struct IceRadarHexagonChart: View {
                             else { poly.addLine(to: CGPoint(x: pt.x, y: pt.y)) }
                         }
                         poly.closeSubpath()
+                        // Same-hue luminous Ice-Blue polygon fill
                         context.fill(
                             poly,
                             with: .linearGradient(
-                                Gradient(colors: [IcePalette.coldMark.opacity(0.45), IcePalette.mintLight.opacity(0.36)]),
+                                Gradient(colors: [IceHue.sky.soft.opacity(0.38), IceHue.sky.mark.opacity(0.18)]),
                                 startPoint: CGPoint(x: center.x, y: center.y - maxRadius),
                                 endPoint: CGPoint(x: center.x, y: center.y + maxRadius)
                             )
                         )
                         context.stroke(
                             poly,
-                            with: .color(IcePalette.radarLine),
-                            style: StrokeStyle(lineWidth: 2.2, lineJoin: .round)
+                            with: .color(IceHue.sky.mark),
+                            style: StrokeStyle(lineWidth: 2.3, lineJoin: .round)
                         )
 
                         for (idx, pt) in currentPts.enumerated() {
                             let isSelected = facets[idx].kind == selectedFacet
-                            let dotColor = IcePalette.radarLine
+                            let dotColor = IceHue.sky.mark
                             if isSelected {
                                 let halo = CGRect(x: pt.x - 10, y: pt.y - 10, width: 20, height: 20)
-                                context.fill(Path(ellipseIn: halo), with: .color(dotColor.opacity(0.22)))
+                                context.fill(Path(ellipseIn: halo), with: .color(dotColor.opacity(0.24)))
                             }
                             let d: CGFloat = isSelected ? 10 : 8
                             let rect = CGRect(x: pt.x - d / 2, y: pt.y - d / 2, width: d, height: d)
@@ -852,6 +897,7 @@ struct IceRadarHexagonChart: View {
                             Text(facet.kind.rawValue).font(.caption.weight(.medium))
                             Text(IceFormat.temperature(facet.temperature, decimals: 1))
                                 .font(.footnote.bold().monospacedDigit())
+                                .foregroundStyle(isSelected ? IcePalette.sky : IcePalette.thermalColor(for: facet.temperature))
                         }
                         .foregroundStyle(c)
                         .lineLimit(1).minimumScaleFactor(0.72)

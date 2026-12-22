@@ -18,14 +18,12 @@ struct DigestListView: View {
     var body: some View {
         NavigationStack(path: $store.digestPath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     dailyReportsQuickRail
-
-                    IceSectionBand()
+                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
 
                     categoryStrip
-
-                    IceHairline()
 
                     if loadState.isLoading && listData == nil {
                         ProgressView("正在同步冰析刊物…")
@@ -42,34 +40,39 @@ struct DigestListView: View {
                             } label: {
                                 leadEditorialCover(lead)
                             }
-                            .iceCrystallinePress(scale: 0.99)
+                            .iceCrystallinePress(scale: 0.985)
+                            .padding(.horizontal, 16)
                             .accessibilityIdentifier("digest_lead")
-
-                            IceSectionBand()
                         }
 
                         if items.count > 1 {
-                            IceSectionHeader(
-                                "近期冰析",
-                                trailingTitle: listData.map { "共 \($0.total) 篇" }
-                            )
-                            .padding(.horizontal, 16)
-                            .padding(.top, 16)
-                            .padding(.bottom, 6)
+                            VStack(alignment: .leading, spacing: 0) {
+                                IceSectionHeader(
+                                    "近期冰析",
+                                    accent: .orchid,
+                                    trailingTitle: listData.map { "共 \($0.total) 篇" }
+                                )
+                                .padding(.horizontal, 16)
+                                .padding(.top, 16)
+                                .padding(.bottom, 6)
 
-                            let rest = Array(items.dropFirst())
-                            ForEach(Array(rest.enumerated()), id: \.element.id) { idx, item in
-                                Button {
-                                    store.digestPath.append(DigestRoute(item.slug))
-                                } label: {
-                                    editorialDigestRow(item)
-                                }
-                                .buttonStyle(.plain)
+                                let rest = Array(items.dropFirst())
+                                ForEach(Array(rest.enumerated()), id: \.element.id) { idx, item in
+                                    Button {
+                                        store.digestPath.append(DigestRoute(item.slug))
+                                    } label: {
+                                        editorialDigestRow(item)
+                                    }
+                                    .buttonStyle(.plain)
 
-                                if idx < rest.count - 1 {
-                                    IceHairline(insetLeading: 16)
+                                    if idx < rest.count - 1 {
+                                        IceHairline(insetLeading: 16)
+                                    }
                                 }
                             }
+                            .padding(.bottom, 6)
+                            .icePaperCard(cornerRadius: 20, padding: 0)
+                            .padding(.horizontal, 16)
                         }
                     } else {
                         ContentUnavailableView(
@@ -84,11 +87,11 @@ struct DigestListView: View {
                         .font(.caption)
                         .foregroundStyle(IcePalette.inkTertiary)
                         .lineSpacing(3)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 18)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 22)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await load(forceRefresh: true)
@@ -120,54 +123,54 @@ struct DigestListView: View {
         }
     }
 
-    // MARK: - Daily Reports Quick Rail
+    // MARK: - Daily Reports Quick Rail (3 Same-Hue Mist Tiles)
 
     private var dailyReportsQuickRail: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            IceSectionHeader("每日完整报告", trailingTitle: "支持 2× 导出")
+        VStack(alignment: .leading, spacing: 12) {
+            IceSectionHeader("每日完整报告", accent: .sky, trailingTitle: "支持 2× 导出")
 
             HStack(spacing: 9) {
                 ForEach(DailyReportKind.allCases) { kind in
                     let ch = store.dailyReports.first(where: { $0.kind == kind.rawValue })
                         ?? store.today?.dailyReports?.first(where: { $0.kind == kind.rawValue })
+                    let hue = IcePalette.hue(forReport: kind)
                     Button {
                         store.openDailyReport(kind: kind, date: ch?.latestDate)
                     } label: {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 7) {
                                 ReportGlyph(kind: kind)
-                                reportLabel(kind, date: ch?.latestDate)
+                                reportLabel(kind, date: ch?.latestDate, hue: hue)
                             }
                             .fixedSize(horizontal: true, vertical: false)
                             VStack(spacing: 6) {
                                 ReportGlyph(kind: kind)
-                                reportLabel(kind, date: ch?.latestDate)
+                                reportLabel(kind, date: ch?.latestDate, hue: hue)
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                        .iceMistCard(hue: hue, cornerRadius: 14, padding: 9)
                         .contentShape(Rectangle())
                     }
                     .iceCrystallinePress()
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 15)
     }
 
-    private func reportLabel(_ kind: DailyReportKind, date: String?) -> some View {
+    private func reportLabel(_ kind: DailyReportKind, date: String?, hue: IceHue) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(kind.shortTitle)
-                .font(.footnote.bold())
+                .font(.caption.bold())
                 .foregroundStyle(IcePalette.ink)
             Text(date.map { String($0.suffix(5)) } ?? "最新")
-                .font(.caption.monospacedDigit().weight(.semibold))
-                .foregroundStyle(IcePalette.accentColor(kind.rawValue))
+                .font(.caption2.monospacedDigit().weight(.bold))
+                .foregroundStyle(hue.ink)
         }
     }
 
-    // MARK: - Clean Category Strip
+    // MARK: - Same-Hue Ice-Blue Gradient Category Strip
 
     private var categoryStrip: some View {
         let categories = listData?.categories ?? defaultCategories
@@ -176,25 +179,39 @@ struct DigestListView: View {
                 ForEach(categories) { cat in
                     let isSel = selectedCategory == cat.id
                     Button {
-                        selectedCategory = cat.id
+                        withAnimation(IceSpring.crisp) {
+                            selectedCategory = cat.id
+                        }
                     } label: {
                         Text(cat.label)
                             .font(.footnote.weight(isSel ? .bold : .medium))
                             .foregroundStyle(isSel ? Color.white : IcePalette.inkSecondary)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 38)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 36)
                             .contentShape(Rectangle())
-                            .background(
-                                Capsule(style: .continuous)
-                                    .fill(isSel ? IcePalette.sky : Color.clear)
-                            )
+                            .background {
+                                if isSel {
+                                    Capsule(style: .continuous)
+                                        .fill(IcePalette.primaryPillGradient)
+                                        .shadow(color: IceHue.sky.mark.opacity(0.22), radius: 6, x: 0, y: 2)
+                                } else {
+                                    Capsule(style: .continuous)
+                                        .fill(Color.white)
+                                }
+                            }
+                            .overlay {
+                                if !isSel {
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(IcePalette.cardBorder, lineWidth: 0.85)
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(isSel ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 2)
         }
         .scrollIndicators(.hidden)
         .sensoryFeedback(.selection, trigger: selectedCategory)
@@ -220,7 +237,7 @@ struct DigestListView: View {
                 }
 
                 Text(item.title)
-                    .font(.title2.weight(.bold))
+                    .font(.title3.weight(.bold))
                     .lineSpacing(3)
                     .foregroundStyle(IcePalette.ink)
                     .multilineTextAlignment(.leading)
@@ -244,19 +261,17 @@ struct DigestListView: View {
                             .foregroundStyle(IcePalette.inkSecondary)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
-                            .iceSubTile(cornerRadius: 6)
+                            .iceSubTile(cornerRadius: 7)
                     }
                 }
             }
 
             if let raw = item.thumbUrl, let thumbURL = URL(string: raw) {
-                posterThumbnail(url: thumbURL, width: 88, height: 118)
+                posterThumbnail(url: thumbURL, width: 90, height: 120)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white)
+        .icePaperCard(cornerRadius: 20, padding: 16)
         .contentShape(Rectangle())
     }
 
@@ -310,13 +325,12 @@ struct DigestListView: View {
             }
 
             if let raw = item.thumbUrl, let thumbURL = URL(string: raw) {
-                posterThumbnail(url: thumbURL, width: 72, height: 94)
+                posterThumbnail(url: thumbURL, width: 74, height: 96)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.white)
         .contentShape(Rectangle())
     }
 
@@ -337,10 +351,10 @@ struct DigestListView: View {
             }
         }
         .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(IcePalette.cardBorder, lineWidth: 0.8)
         )
     }
 

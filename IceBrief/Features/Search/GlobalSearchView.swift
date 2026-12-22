@@ -21,11 +21,11 @@ struct GlobalSearchView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // 纯白顶置搜索框（自动聚焦）
+                // 顶置搜索栏（自动聚焦）
                 HStack(spacing: 10) {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(IcePalette.sky)
                         TextField("search.prompt", text: $query,
                                   prompt: Text("search.prompt").foregroundStyle(IcePalette.inkTertiary))
@@ -54,14 +54,14 @@ struct GlobalSearchView: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .frame(minHeight: 46)
+                    .frame(minHeight: 44)
                     .background(IcePalette.subSurface, in: Capsule())
-                    .overlay { Capsule().strokeBorder(IcePalette.blueLight.opacity(0.32), lineWidth: 1).allowsHitTesting(false) }
+                    .overlay { Capsule().strokeBorder(IceHue.sky.cardBorder, lineWidth: 0.9).allowsHitTesting(false) }
 
                     Button("取消") {
                         dismiss()
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(IcePalette.sky)
                     .accessibilityIdentifier("search_cancel")
                 }
@@ -72,54 +72,57 @@ struct GlobalSearchView: View {
                 IceHairline()
 
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 14) {
                         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
                         if trimmed.isEmpty {
                             Text("search.hint")
                                 .font(.footnote)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .lineSpacing(3)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 14)
+                                .padding(.horizontal, 18)
+                                .padding(.top, 12)
 
-                            Text("热门观察")
-                                .font(.footnote.weight(.bold))
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 14)
-                                .padding(.bottom, 6)
-
-                            ForEach(Array(quickTickers.enumerated()), id: \.element.symbol) { idx, item in
-                                Button {
-                                    dismiss()
-                                    store.openStock(item.symbol)
-                                } label: {
-                                    HStack(spacing: 12) {
-                                        StockLogoView(symbol: item.symbol, size: 36)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(item.symbol)
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(IcePalette.ink)
-                                            Text(item.label)
-                                                .font(.caption)
-                                                .foregroundStyle(IcePalette.inkSecondary)
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(IcePalette.inkTertiary)
-                                    }
+                            VStack(alignment: .leading, spacing: 0) {
+                                IceSectionHeader("热门观察", accent: .sky)
                                     .padding(.horizontal, 16)
-                                    .padding(.vertical, 12)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("quick_ticker_\(item.symbol)")
+                                    .padding(.top, 14)
+                                    .padding(.bottom, 6)
 
-                                if idx < quickTickers.count - 1 {
-                                    IceHairline(insetLeading: 64)
+                                ForEach(Array(quickTickers.enumerated()), id: \.element.symbol) { idx, item in
+                                    Button {
+                                        dismiss()
+                                        store.openStock(item.symbol)
+                                    } label: {
+                                        HStack(spacing: 12) {
+                                            StockLogoView(symbol: item.symbol, size: 36)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.symbol)
+                                                    .font(.subheadline.weight(.bold))
+                                                    .foregroundStyle(IcePalette.ink)
+                                                Text(item.label)
+                                                    .font(.caption)
+                                                    .foregroundStyle(IcePalette.inkSecondary)
+                                            }
+                                            Spacer()
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(IcePalette.inkTertiary)
+                                        }
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 12)
+                                        .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityIdentifier("quick_ticker_\(item.symbol)")
+
+                                    if idx < quickTickers.count - 1 {
+                                        IceHairline(insetLeading: 64)
+                                    }
                                 }
                             }
+                            .padding(.bottom, 4)
+                            .icePaperCard(cornerRadius: 20, padding: 0)
+                            .padding(.horizontal, 16)
                         } else {
                             if isSearching {
                                 HStack(spacing: 10) {
@@ -128,7 +131,8 @@ struct GlobalSearchView: View {
                                         .font(.footnote)
                                         .foregroundStyle(IcePalette.inkSecondary)
                                 }
-                                .padding(16)
+                                .padding(.horizontal, 18)
+                                .padding(.top, 12)
                             }
 
                             if let localSym = LocalSymbolResolver.resolve(trimmed),
@@ -152,118 +156,130 @@ struct GlobalSearchView: View {
                                             .font(.footnote.weight(.bold))
                                             .foregroundStyle(IcePalette.sky)
                                     }
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 13)
+                                    .iceMistCard(hue: .sky, cornerRadius: 18, padding: 14)
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
-
-                                IceHairline()
+                                .padding(.horizontal, 16)
+                                .padding(.top, 10)
                             }
 
                             if let stocks = result?.stocks, !stocks.isEmpty {
-                                sectionLabel("标的")
-                                ForEach(Array(stocks.enumerated()), id: \.element.id) { idx, hit in
-                                    Button {
-                                        dismiss()
-                                        store.openStock(hit.symbol)
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            StockLogoView(symbol: hit.symbol, size: 36)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                HStack(spacing: 6) {
-                                                    Text(hit.symbol)
-                                                        .font(.subheadline.weight(.bold))
-                                                        .foregroundStyle(IcePalette.ink)
-                                                    if let g = hit.globalCode {
-                                                        Text(g)
-                                                            .font(.caption.weight(.semibold))
-                                                            .foregroundStyle(IcePalette.sky)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    sectionLabel("标的")
+                                    ForEach(Array(stocks.enumerated()), id: \.element.id) { idx, hit in
+                                        Button {
+                                            dismiss()
+                                            store.openStock(hit.symbol)
+                                        } label: {
+                                            HStack(spacing: 12) {
+                                                StockLogoView(symbol: hit.symbol, size: 36)
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    HStack(spacing: 6) {
+                                                        Text(hit.symbol)
+                                                            .font(.subheadline.weight(.bold))
+                                                            .foregroundStyle(IcePalette.ink)
+                                                        if let g = hit.globalCode {
+                                                            Text(g)
+                                                                .font(.caption.weight(.semibold))
+                                                                .foregroundStyle(IcePalette.sky)
+                                                        }
                                                     }
+                                                    Text([hit.name, hit.primarySegment].compactMap { $0 }.joined(separator: " · "))
+                                                        .font(.caption)
+                                                        .foregroundStyle(IcePalette.inkSecondary)
+                                                        .lineLimit(1)
                                                 }
-                                                Text([hit.name, hit.primarySegment].compactMap { $0 }.joined(separator: " · "))
-                                                    .font(.caption)
-                                                    .foregroundStyle(IcePalette.inkSecondary)
-                                                    .lineLimit(1)
+                                                Spacer()
+                                                Image(systemName: "chevron.right")
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundStyle(IcePalette.inkTertiary)
                                             }
-                                            Spacer()
-                                            Image(systemName: "chevron.right")
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(IcePalette.inkTertiary)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 12)
+                                            .contentShape(Rectangle())
                                         }
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 12)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
+                                        .buttonStyle(.plain)
 
-                                    if idx < stocks.count - 1 {
-                                        IceHairline(insetLeading: 64)
+                                        if idx < stocks.count - 1 {
+                                            IceHairline(insetLeading: 64)
+                                        }
                                     }
                                 }
-                                IceSectionBand()
+                                .padding(.bottom, 4)
+                                .icePaperCard(cornerRadius: 20, padding: 0)
+                                .padding(.horizontal, 16)
                             }
 
                             if let segments = result?.segments, !segments.isEmpty {
-                                sectionLabel("AI 产业链环节")
-                                ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
-                                    Button {
-                                        dismiss()
-                                        store.openSegment(seg.segment)
-                                    } label: {
-                                        HStack {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(seg.segment)
-                                                    .font(.subheadline.weight(.semibold))
-                                                    .foregroundStyle(IcePalette.ink)
-                                                Text("\(seg.layer) · \(seg.core.joined(separator: ", "))")
-                                                    .font(.caption)
-                                                    .foregroundStyle(IcePalette.inkSecondary)
-                                                    .lineLimit(1)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    sectionLabel("AI 产业链环节")
+                                    ForEach(Array(segments.enumerated()), id: \.element.id) { idx, seg in
+                                        Button {
+                                            dismiss()
+                                            store.openSegment(seg.segment)
+                                        } label: {
+                                            HStack {
+                                                VStack(alignment: .leading, spacing: 2) {
+                                                    Text(seg.segment)
+                                                        .font(.subheadline.weight(.semibold))
+                                                        .foregroundStyle(IcePalette.ink)
+                                                    Text("\(seg.layer) · \(seg.core.joined(separator: ", "))")
+                                                        .font(.caption)
+                                                        .foregroundStyle(IcePalette.inkSecondary)
+                                                        .lineLimit(1)
+                                                }
+                                                Spacer()
+                                                IcePillBadge("\(seg.total) 只", color: IcePalette.aqua)
                                             }
-                                            Spacer()
-                                            IcePillBadge("\(seg.total) 只", color: IcePalette.aqua)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 12)
+                                            .contentShape(Rectangle())
                                         }
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 12)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
+                                        .buttonStyle(.plain)
 
-                                    if idx < segments.count - 1 {
-                                        IceHairline(insetLeading: 16)
+                                        if idx < segments.count - 1 {
+                                            IceHairline(insetLeading: 16)
+                                        }
                                     }
                                 }
-                                IceSectionBand()
+                                .padding(.bottom, 4)
+                                .icePaperCard(cornerRadius: 20, padding: 0)
+                                .padding(.horizontal, 16)
                             }
 
                             if let digests = result?.digests, !digests.isEmpty {
-                                sectionLabel("关联冰析")
-                                ForEach(Array(digests.enumerated()), id: \.element.id) { idx, d in
-                                    Button {
-                                        dismiss()
-                                        store.openDigest(d.slug)
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(d.title)
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(IcePalette.ink)
-                                                .lineLimit(2)
-                                            Text("\(d.categoryLabel) · \(d.date)")
-                                                .font(.caption)
-                                                .foregroundStyle(IcePalette.inkSecondary)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    sectionLabel("关联冰析")
+                                    ForEach(Array(digests.enumerated()), id: \.element.id) { idx, d in
+                                        Button {
+                                            dismiss()
+                                            store.openDigest(d.slug)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(d.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(IcePalette.ink)
+                                                    .lineLimit(2)
+                                                Text("\(d.categoryLabel) · \(d.date)")
+                                                    .font(.caption)
+                                                    .foregroundStyle(IcePalette.inkSecondary)
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, 16)
+                                            .padding(.vertical, 12)
+                                            .contentShape(Rectangle())
                                         }
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(.horizontal, 16)
-                                        .padding(.vertical, 12)
-                                        .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
+                                        .buttonStyle(.plain)
 
-                                    if idx < digests.count - 1 {
-                                        IceHairline(insetLeading: 16)
+                                        if idx < digests.count - 1 {
+                                            IceHairline(insetLeading: 16)
+                                        }
                                     }
                                 }
+                                .padding(.bottom, 4)
+                                .icePaperCard(cornerRadius: 20, padding: 0)
+                                .padding(.horizontal, 16)
                             }
 
                             if searchFailed {
@@ -285,12 +301,13 @@ struct GlobalSearchView: View {
                             }
                         }
                     }
+                    .padding(.bottom, 22)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
-                .background(Color.white)
+                .background(IcePalette.canvas)
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .toolbarVisibility(.hidden, for: .navigationBar)
             .onAppear {
                 isFieldFocused = true

@@ -34,7 +34,7 @@
 "chain.explore" = "探索 AI 鏈";
 "chain.map" = "矩形";
 "chain.ring" = "雙環";
-"chain.mapKey" = "面積表示權重。藍青偏冷，金橙偏暖，±5° 內為淺灰。";
+"chain.mapKey" = "面積表示權重。冰藍偏冷，珊瑚橙偏暖，±5° 內為冷霧灰。";
 "chain.ringKey" = "內圈各層等角，外圈為細分環節。橫線表示暫無讀數。";
 "chain.weight" = "全鏈權重";
 "chain.observation" = "獨立觀察 · 不計權";

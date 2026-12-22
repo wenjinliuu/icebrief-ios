@@ -360,8 +360,12 @@ struct StockSecFinancialsCard: View {
                         y: .value("金额", rev / 1e9)
                     )
                     .position(by: .value("口径", "营收"))
-                    .foregroundStyle(selectedPeriodIndex == idx ? IcePalette.ink : IcePalette.sky)
-                    .cornerRadius(3)
+                    .foregroundStyle(
+                        selectedPeriodIndex == idx
+                            ? LinearGradient(colors: [IcePalette.ink, IcePalette.ink.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                            : IceHue.sky.verticalBarGradient
+                    )
+                    .cornerRadius(4)
                 }
                 if let ni = p.netIncome {
                     BarMark(
@@ -369,8 +373,8 @@ struct StockSecFinancialsCard: View {
                         y: .value("金额", ni / 1e9)
                     )
                     .position(by: .value("口径", "净利润"))
-                    .foregroundStyle(ni >= 0 ? IcePalette.sage : IcePalette.coral)
-                    .cornerRadius(3)
+                    .foregroundStyle(ni >= 0 ? IceHue.jade.verticalBarGradient : IceHue.crimson.verticalBarGradient)
+                    .cornerRadius(4)
                 }
             }
         }
@@ -481,8 +485,8 @@ struct StockSecFinancialsCard: View {
                         y: .value("金额", rd / 1e9)
                     )
                     .position(by: .value("口径", "研发"))
-                    .foregroundStyle(IcePalette.wisteria)
-                    .cornerRadius(3)
+                    .foregroundStyle(IceHue.wisteria.verticalBarGradient)
+                    .cornerRadius(4)
                 }
                 if let fcf = p.freeCashFlow {
                     BarMark(
@@ -490,8 +494,8 @@ struct StockSecFinancialsCard: View {
                         y: .value("金额", fcf / 1e9)
                     )
                     .position(by: .value("口径", "自由现金流"))
-                    .foregroundStyle(fcf >= 0 ? IcePalette.sage : IcePalette.coral)
-                    .cornerRadius(3)
+                    .foregroundStyle(fcf >= 0 ? IceHue.jade.verticalBarGradient : IceHue.crimson.verticalBarGradient)
+                    .cornerRadius(4)
                 }
             }
         }
@@ -684,18 +688,25 @@ struct StockBYOKFundamentalsCard: View {
                         let w = size.width
                         let h = size.height
                         let tot = Double(max(rec.total, 1))
-                        let segments: [(Int, Color)] = [
-                            (rec.bullishCount, IcePalette.sage),
-                            (rec.hold, IcePalette.amber),
-                            (rec.bearishCount, IcePalette.coral),
+                        let segments: [(Int, IceHue)] = [
+                            (rec.bullishCount, .jade),
+                            (rec.hold, .amber),
+                            (rec.bearishCount, .crimson),
                         ].filter { $0.0 > 0 }
-                        let gap: CGFloat = 2
+                        let gap: CGFloat = 2.5
                         let usableW = max(1, w - gap * CGFloat(max(0, segments.count - 1)))
                         var x: CGFloat = 0
-                        for (count, color) in segments {
+                        for (count, hue) in segments {
                             let segW = max(4, usableW * CGFloat(Double(count) / tot))
                             let rect = CGRect(x: x, y: 0, width: min(segW, max(0, w - x)), height: h)
-                            ctx.fill(Path(roundedRect: rect, cornerRadius: h / 2), with: .color(color))
+                            ctx.fill(
+                                Path(roundedRect: rect, cornerRadius: h / 2),
+                                with: .linearGradient(
+                                    Gradient(colors: [hue.soft, hue.mark]),
+                                    startPoint: CGPoint(x: rect.minX, y: h / 2),
+                                    endPoint: CGPoint(x: rect.maxX, y: h / 2)
+                                )
+                            )
                             x += segW + gap
                         }
                     }
@@ -1004,8 +1015,8 @@ struct BYOKConfigSheet: View {
                                 .font(.system(size: 10, weight: .bold))
                                 .monospacedDigit()
                                 .foregroundStyle(.white)
-                                .frame(width: 16, height: 16)
-                                .background(IcePalette.sky, in: Circle())
+                                .frame(width: 17, height: 17)
+                                .background(IceHue.sky.iconGradient, in: Circle())
                             Text(step)
                                 .font(.caption)
                                 .foregroundStyle(IcePalette.ink)

@@ -37,13 +37,14 @@ private struct BreadthStrip: View {
 
     var body: some View {
         if counts.total > 1 {
-            VStack(spacing: 9) {
+            VStack(spacing: 10) {
                 HStack(spacing: 12) {
                     Label {
                         Text("watch.up \(counts.up)")
                     } icon: { Image(systemName: "arrow.up.right") }
                     .foregroundStyle(IcePalette.sage)
-                    Text("watch.flat \(counts.flat)").foregroundStyle(IcePalette.inkSecondary)
+                    Text("watch.flat \(counts.flat)")
+                        .foregroundStyle(IcePalette.inkSecondary)
                     Spacer(minLength: 0)
                     Label {
                         Text("watch.down \(counts.down)")
@@ -52,20 +53,31 @@ private struct BreadthStrip: View {
                 }
                 .font(.footnote.weight(.semibold).monospacedDigit())
                 .accessibilityElement(children: .combine)
+
                 GeometryReader { proxy in
                     let unit = proxy.size.width / CGFloat(counts.total)
-                    HStack(spacing: 0) {
-                        IcePalette.gainMark.frame(width: unit * CGFloat(counts.up))
-                        IcePalette.inkTertiary.opacity(0.38).frame(width: unit * CGFloat(counts.flat))
-                        IcePalette.lossMark.frame(width: unit * CGFloat(counts.down))
+                    HStack(spacing: 2) {
+                        if counts.up > 0 {
+                            Capsule()
+                                .fill(IceHue.jade.toneGradient)
+                                .frame(width: max(6, unit * CGFloat(counts.up)))
+                        }
+                        if counts.flat > 0 {
+                            Capsule()
+                                .fill(IceHue.slate.soft)
+                                .frame(width: max(6, unit * CGFloat(counts.flat)))
+                        }
+                        if counts.down > 0 {
+                            Capsule()
+                                .fill(IceHue.crimson.toneGradient)
+                                .frame(width: max(6, unit * CGFloat(counts.down)))
+                        }
                     }
-                    .clipShape(Capsule())
                 }
-                .frame(height: 6)
+                .frame(height: 6.5)
                 .accessibilityHidden(true)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
+            .icePaperCard(cornerRadius: 18, padding: 14)
         }
     }
 }
@@ -104,26 +116,30 @@ struct WatchlistAndSettingsView: View {
                             .font(.caption.weight(.bold))
                             .foregroundStyle(IcePalette.sky)
                         }
+                        .iceMistCard(hue: .sky, cornerRadius: 14, padding: 12)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(IcePalette.glacier)
+                        .padding(.vertical, 8)
                     }
 
                     Section {
-                        switch activeSegment {
-                        case .stocks:
-                            watchlistStocksContent
-                        case .segments:
-                            followedSegmentsContent
-                        case .bookmarks:
-                            bookmarksContent
+                        VStack(alignment: .leading, spacing: 14) {
+                            switch activeSegment {
+                            case .stocks:
+                                watchlistStocksContent
+                            case .segments:
+                                followedSegmentsContent
+                            case .bookmarks:
+                                bookmarksContent
+                            }
                         }
+                        .padding(.top, 14)
+                        .padding(.bottom, 22)
                     } header: {
                         IceUnderlineTabBar(selection: $activeSegment, options: segmentOptions)
                     }
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("自选")
             .scrollDismissesKeyboard(.interactively)
@@ -158,16 +174,16 @@ struct WatchlistAndSettingsView: View {
         }
     }
 
-    // MARK: - 1. Watchlist Stocks (Brokerage Row Style)
+    // MARK: - 1. Watchlist Stocks
 
     @ViewBuilder
     private var watchlistStocksContent: some View {
-        // 快速添加栏
+        // 快速添加栏（纯白悬浮输入卡）
         HStack(spacing: 10) {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Image(systemName: "plus.circle.fill")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(IcePalette.sky)
+                    .foregroundStyle(IceHue.sky.mark)
                 TextField("watch.addSymbol", text: $newTickerInput,
                           prompt: Text("watch.addSymbol").foregroundStyle(IcePalette.inkTertiary))
                     .font(.subheadline)
@@ -178,28 +194,31 @@ struct WatchlistAndSettingsView: View {
                     .onSubmit(addTicker)
             }
             .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(minHeight: 42)
+            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             Button(action: addTicker) {
                 Text("添加")
                     .font(.footnote.weight(.bold))
                     .foregroundStyle(inputIsBlank ? IcePalette.inkSecondary : .white)
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(inputIsBlank ? IcePalette.subSurface : IcePalette.sky)
-                    )
+                    .frame(minHeight: 42)
+                    .background {
+                        if inputIsBlank {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(IcePalette.subSurface)
+                        } else {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(IcePalette.primaryPillGradient)
+                        }
+                    }
             }
             .buttonStyle(.plain)
             .disabled(inputIsBlank)
         }
+        .icePaperCard(cornerRadius: 18, padding: 10)
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: addTickerPulse)
-
-        IceHairline()
 
         if store.watchlist.isEmpty {
             ContentUnavailableView(
@@ -212,73 +231,81 @@ struct WatchlistAndSettingsView: View {
             BreadthStrip(counts: WatchlistBreadth(changes: store.watchlist.map {
                 store.resolvedQuote(for: $0).changePct
             }))
-            HStack {
-                Text("标的 · 共 \(store.watchlist.count) 只")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(IcePalette.inkTertiary)
-                Spacer()
-                Text("watch.priceChange")
-                    .font(.caption)
-                    .foregroundStyle(IcePalette.inkTertiary)
-            }
             .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
 
-            ForEach(Array(store.watchlist.enumerated()), id: \.element) { idx, sym in
-                let snapshot = snapshotInfo(for: sym)
-                let quote = store.resolvedQuote(for: sym)
-                HStack(spacing: 10) {
-                    Button {
-                        store.openStock(sym)
-                    } label: {
-                        HStack(spacing: 12) {
-                            StockLogoView(symbol: sym, size: 38)
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(sym)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(IcePalette.ink)
-                                    if let badge = snapshot.badge {
-                                        IcePillBadge(badge, color: snapshot.badgeColor)
-                                    }
-                                }
-                                Text(snapshot.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 6)
-                            BrokerageQuoteTrailingView(
-                                price: quote.price,
-                                changePct: quote.changePct,
-                                isLive: quote.isLive
-                            )
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-
-                    if editingStocks {
-                        Button(role: .destructive) {
-                            store.toggleWatchlist(sym)
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(IcePalette.coral)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("移除 \(sym)")
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("标的 · 共 \(store.watchlist.count) 只")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(IcePalette.inkTertiary)
+                    Spacer()
+                    Text("watch.priceChange")
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkTertiary)
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
 
-                if idx < store.watchlist.count - 1 {
-                    IceHairline(insetLeading: 66)
+                IceHairline()
+
+                ForEach(Array(store.watchlist.enumerated()), id: \.element) { idx, sym in
+                    let snapshot = snapshotInfo(for: sym)
+                    let quote = store.resolvedQuote(for: sym)
+                    HStack(spacing: 10) {
+                        Button {
+                            store.openStock(sym)
+                        } label: {
+                            HStack(spacing: 12) {
+                                StockLogoView(symbol: sym, size: 38)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 6) {
+                                        Text(sym)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(IcePalette.ink)
+                                        if let badge = snapshot.badge {
+                                            IcePillBadge(badge, color: snapshot.badgeColor)
+                                        }
+                                    }
+                                    Text(snapshot.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(IcePalette.inkSecondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 6)
+                                BrokerageQuoteTrailingView(
+                                    price: quote.price,
+                                    changePct: quote.changePct,
+                                    isLive: quote.isLive
+                                )
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if editingStocks {
+                            Button(role: .destructive) {
+                                store.toggleWatchlist(sym)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(IcePalette.coral)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("移除 \(sym)")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+
+                    if idx < store.watchlist.count - 1 {
+                        IceHairline(insetLeading: 66)
+                    }
                 }
             }
+            .icePaperCard(cornerRadius: 20, padding: 0)
+            .padding(.horizontal, 16)
         }
     }
 
@@ -289,7 +316,7 @@ struct WatchlistAndSettingsView: View {
             return (sub, radar.badge, IcePalette.toneColor(radar.tone))
         }
         if let hi = store.today?.premarketFocus.highlights.first(where: { $0.symbol.uppercased() == upper }) {
-            return (hi.name.isEmpty ? hi.segment : hi.name, "盘前焦点", IcePalette.amber)
+            return (hi.name.isEmpty ? hi.segment : hi.name, "盘前焦点", IcePalette.warmingInk)
         }
         if let opt = store.today?.optionRadar.top.first(where: { $0.symbol.uppercased() == upper }) {
             let text = opt.volumeX.map { String(format: "期权 %.1fx", $0) } ?? opt.biasDetail
@@ -333,67 +360,73 @@ struct WatchlistAndSettingsView: View {
             }
             .padding(.vertical, 48)
         } else {
-            HStack {
-                Text("已关注 \(store.followedSegments.count) 个环节 · 实时联动今日雷达")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(IcePalette.inkTertiary)
-                Spacer()
-                Button("增选更多") {
-                    store.activeExploreTab = 0
-                    store.selectedTab = .explore
-                }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(IcePalette.sky)
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
-
-            ForEach(Array(store.followedSegments.enumerated()), id: \.element) { idx, seg in
-                HStack(spacing: 12) {
-                    Button {
-                        store.openSegment(seg)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "star.fill")
-                                .font(.footnote)
-                                .foregroundStyle(IcePalette.sky)
-                            Text(seg)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(IcePalette.ink)
-                            Spacer()
-                            Text("查看环节")
-                                .font(.caption)
-                                .foregroundStyle(IcePalette.inkTertiary)
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(IcePalette.inkTertiary)
-                        }
-                        .contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("已关注 \(store.followedSegments.count) 个环节 · 实时联动今日雷达")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(IcePalette.inkTertiary)
+                    Spacer()
+                    Button("增选更多") {
+                        store.activeExploreTab = 0
+                        store.selectedTab = .explore
                     }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(IcePalette.sky)
                     .buttonStyle(.plain)
-
-                    Button {
-                        withAnimation(IceSpring.crisp) {
-                            store.removeFollowedSegments(at: IndexSet(integer: idx))
-                        }
-                    } label: {
-                        Image(systemName: "minus.circle")
-                            .font(.subheadline)
-                            .foregroundStyle(IcePalette.inkTertiary)
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("取消关注 \(seg)")
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.top, 14)
+                .padding(.bottom, 8)
 
-                if idx < store.followedSegments.count - 1 {
-                    IceHairline(insetLeading: 16)
+                IceHairline()
+
+                ForEach(Array(store.followedSegments.enumerated()), id: \.element) { idx, seg in
+                    HStack(spacing: 12) {
+                        Button {
+                            store.openSegment(seg)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "star.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(IcePalette.sky)
+                                Text(seg)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(IcePalette.ink)
+                                Spacer()
+                                Text("查看环节")
+                                    .font(.caption)
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            withAnimation(IceSpring.crisp) {
+                                store.removeFollowedSegments(at: IndexSet(integer: idx))
+                            }
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .font(.subheadline)
+                                .foregroundStyle(IcePalette.inkTertiary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("取消关注 \(seg)")
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+
+                    if idx < store.followedSegments.count - 1 {
+                        IceHairline(insetLeading: 16)
+                    }
                 }
             }
+            .icePaperCard(cornerRadius: 20, padding: 0)
+            .padding(.horizontal, 16)
         }
     }
 
@@ -409,48 +442,52 @@ struct WatchlistAndSettingsView: View {
             )
             .padding(.vertical, 56)
         } else {
-            ForEach(Array(store.bookmarkedSlugs.enumerated()), id: \.element) { idx, slug in
-                let digest = store.digestSummaryBySlug[slug]
-                Button {
-                    store.openDigest(slug)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "bookmark.fill")
-                            .font(.footnote)
-                            .foregroundStyle(IcePalette.sky)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(digest?.title ?? slug.replacingOccurrences(of: "-", with: " "))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(IcePalette.ink)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                            if let digest {
-                                Text("\(digest.categoryLabel) · \(digest.date)")
-                                    .font(.caption)
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.inkTertiary)
+            VStack(spacing: 0) {
+                ForEach(Array(store.bookmarkedSlugs.enumerated()), id: \.element) { idx, slug in
+                    let digest = store.digestSummaryBySlug[slug]
+                    Button {
+                        store.openDigest(slug)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bookmark.fill")
+                                .font(.footnote)
+                                .foregroundStyle(IcePalette.sky)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(digest?.title ?? slug.replacingOccurrences(of: "-", with: " "))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(IcePalette.ink)
+                                    .lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                if let digest {
+                                    Text("\(digest.categoryLabel) · \(digest.date)")
+                                        .font(.caption)
+                                        .monospacedDigit()
+                                        .foregroundStyle(IcePalette.inkTertiary)
+                                }
                             }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(IcePalette.inkTertiary)
                         }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(IcePalette.inkTertiary)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+                    .buttonStyle(.plain)
 
-                if idx < store.bookmarkedSlugs.count - 1 {
-                    IceHairline(insetLeading: 16)
+                    if idx < store.bookmarkedSlugs.count - 1 {
+                        IceHairline(insetLeading: 16)
+                    }
                 }
             }
+            .icePaperCard(cornerRadius: 20, padding: 0)
+            .padding(.horizontal, 16)
         }
     }
 }
 
-// MARK: - StoreKit 2 Pro Subscription Paywall Sheet (Pure White Optical Edition)
+// MARK: - StoreKit 2 Pro Subscription Paywall Sheet (Crystalline Mist Edition)
 
 struct ProSubscriptionSheet: View {
     @Bindable var storeKit: StoreKitManager
@@ -461,12 +498,18 @@ struct ProSubscriptionSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("IceBrief Pro").font(.headline).foregroundStyle(IcePalette.sky)
+                            IcePillBadge("IceBrief Pro", color: IcePalette.sky)
                             Spacer()
-                            LivingIceCoreView(band: .hardFrost, size: 62, animated: false)
+                            LivingIceCoreView(band: .hardFrost, size: 66, animated: false)
+                                .padding(4)
+                                .background(Color.white, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                        .strokeBorder(IceHue.sky.cardBorder, lineWidth: 0.75)
+                                )
                         }
                         Text("更深一层的冷静市场视角")
                             .font(.title2.weight(.bold))
@@ -477,8 +520,7 @@ struct ProSubscriptionSheet: View {
                             .lineSpacing(4)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-                    IceHairline()
+                    .iceMistCard(hue: .sky, cornerRadius: 22, padding: 18)
 
                     if storeKit.isLoading && storeKit.products.isEmpty {
                         ProgressView("正在读取 App Store 订阅方案…")
@@ -496,7 +538,7 @@ struct ProSubscriptionSheet: View {
                                 .lineSpacing(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
+                        .icePaperCard(cornerRadius: 18, padding: 16)
                     } else {
                         VStack(spacing: 10) {
                             ForEach(storeKit.products, id: \.id) { product in
@@ -523,8 +565,7 @@ struct ProSubscriptionSheet: View {
                                             .monospacedDigit()
                                             .foregroundStyle(IcePalette.sky)
                                     }
-                                    .padding(16)
-                                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .icePaperCard(cornerRadius: 18, padding: 16)
                                 }
                                 .iceCrystallinePress()
                                 .disabled(storeKit.isLoading)
@@ -545,7 +586,7 @@ struct ProSubscriptionSheet: View {
                         Text("恢复购买")
                             .font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: 46)
                     }
                     .buttonStyle(.bordered)
                     .tint(IcePalette.sky)
@@ -566,7 +607,7 @@ struct ProSubscriptionSheet: View {
                 }
                 .padding(16)
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("IceBrief Pro")
             .toolbarTitleDisplayMode(.inline)

@@ -1,96 +1,307 @@
 import SwiftUI
 
-/// Small text and controls use high-contrast ink. Luminous colors are reserved for marks.
+/// Luminous Mist-Chroma Hue Families (V7 Crystalline Mist)
+/// Each hue carries synchronized tiers:
+/// - `mark`: vibrant graphic/chart/accent fill (matches IceBrief 3D ice & editorial posters)
+/// - `soft`: ~38% white-mixed same-hue light stop for monochromatic gradients
+/// - `ink`: calibrated ≥ 4.5:1 WCAG AA readable ink on pure white
+/// - `mistStart` / `mistMid` / `border`: delicate diagonal same-hue surface wash & hairline
+public enum IceHue: String, CaseIterable, Sendable {
+    case sky        // Primary Glacier Ice Blue (#1696F0)
+    case cobalt     // Deep Frost Cobalt (#3170F2)
+    case aqua       // Crystal Seafoam (#0EC0B4)
+    case coral      // Vibrant Warm Coral / Premarket (#FF6A36)
+    case wisteria   // Translucent Lavender / Options (#A178F7)
+    case indigo     // Periwinkle / Research & SEC (#6884F5)
+    case orchid     // Editorial Orchid / Digest (#CF5ADC)
+    case amber      // Bright Tangerine-Amber (#FF9F1A)
+    case jade       // US Bull / Gain (#0FB586)
+    case crimson    // US Bear / Loss / Divergence (#EA384D)
+    case rose       // Berry Rose (#F0488A)
+    case slate      // Cool Neutral Mist (#8D96AC)
+
+    var markHex: Int {
+        switch self {
+        case .sky:      0x1696f0
+        case .cobalt:   0x3170f2
+        case .aqua:     0x0ec0b4
+        case .coral:    0xff6a36
+        case .wisteria: 0xa178f7
+        case .indigo:   0x6884f5
+        case .orchid:   0xcf5adc
+        case .amber:    0xff9f1a
+        case .jade:     0x0fb586
+        case .crimson:  0xea384d
+        case .rose:     0xf0488a
+        case .slate:    0x8d96ac
+        }
+    }
+
+    var softHex: Int {
+        switch self {
+        case .sky:      0x6ec5fa
+        case .cobalt:   0x80aafa
+        case .aqua:     0x6ce4dc
+        case .coral:    0xffa584
+        case .wisteria: 0xceb8fc
+        case .indigo:   0xaabbfa
+        case .orchid:   0xe8a2f0
+        case .amber:    0xffc970
+        case .jade:     0x63dbb7
+        case .crimson:  0xff8291
+        case .rose:     0xf995bc
+        case .slate:    0xc8cfdf
+        }
+    }
+
+    var inkHex: Int {
+        switch self {
+        case .sky:      0x0b74cc
+        case .cobalt:   0x1a5fd1
+        case .aqua:     0x047a74
+        case .coral:    0xc94116
+        case .wisteria: 0x7046dc
+        case .indigo:   0x4357d8
+        case .orchid:   0xa130b2
+        case .amber:    0xad5600
+        case .jade:     0x057d58
+        case .crimson:  0xcc1e35
+        case .rose:     0xc62064
+        case .slate:    0x55607a
+        }
+    }
+
+    /// Deepened vivid stop for high-contrast white-text gradient pills (e.g. +1.30% / active capsules)
+    var solidDeepHex: Int {
+        switch self {
+        case .sky:      0x0e7de0
+        case .cobalt:   0x205ee0
+        case .aqua:     0x07988f
+        case .coral:    0xe65322
+        case .wisteria: 0x7d51e5
+        case .indigo:   0x4c64e2
+        case .orchid:   0xb33cc4
+        case .amber:    0xd97706
+        case .jade:     0x07966b
+        case .crimson:  0xd42238
+        case .rose:     0xd62d71
+        case .slate:    0x68728a
+        }
+    }
+
+    public var mark: Color { HeatScale.color(markHex) }
+    public var soft: Color { HeatScale.color(softHex) }
+    public var ink: Color { HeatScale.color(inkHex) }
+    public var solidDeep: Color { HeatScale.color(solidDeepHex) }
+
+    public var pillFill: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.90) }
+    public var pillBorder: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.74) }
+    public var mistStart: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.89) }
+    public var mistMid: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.955) }
+    public var cardBorder: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.76) }
+
+    /// Same-hue horizontal luminous gradient (soft -> vibrant mark)
+    public var toneGradient: LinearGradient {
+        LinearGradient(colors: [soft, mark], startPoint: .leading, endPoint: .trailing)
+    }
+
+    /// Same-hue vertical bar/chart gradient (vibrant mark at top -> soft at bottom)
+    public var verticalBarGradient: LinearGradient {
+        LinearGradient(colors: [mark, soft], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Same-hue diagonal badge/icon gradient (soft -> mark)
+    public var iconGradient: LinearGradient {
+        LinearGradient(colors: [soft, mark], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Same-hue high-contrast gradient for white text pills/buttons
+    public var solidPillGradient: LinearGradient {
+        LinearGradient(colors: [mark, solidDeep], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Same-hue diagonal mist wash fading smoothly into crisp white
+    public var mistGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: mistStart, location: 0.0),
+                .init(color: mistMid, location: 0.56),
+                .init(color: Color.white, location: 1.0),
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// Translucent chart area wash in the exact same hue
+    public func areaGradient(topOpacity: Double = 0.28, bottomOpacity: Double = 0.02) -> LinearGradient {
+        LinearGradient(
+            colors: [mark.opacity(topOpacity), soft.opacity(bottomOpacity)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}
+
+/// IceBrief V7 Crystalline Mist Palette
+/// - Signature glacier ice-blue primary (#1696F0 mark / #0B74CC calibrated ink)
+/// - Luminous mist-chroma secondary hues with abundant same-hue gradients
+/// - Whisper ice-porcelain outer canvas (#F4F7FC) elevating crisp pure-white (#FFFFFF) cards
 public enum IcePalette {
-    public static let sky = HeatScale.color(0x075be1)
-    public static let deepFrost = HeatScale.color(0x124ccf)
-    public static let aqua = HeatScale.color(0x006f74)
-    public static let blueLight = HeatScale.color(0x009fff)
-    public static let mintLight = HeatScale.color(0x00d9b8)
+    // Primary Glacier Ice Blue (calibrated inks ≥ 4.5:1 on white)
+    public static let sky = IceHue.sky.ink
+    public static let deepFrost = IceHue.cobalt.ink
+    public static let aqua = IceHue.aqua.ink
+
+    // Vibrant graphic marks & light gradient stops
+    public static let skyMark = IceHue.sky.mark
+    public static let blueLight = IceHue.sky.soft
+    public static let mintLight = IceHue.aqua.mark
+    public static let mintSoft = IceHue.aqua.soft
+    public static let cobaltMark = IceHue.cobalt.mark
+
+    /// Primary same-hue crystal ice-blue gradient
     public static let brandGradient = LinearGradient(
-        colors: [sky, blueLight, mintLight], startPoint: .leading, endPoint: .trailing
+        colors: [IceHue.sky.soft, IceHue.sky.mark],
+        startPoint: .leading,
+        endPoint: .trailing
     )
-    public static let glacier = HeatScale.color(0xdcefff)
-    public static let iceMist = HeatScale.color(0xf1faff)
 
-    public static let sage = HeatScale.color(0x007755)
-    public static let amber = HeatScale.color(0xbd3907)
-    public static let coral = HeatScale.color(0xd3154b)
-    public static let indigo = HeatScale.color(0x5247de)
-    public static let wisteria = HeatScale.color(0x763ed8)
-    public static let rose = HeatScale.color(0xc01872)
-    public static let warming = HeatScale.color(0xff7140)
-    static let turquoise = HeatScale.color(0x008b9b)
-    static let gainMark = HeatScale.color(0x00a576)
-    static let lossMark = HeatScale.color(0xff3868)
-    static let sun = HeatScale.color(0xffc141)
-    static let coldMark = HeatScale.color(0x006eff)
-    public static let radarLine = sky
+    /// Crisp white-text primary CTA/pill same-hue ice-blue gradient
+    public static let primaryPillGradient = IceHue.sky.solidPillGradient
 
-    public static let canvasWhite = Color.white
+    // Mist tints
+    public static let glacier = HeatScale.color(0xe7f4ff)
+    public static let iceMist = HeatScale.color(0xf4f9ff)
+
+    // Calibrated semantic inks (all ≥ 4.5:1 against #FFFFFF)
+    public static let sage = IceHue.jade.ink
+    public static let amber = IceHue.amber.ink
+    public static let warmingInk = IceHue.coral.ink
+    public static let coral = IceHue.crimson.ink
+    public static let indigo = IceHue.indigo.ink
+    public static let wisteria = IceHue.wisteria.ink
+    public static let orchid = IceHue.orchid.ink
+    public static let rose = IceHue.rose.ink
+
+    // Vibrant marks for charts, bars, dots & icons
+    public static let warming = IceHue.coral.mark
+    public static let warmingSoft = IceHue.coral.soft
+    static let turquoise = IceHue.aqua.mark
+    static let gainMark = IceHue.jade.mark
+    static let gainSoft = IceHue.jade.soft
+    static let lossMark = IceHue.crimson.mark
+    static let lossSoft = IceHue.crimson.soft
+    static let sun = IceHue.amber.mark
+    static let coldMark = IceHue.sky.mark
+    static let wisteriaMark = IceHue.wisteria.mark
+    static let indigoMark = IceHue.indigo.mark
+    public static let radarLine = IceHue.sky.mark
+
+    // Neutral Paper & Porcelain Surface Hierarchy
+    public static let canvas = HeatScale.color(0xf4f7fc)        // Whisper ice-porcelain page backdrop
+    public static let canvasWhite = Color.white                 // Crisp white paper / card surface
     public static let frostTop = iceMist
     public static let frostBottom = canvasWhite
-    public static let subSurface = HeatScale.color(0xeff6ff)
-    public static let sectionBand = HeatScale.color(0xf4f8ff)
+    public static let subSurface = HeatScale.color(0xf3f6fb)    // Quiet cool-mist inner tile / track
+    public static let sectionBand = HeatScale.color(0xf2f6fc)   // Soft divider band on full-bleed detail pages
     public static let editorialWhite = canvasWhite
-    public static let ink = HeatScale.color(0x0a1a38)
-    public static let inkSecondary = HeatScale.color(0x405675)
-    public static let inkTertiary = HeatScale.color(0x556a86)
-    public static let hairline = HeatScale.color(0xe1ebf7)
-    public static let heroBorder = HeatScale.color(0xd4e8f5)
+    public static let ink = HeatScale.color(0x161b2e)           // Deep refined slate-ink (not harsh black)
+    public static let inkSecondary = HeatScale.color(0x4a546e)
+    public static let inkTertiary = HeatScale.color(0x626d87)
+    public static let hairline = HeatScale.color(0xe9eef6)      // Gossamer card & row divider
+    public static let cardBorder = HeatScale.color(0xe4ecf6)    // Subtle crisp card edge
+    public static let heroBorder = HeatScale.color(0xd4e8fa)
+    public static let cardShadow = Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.042)
 
-    /// Text uses high-contrast inks. The gradient endpoints are for chart fills.
+    // MARK: - Hue Mapping Helpers
+
+    public static func hue(forTemperature temperature: Double) -> IceHue {
+        if temperature < -5 { return .sky }
+        if temperature > 5 { return .coral }
+        return .aqua
+    }
+
+    public static func hue(forBand band: IceThermalBand) -> IceHue {
+        switch band {
+        case .deepFreeze, .hardFrost: return .cobalt
+        case .lightChill: return .sky
+        case .icePoint: return .aqua
+        case .earlyThaw: return .amber
+        case .warming, .boiling: return .coral
+        }
+    }
+
+    public static func hue(forReport kind: DailyReportKind) -> IceHue {
+        switch kind {
+        case .premarket: return .coral
+        case .option: return .wisteria
+        case .research: return .sky
+        }
+    }
+
+    public static func hue(forAccentName name: String) -> IceHue {
+        switch name.lowercased() {
+        case "premarket", "coral", "warm": return .coral
+        case "option", "wisteria": return .wisteria
+        case "research", "sky", "blue": return .sky
+        case "digest", "gallery", "orchid": return .orchid
+        case "amber", "warn", "hot": return .amber
+        case "aqua", "mint": return .aqua
+        case "sage", "jade", "bull", "up", "call": return .jade
+        case "crimson", "bear", "down", "put": return .crimson
+        case "indigo", "sec": return .indigo
+        case "rose", "berry": return .rose
+        default: return .sky
+        }
+    }
+
+    /// Calibrated high-contrast thermal text ink
     public static func thermalColor(for temperature: Double) -> Color {
         if temperature < -5 { return sky }
-        if temperature > 5 { return amber }
-        return inkSecondary
+        if temperature > 5 { return warmingInk }
+        return aqua
     }
 
-    /// 温标极淡底色
     public static func thermalSurface(for temperature: Double) -> Color {
-        thermalColor(for: temperature).opacity(0.085)
+        hue(forTemperature: temperature).pillFill
     }
 
-    /// 温标对应的极微氛围色（用于活体冰核光晕等局部呼应）
+    /// Subtle atmosphere tint for temperature bucketing
     public static func atmosphereTint(for temperature: Double) -> Color {
         switch temperature {
         case ..<(-15.0):
-            return Color(red: 222 / 255, green: 240 / 255, blue: 255 / 255)
+            return HeatScale.color(0xe3f2ff)
         case (-15.0)...5.0:
-            return Color(red: 228 / 255, green: 248 / 255, blue: 252 / 255)
+            return HeatScale.color(0xe7faf8)
         case ...30.0:
-            return Color(red: 252 / 255, green: 245 / 255, blue: 238 / 255)
+            return HeatScale.color(0xfff2eb)
         default:
-            return Color(red: 254 / 255, green: 242 / 255, blue: 243 / 255)
+            return HeatScale.color(0xffeae6)
         }
     }
 
-    /// 语义名到品牌色映射（用于日报频道等）
+    /// Semantic channel accent color (Premarket coral, Option wisteria, Research sky)
     public static func accentColor(_ name: String) -> Color {
-        switch name.lowercased() {
-        case "amber": return amber
-        case "premarket": return sky
-        case "wisteria": return wisteria
-        case "option": return aqua
-        case "aqua": return aqua
-        case "sage": return sage
-        case "coral": return coral
-        case "indigo", "research": return indigo
-        default: return sky
-        }
+        hue(forAccentName: name).ink
     }
 
-    /// 客观涨跌 / 方向语义色（美股绿涨红跌）
+    /// Objective US stock gain/loss color (jade up, crimson down)
     public static func changeColor(_ change: Double) -> Color {
         guard change.isFinite, change != 0 else { return inkSecondary }
         return change > 0 ? sage : coral
+    }
+
+    public static func changeBadgeGradient(_ change: Double) -> LinearGradient {
+        guard change.isFinite, change != 0 else { return IceHue.slate.solidPillGradient }
+        return change > 0 ? IceHue.jade.solidPillGradient : IceHue.crimson.solidPillGradient
     }
 
     public static func toneColor(_ tone: String) -> Color {
         switch tone.lowercased() {
         case "bull", "up", "call": return sage
         case "bear", "down", "put": return coral
-        case "warn", "hot", "amber": return amber
+        case "warn", "hot", "amber": return warmingInk
         default: return inkSecondary
         }
     }
@@ -98,16 +309,13 @@ public enum IcePalette {
     public static func optionLeanColor(_ lean: String) -> Color {
         if lean.contains("Call") { return sage }
         if lean.contains("Put") { return coral }
-        if lean.contains("分歧") { return amber }
+        if lean.contains("分歧") { return warmingInk }
         return inkSecondary
     }
 }
 
-// MARK: - Pure White Gallery Canvas (纯净白底，彻底告别灰蓝渐变背景)
+// MARK: - Pure White / Porcelain Surface Containers
 
-/// 全站统一纯白画布：
-/// - 视觉上严格呈现 `#FFFFFF` 纯白纸面，让 K 线、数字、活体冰核与 Liquid Glass 悬浮按钮纤毫毕现
-/// - 保留 `temperature` 分桶等价性以兼容单测与零重绘契约
 public struct IceFrostBackground: View, Equatable {
     public var temperature: Double?
 
@@ -122,11 +330,55 @@ public struct IceFrostBackground: View, Equatable {
     }
 
     public var body: some View {
-        Color.white.ignoresSafeArea()
+        IcePalette.canvas.ignoresSafeArea()
     }
 }
 
-// MARK: - Minimal Content Surfaces (克制收敛：仅极少数独立封面/订阅卡使用，主体列表一律直铺纯白)
+/// Crisp pure-white elevated paper card on the cool porcelain canvas (O(1) shadowPath via shape fill).
+public struct IcePaperCardModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let padding: CGFloat
+
+    public init(cornerRadius: CGFloat = 20, padding: CGFloat = 16) {
+        self.cornerRadius = cornerRadius
+        self.padding = padding
+    }
+
+    public func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .padding(padding)
+            .background(
+                shape
+                    .fill(Color.white)
+                    .shadow(color: IcePalette.cardShadow, radius: 10, x: 0, y: 3)
+            )
+            .overlay(
+                shape.strokeBorder(IcePalette.cardBorder, lineWidth: 0.85)
+            )
+    }
+}
+
+/// Signature same-hue diagonal mist wash card (inspired by our editorial posters).
+public struct IceMistCardModifier: ViewModifier {
+    let hue: IceHue
+    let cornerRadius: CGFloat
+    let padding: CGFloat
+
+    public init(hue: IceHue = .sky, cornerRadius: CGFloat = 18, padding: CGFloat = 14) {
+        self.hue = hue
+        self.cornerRadius = cornerRadius
+        self.padding = padding
+    }
+
+    public func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .padding(padding)
+            .background(shape.fill(hue.mistGradient))
+            .overlay(shape.strokeBorder(hue.cardBorder, lineWidth: 0.9))
+    }
+}
 
 public struct IceGlassCardModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -143,55 +395,72 @@ public struct IceGlassCardModifier: ViewModifier {
 
     public func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let tint = accentColor ?? IcePalette.sky
+        let tint = accentColor ?? IcePalette.skyMark
 
         content
             .padding(padding)
             .background {
                 if heroTinted {
-                    shape.fill(
-                        LinearGradient(
-                            colors: [IcePalette.subSurface.opacity(0.65), tint.opacity(0.045)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                    shape
+                        .fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: tint.opacity(0.09), location: 0.0),
+                                    .init(color: tint.opacity(0.03), location: 0.55),
+                                    .init(color: Color.white, location: 1.0),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
+                        .shadow(color: IcePalette.cardShadow, radius: 10, x: 0, y: 3)
                 } else {
-                    shape.fill(IcePalette.subSurface.opacity(0.55))
+                    shape
+                        .fill(Color.white)
+                        .shadow(color: IcePalette.cardShadow, radius: 10, x: 0, y: 3)
                 }
             }
             .overlay {
                 shape.strokeBorder(
-                    heroTinted ? tint.opacity(0.18) : IcePalette.hairline,
-                    lineWidth: 0.75
+                    heroTinted ? tint.opacity(0.24) : IcePalette.cardBorder,
+                    lineWidth: 0.85
                 )
             }
     }
 }
 
-// MARK: - Brokerage Section Header, Hairline & Section Band
+// MARK: - Editorial Section Header, Hairline & Section Band
 
-/// 专业券商/瑞士刊物分节头：清晰主标题 + 可选右侧轻操作，无多余圆点和堆砌胶囊
+/// Refined editorial section header with a subtle same-hue vertical accent capsule.
 public struct IceSectionHeader: View {
     public let title: String
     public var subtitle: String?
+    public var accent: IceHue?
     public var trailingTitle: String?
     public var trailingAction: (() -> Void)?
 
     public init(
         _ title: String,
         subtitle: String? = nil,
+        accent: IceHue? = .sky,
         trailingTitle: String? = nil,
         trailingAction: (() -> Void)? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.accent = accent
         self.trailingTitle = trailingTitle
         self.trailingAction = trailingAction
     }
 
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
+            if let accent {
+                Capsule(style: .continuous)
+                    .fill(accent.verticalBarGradient)
+                    .frame(width: 3.5, height: subtitle == nil ? 16 : 26)
+                    .accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.headline.bold())
@@ -217,7 +486,7 @@ public struct IceSectionHeader: View {
                 .buttonStyle(.plain)
             } else if let trailingTitle {
                 Text(trailingTitle)
-                    .font(.caption)
+                    .font(.caption.weight(.medium))
                     .foregroundStyle(IcePalette.inkTertiary)
             }
         }
@@ -234,16 +503,16 @@ public struct IceHairline: View {
     public var body: some View {
         Rectangle()
             .fill(IcePalette.hairline)
-            .frame(height: 0.5)
+            .frame(height: 0.65)
             .padding(.leading, insetLeading)
     }
 }
 
-/// 专业证券页面级 5pt 极浅分区带（在纯白直铺布局中优雅区隔大模块，零卡片笨重感）
+/// Subtle structural band used on full-bleed detail pages (Stock Hub / Cross-Asset / Glossary).
 public struct IceSectionBand: View {
-    public var height: CGFloat = 5
+    public var height: CGFloat = 8
 
-    public init(height: CGFloat = 5) {
+    public init(height: CGFloat = 8) {
         self.height = height
     }
 
@@ -254,9 +523,10 @@ public struct IceSectionBand: View {
     }
 }
 
-// MARK: - Precision Thermal & Quantitative Micro-Visualizations
+// MARK: - Precision Thermal & Quantitative Micro-Visualizations (Same-Hue Gradients)
 
-/// -50° ～ +50° 对称冰度刻度轨（带 -30° / 0° 冰点 / +30° 临界切槽与光学游标）
+/// Linear -50° ~ +50° crystalline thermal rail with exact 0° zero-point notch and luminous orb thumb.
+/// Cleanly replaces the circular dial behind the 3D ice cube.
 public struct IceThermalTrackView: View, Equatable {
     public let progress: Double
     public let thumbColor: Color
@@ -268,7 +538,7 @@ public struct IceThermalTrackView: View, Equatable {
 
     public var body: some View {
         Canvas { ctx, size in
-            let trackH: CGFloat = 5.5
+            let trackH: CGFloat = 6.0
             let trackY = (size.height - trackH) / 2
             let trackRect = CGRect(x: 0, y: trackY, width: size.width, height: trackH)
             let trackPath = Path(roundedRect: trackRect, cornerRadius: trackH / 2)
@@ -277,47 +547,52 @@ public struct IceThermalTrackView: View, Equatable {
                 trackPath,
                 with: .linearGradient(
                     Gradient(stops: [
-                        .init(color: IcePalette.deepFrost.opacity(0.95), location: 0.0),
-                        .init(color: IcePalette.sky.opacity(0.92), location: 0.28),
-                        .init(color: IcePalette.hairline, location: 0.50),
-                        .init(color: IcePalette.warming.opacity(0.8), location: 0.74),
-                        .init(color: IcePalette.warming, location: 1.0),
+                        .init(color: IceHue.cobalt.mark, location: 0.0),
+                        .init(color: IceHue.sky.mark, location: 0.24),
+                        .init(color: IceHue.sky.soft, location: 0.41),
+                        .init(color: IceHue.aqua.soft.opacity(0.85), location: 0.50),
+                        .init(color: IceHue.coral.soft, location: 0.64),
+                        .init(color: IceHue.coral.mark, location: 0.86),
+                        .init(color: IceHue.crimson.mark, location: 1.0),
                     ]),
                     startPoint: CGPoint(x: 0, y: size.height / 2),
                     endPoint: CGPoint(x: size.width, y: size.height / 2)
                 )
             )
 
-            // -30° (0.20) / 0° 冰点 (0.50) / +30° (0.80) 临界切槽
+            // Subtle -30° / 0° / +30° precision notches
             for (idx, mark) in [0.20, 0.50, 0.80].enumerated() {
                 let x = size.width * mark
-                let notchH = idx == 1 ? trackH + 4.0 : trackH
+                let notchH = idx == 1 ? trackH + 4.5 : trackH
                 let notchY = (size.height - notchH) / 2
                 let notch = CGRect(x: x - 0.85, y: notchY, width: 1.7, height: notchH)
-                ctx.fill(Path(roundedRect: notch, cornerRadius: 0.85), with: .color(idx == 1 ? IcePalette.ink.opacity(0.55) : Color.white.opacity(0.85)))
+                ctx.fill(
+                    Path(roundedRect: notch, cornerRadius: 0.85),
+                    with: .color(idx == 1 ? IcePalette.ink.opacity(0.45) : Color.white.opacity(0.9))
+                )
             }
 
-            let thumbD: CGFloat = 13
+            let thumbD: CGFloat = 13.5
             let cx = max(thumbD / 2, min(size.width - thumbD / 2, size.width * progress))
-            let glowRect = CGRect(x: cx - 9, y: (size.height - 18) / 2, width: 18, height: 18)
-            ctx.fill(Path(ellipseIn: glowRect), with: .color(thumbColor.opacity(0.16)))
+            let glowRect = CGRect(x: cx - 10, y: (size.height - 20) / 2, width: 20, height: 20)
+            ctx.fill(Path(ellipseIn: glowRect), with: .color(thumbColor.opacity(0.20)))
 
             let thumbRect = CGRect(x: cx - thumbD / 2, y: (size.height - thumbD) / 2, width: thumbD, height: thumbD)
             ctx.fill(Path(ellipseIn: thumbRect), with: .color(.white))
-            ctx.stroke(Path(ellipseIn: thumbRect), with: .color(thumbColor), lineWidth: 2.8)
+            ctx.stroke(Path(ellipseIn: thumbRect), with: .color(thumbColor), lineWidth: 3.0)
         }
-        .frame(height: 18)
+        .frame(height: 20)
     }
 }
 
-/// 以 0° 冰点为中轴的双向刻度条（负温向左延伸，正温向右延伸，可选 30 日基线标）
+/// 0°-centered diverging bar with luminous same-hue gradient fill and optional 30D baseline tick.
 public struct IceDivergingBar: View, Equatable {
     public let temperature: Double
     public let color: Color
     public var baselineTemperature: Double? = nil
-    public var height: CGFloat = 5.5
+    public var height: CGFloat = 6.0
 
-    public init(temperature: Double, color: Color, baselineTemperature: Double? = nil, height: CGFloat = 5.5) {
+    public init(temperature: Double, color: Color, baselineTemperature: Double? = nil, height: CGFloat = 6.0) {
         self.temperature = IceIndexCalculator.clampTemperature(temperature)
         self.color = color
         self.baselineTemperature = baselineTemperature.map { IceIndexCalculator.clampTemperature($0) }
@@ -328,40 +603,58 @@ public struct IceDivergingBar: View, Equatable {
         Canvas { ctx, size in
             let y = (size.height - height) / 2
             let bgRect = CGRect(x: 0, y: y, width: size.width, height: height)
-            ctx.fill(Path(roundedRect: bgRect, cornerRadius: height / 2), with: .color(IcePalette.hairline))
+            ctx.fill(Path(roundedRect: bgRect, cornerRadius: height / 2), with: .color(IcePalette.subSurface))
 
             let midX = size.width * 0.5
             let valX = size.width * IceIndexCalculator.normalizedProgress(for: temperature)
             let startX = min(midX, valX)
-            let fillW = max(height * 0.85, abs(valX - midX))
+            let fillW = max(height * 0.9, abs(valX - midX))
             let fillRect = CGRect(x: startX, y: y, width: fillW, height: height)
-            ctx.fill(Path(roundedRect: fillRect, cornerRadius: height / 2), with: .color(color.opacity(0.92)))
 
-            // 0° 冰点中轴线
-            let zeroLine = CGRect(x: midX - 0.6, y: 1, width: 1.2, height: size.height - 2)
-            ctx.fill(Path(zeroLine), with: .color(IcePalette.inkTertiary.opacity(0.55)))
+            let hue = IcePalette.hue(forTemperature: temperature)
+            let startColor = temperature >= 0 ? hue.soft : hue.mark
+            let endColor = temperature >= 0 ? hue.mark : hue.soft
+            ctx.fill(
+                Path(roundedRect: fillRect, cornerRadius: height / 2),
+                with: .linearGradient(
+                    Gradient(colors: [startColor, endColor]),
+                    startPoint: CGPoint(x: startX, y: size.height / 2),
+                    endPoint: CGPoint(x: startX + fillW, y: size.height / 2)
+                )
+            )
 
-            // 可选 30 日基线刻度标
+            // 0° axis tick
+            let zeroLine = CGRect(x: midX - 0.65, y: 1, width: 1.3, height: size.height - 2)
+            ctx.fill(Path(zeroLine), with: .color(IcePalette.inkTertiary.opacity(0.45)))
+
             if let base = baselineTemperature {
                 let bx = max(1, min(size.width - 2, size.width * IceIndexCalculator.normalizedProgress(for: base)))
-                let tick = CGRect(x: bx - 1.0, y: 0, width: 2.0, height: size.height)
-                ctx.fill(Path(roundedRect: tick, cornerRadius: 1), with: .color(IcePalette.ink.opacity(0.68)))
+                let tick = CGRect(x: bx - 1.1, y: 0, width: 2.2, height: size.height)
+                ctx.fill(Path(roundedRect: tick, cornerRadius: 1.1), with: .color(IcePalette.ink.opacity(0.68)))
             }
         }
         .frame(height: baselineTemperature != nil ? height + 5 : height + 2)
     }
 }
 
-/// 精密单色水平刻度条（可选 30 日基线刻度标）
+/// Same-hue horizontal progress bar (soft light start -> vivid saturated tip, matching our posters).
 public struct IceProgressBar: View, Equatable {
     public let progress: Double
     public let color: Color
+    public var hue: IceHue? = nil
     public var baselineMark: Double? = nil
-    public var height: CGFloat = 5
+    public var height: CGFloat = 6
 
-    public init(progress: Double, color: Color, baselineMark: Double? = nil, height: CGFloat = 5) {
+    public init(
+        progress: Double,
+        color: Color = IcePalette.skyMark,
+        hue: IceHue? = nil,
+        baselineMark: Double? = nil,
+        height: CGFloat = 6
+    ) {
         self.progress = min(max(progress, 0.02), 1.0)
         self.color = color
+        self.hue = hue
         self.baselineMark = baselineMark
         self.height = height
     }
@@ -369,11 +662,20 @@ public struct IceProgressBar: View, Equatable {
     public var body: some View {
         Canvas { ctx, size in
             let bgRect = CGRect(x: 0, y: (size.height - height) / 2, width: size.width, height: height)
-            ctx.fill(Path(roundedRect: bgRect, cornerRadius: height / 2), with: .color(IcePalette.hairline))
+            ctx.fill(Path(roundedRect: bgRect, cornerRadius: height / 2), with: .color(IcePalette.subSurface))
 
             let fillW = max(height, size.width * progress)
             let fillRect = CGRect(x: 0, y: (size.height - height) / 2, width: fillW, height: height)
-            ctx.fill(Path(roundedRect: fillRect, cornerRadius: height / 2), with: .color(color.opacity(0.92)))
+            let startC = hue?.soft ?? color.opacity(0.48)
+            let endC = hue?.mark ?? color
+            ctx.fill(
+                Path(roundedRect: fillRect, cornerRadius: height / 2),
+                with: .linearGradient(
+                    Gradient(colors: [startC, endC]),
+                    startPoint: CGPoint(x: 0, y: size.height / 2),
+                    endPoint: CGPoint(x: fillW, y: size.height / 2)
+                )
+            )
 
             if let base = baselineMark {
                 let bx = max(1, min(size.width - 2, size.width * min(max(base, 0.02), 0.98)))
@@ -385,7 +687,7 @@ public struct IceProgressBar: View, Equatable {
     }
 }
 
-/// 精密游标卡尺（外资目标价 / 52 周区间：低 / 中位 / 高 + 现价墨色指针）
+/// Precision range caliper gauge with same-hue Ice-Blue gradient fill (target prices / 52W range).
 public struct IceRangeGaugeView: View, Equatable {
     public let medianPosition: Double
     public let currentPosition: Double?
@@ -397,43 +699,46 @@ public struct IceRangeGaugeView: View, Equatable {
 
     public var body: some View {
         Canvas { ctx, size in
-            let trackH: CGFloat = 6
+            let trackH: CGFloat = 6.5
             let y = (size.height - trackH) / 2
             let fullRect = CGRect(x: 0, y: y, width: size.width, height: trackH)
-            ctx.fill(Path(roundedRect: fullRect, cornerRadius: trackH / 2), with: .color(IcePalette.hairline))
+            ctx.fill(Path(roundedRect: fullRect, cornerRadius: trackH / 2), with: .color(IcePalette.subSurface))
 
             let medX = size.width * medianPosition
             let fillRect = CGRect(x: 0, y: y, width: max(trackH, medX), height: trackH)
             ctx.fill(
                 Path(roundedRect: fillRect, cornerRadius: trackH / 2),
                 with: .linearGradient(
-                    Gradient(colors: [IcePalette.sky, IcePalette.mintLight]),
+                    Gradient(colors: [IceHue.sky.soft, IceHue.sky.mark]),
                     startPoint: CGPoint(x: 0, y: size.height / 2),
                     endPoint: CGPoint(x: medX, y: size.height / 2)
                 )
             )
 
             for edgeX in [CGFloat(1), size.width - 2] {
-                ctx.fill(Path(CGRect(x: edgeX, y: y - 3, width: 1.5, height: trackH + 6)), with: .color(IcePalette.inkTertiary.opacity(0.6)))
+                ctx.fill(Path(CGRect(x: edgeX, y: y - 3, width: 1.5, height: trackH + 6)), with: .color(IcePalette.inkTertiary.opacity(0.45)))
             }
 
             if let curPos = currentPosition {
                 let cx = size.width * curPos
-                let pin = CGRect(x: cx - 1.25, y: 1, width: 2.5, height: size.height - 2)
-                ctx.fill(Path(roundedRect: pin, cornerRadius: 1.25), with: .color(IcePalette.ink))
+                let pin = CGRect(x: cx - 1.3, y: 1, width: 2.6, height: size.height - 2)
+                ctx.fill(Path(roundedRect: pin, cornerRadius: 1.3), with: .color(IcePalette.ink))
             }
 
-            let d: CGFloat = 13
+            let d: CGFloat = 13.5
             let clampedMed = max(d / 2, min(size.width - d / 2, medX))
+            let glow = CGRect(x: clampedMed - 9.5, y: (size.height - 19) / 2, width: 19, height: 19)
+            ctx.fill(Path(ellipseIn: glow), with: .color(IceHue.sky.mark.opacity(0.18)))
+
             let knob = CGRect(x: clampedMed - d / 2, y: (size.height - d) / 2, width: d, height: d)
             ctx.fill(Path(ellipseIn: knob), with: .color(.white))
-            ctx.stroke(Path(ellipseIn: knob), with: .color(IcePalette.sky), lineWidth: 2.8)
+            ctx.stroke(Path(ellipseIn: knob), with: .color(IceHue.sky.mark), lineWidth: 2.8)
         }
         .frame(height: 20)
     }
 }
 
-/// 精炼语义胶囊（11pt 保底字号）
+/// Refined Mist-Tinted Pill Badge (poster-inspired soft tinted fill + crisp thin border, or solid same-hue gradient).
 public struct IcePillBadge: View, Equatable {
     let text: String
     let color: Color
@@ -446,20 +751,35 @@ public struct IcePillBadge: View, Equatable {
     }
 
     public var body: some View {
+        let shape = Capsule(style: .continuous)
         Text(text)
             .font(.caption2.weight(.semibold))
             .monospacedDigit()
             .foregroundStyle(filled ? Color.white : color)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(filled ? color : color.opacity(0.09))
-            )
+            .padding(.horizontal, 8.5)
+            .padding(.vertical, 3.5)
+            .background {
+                if filled {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [color.opacity(0.86), color],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                } else {
+                    shape.fill(color.opacity(0.10))
+                }
+            }
+            .overlay {
+                if !filled {
+                    shape.strokeBorder(color.opacity(0.22), lineWidth: 0.7)
+                }
+            }
     }
 }
 
-/// 兼容旧引用的紧凑冰晶徽标
+/// Compact ice cube emblem
 public struct IceCubeEmblem: View, Equatable {
     public var size: CGFloat = 46
     public var temperature: Double = 0.0
@@ -479,46 +799,55 @@ public struct IceCubeEmblem: View, Equatable {
 }
 
 public extension View {
-    func iceGlassCard(cornerRadius: CGFloat = 16, padding: CGFloat = 16) -> some View {
+    func icePaperCard(cornerRadius: CGFloat = 20, padding: CGFloat = 16) -> some View {
+        modifier(IcePaperCardModifier(cornerRadius: cornerRadius, padding: padding))
+    }
+
+    func iceMistCard(hue: IceHue = .sky, cornerRadius: CGFloat = 18, padding: CGFloat = 14) -> some View {
+        modifier(IceMistCardModifier(hue: hue, cornerRadius: cornerRadius, padding: padding))
+    }
+
+    func iceGlassCard(cornerRadius: CGFloat = 18, padding: CGFloat = 16) -> some View {
         modifier(IceGlassCardModifier(cornerRadius: cornerRadius, padding: padding, heroTinted: false))
     }
 
-    func iceHeroCard(cornerRadius: CGFloat = 18, padding: CGFloat = 18, accent: Color? = nil) -> some View {
+    func iceHeroCard(cornerRadius: CGFloat = 20, padding: CGFloat = 18, accent: Color? = nil) -> some View {
         modifier(IceGlassCardModifier(cornerRadius: cornerRadius, padding: padding, heroTinted: true, accentColor: accent))
     }
 
-    func iceSubTile(cornerRadius: CGFloat = 10) -> some View {
+    func iceSubTile(cornerRadius: CGFloat = 11) -> some View {
         self
             .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(IcePalette.hairline, lineWidth: 0.65)
+            )
     }
 }
 
-/// A consistent channel mark in the Today rail and the digest index.
+/// Consistent same-hue gradient channel badge matching our editorial poster system:
+/// - Premarket: Vibrant Coral (#FFA584 -> #FF6A36)
+/// - Option: Soft Wisteria (#CEB8FC -> #A178F7)
+/// - Research: Glacier Ice Blue (#6EC5FA -> #1696F0)
 struct ReportGlyph: View {
     let kind: DailyReportKind
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 36
 
     init(kind: DailyReportKind) { self.kind = kind }
 
-    private var highlight: Color {
-        switch kind {
-        case .premarket: IcePalette.coldMark
-        case .option: IcePalette.turquoise
-        case .research: IcePalette.wisteria
-        }
-    }
+    private var hue: IceHue { IcePalette.hue(forReport: kind) }
 
     var body: some View {
         let size = min(side, 42)
         Image(systemName: kind.systemImage)
-            .font(.system(size: size * 0.51, weight: .semibold))
+            .font(.system(size: size * 0.48, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(
-                LinearGradient(colors: [highlight, IcePalette.accentColor(kind.rawValue)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: .rect(cornerRadius: size * 0.32)
+                hue.iconGradient,
+                in: RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
             )
+            .shadow(color: hue.mark.opacity(0.22), radius: 5, x: 0, y: 2)
             .accessibilityHidden(true)
     }
 }

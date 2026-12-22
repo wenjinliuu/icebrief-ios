@@ -139,23 +139,34 @@ struct ProFinancialChartView: View {
                     } label: {
                         Text(style.rawValue)
                             .font(.system(size: 11.5, weight: sel ? .bold : .medium))
-                            .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                            .padding(.horizontal, 8)
-                            .frame(minHeight: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(sel ? IcePalette.sky : Color.clear)
-                            )
+                            .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                            .padding(.horizontal, 9)
+                            .frame(minHeight: 30)
+                            .background {
+                                if sel {
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(Color.white)
+                                        .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                .strokeBorder(IceHue.sky.pillBorder.opacity(0.8), lineWidth: 0.7)
+                                        )
+                                }
+                            }
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(2)
-            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(2.5)
+            .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                    .strokeBorder(IcePalette.hairline, lineWidth: 0.6)
+            )
             .sensoryFeedback(.selection, trigger: chartStyle)
 
             ScrollView(.horizontal) {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     ForEach(MainOverlayIndicator.allCases) { mode in
                         let sel = mainOverlay == mode
                         Button {
@@ -163,12 +174,16 @@ struct ProFinancialChartView: View {
                         } label: {
                             Text(mode.rawValue)
                                 .font(.caption.weight(sel ? .bold : .medium))
-                                .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                                .padding(.horizontal, 8)
-                                .frame(minHeight: 32)
+                                .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                                .padding(.horizontal, 9)
+                                .frame(minHeight: 30)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(sel ? IcePalette.sky : IcePalette.subSurface.opacity(0.8))
+                                        .fill(sel ? IceHue.sky.pillFill : IcePalette.subSurface)
+                                )
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(sel ? IceHue.sky.pillBorder : IcePalette.hairline, lineWidth: 0.75)
                                 )
                         }
                         .buttonStyle(.plain)
@@ -183,20 +198,24 @@ struct ProFinancialChartView: View {
                                 if !showTargetMarkers { activeCluster = nil }
                             }
                         } label: {
-                            HStack(spacing: 3) {
+                            HStack(spacing: 3.5) {
                                 Circle()
-                                    .fill(showTargetMarkers ? IcePalette.indigo : IcePalette.inkTertiary)
+                                    .fill(showTargetMarkers ? IceHue.indigo.mark : IcePalette.inkTertiary)
                                     .frame(width: 5.5, height: 5.5)
                                 Text("投行目标 \(analystTargets.count)")
                                     .font(.system(size: 11, weight: .semibold))
                                     .monospacedDigit()
                             }
                             .foregroundStyle(showTargetMarkers ? IcePalette.indigo : IcePalette.inkTertiary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 9)
+                            .frame(minHeight: 30)
                             .background(
                                 Capsule(style: .continuous)
-                                    .fill(showTargetMarkers ? IcePalette.indigo.opacity(0.10) : IcePalette.subSurface.opacity(0.8))
+                                    .fill(showTargetMarkers ? IceHue.indigo.pillFill : IcePalette.subSurface)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(showTargetMarkers ? IceHue.indigo.pillBorder : IcePalette.hairline, lineWidth: 0.75)
                             )
                         }
                         .buttonStyle(.plain)
@@ -346,20 +365,14 @@ struct ProFinancialChartView: View {
                 }
             } else {
                 let isGain = (bars.last?.close ?? 0) >= (bars.first?.open ?? 0)
-                let lineColor = isGain ? IcePalette.sage : IcePalette.coral
+                let hue: IceHue = isGain ? .jade : .crimson
                 ForEach(bars.indices, id: \.self) { idx in
                     AreaMark(
                         x: .value("日", Double(idx)),
                         yStart: .value("底", domain.lowerBound),
                         yEnd: .value("收", bars[idx].close)
                     )
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [lineColor.opacity(0.30), lineColor.opacity(0.01)],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
+                    .foregroundStyle(hue.areaGradient(topOpacity: 0.28, bottomOpacity: 0.02))
                     .interpolationMethod(.monotone)
 
                     LineMark(
@@ -367,8 +380,8 @@ struct ProFinancialChartView: View {
                         y: .value("收", bars[idx].close),
                         series: .value("线", "价格")
                     )
-                    .foregroundStyle(lineColor)
-                    .lineStyle(StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round))
+                    .foregroundStyle(hue.mark)
+                    .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.monotone)
                 }
             }
@@ -632,7 +645,7 @@ struct ProFinancialChartView: View {
     private func subIndicatorHeaderRow(bars: [OHLCBar], ind: TechnicalIndicatorSeries) -> some View {
         let idx = activeIndex ?? max(0, bars.count - 1)
         return HStack(spacing: 8) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 ForEach(availableSubIndicators) { mode in
                     let sel = subIndicator == mode
                     Button {
@@ -640,12 +653,16 @@ struct ProFinancialChartView: View {
                     } label: {
                         Text(mode.rawValue)
                             .font(.caption2.weight(sel ? .bold : .medium))
-                            .foregroundStyle(sel ? Color.white : IcePalette.inkSecondary)
-                            .padding(.horizontal, 7)
-                            .frame(minHeight: 32)
+                            .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 28)
                             .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(sel ? IcePalette.sky : Color.clear)
+                                Capsule(style: .continuous)
+                                    .fill(sel ? IceHue.sky.pillFill : Color.clear)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(sel ? IceHue.sky.pillBorder : Color.clear, lineWidth: 0.7)
                             )
                     }
                     .buttonStyle(.plain)
@@ -928,10 +945,15 @@ struct AnalystTargetPopoverCard: View {
                                     .foregroundStyle(sel ? .white : IcePalette.ink)
                                     .padding(.horizontal, 9)
                                     .padding(.vertical, 5)
-                                    .background(
-                                        Capsule(style: .continuous)
-                                            .fill(sel ? IcePalette.indigo : IcePalette.subSurface)
-                                    )
+                                    .background {
+                                        if sel {
+                                            Capsule(style: .continuous)
+                                                .fill(IceHue.indigo.solidPillGradient)
+                                        } else {
+                                            Capsule(style: .continuous)
+                                                .fill(IcePalette.subSurface)
+                                        }
+                                    }
                             }
                             .buttonStyle(.plain)
                         }
