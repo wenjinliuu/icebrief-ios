@@ -26,6 +26,13 @@ public struct IceCrystallineButtonStyle: ButtonStyle {
     }
 }
 
+/// ButtonStyle without iOS `.plain` press-dimming fade, keeping tab titles & underlines razor-sharp on tap.
+private struct IceNoDimButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+    }
+}
+
 /// Clean underline tab bar with a luminous same-hue Ice-Blue gradient capsule indicator.
 public struct IceUnderlineTabBar<Selection: Hashable>: View {
     public struct Option: Identifiable {
@@ -85,7 +92,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
                         .frame(maxWidth: equalWidth ? .infinity : nil, minHeight: 44, alignment: .bottom)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(IceNoDimButtonStyle())
                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
                 if !equalWidth {
