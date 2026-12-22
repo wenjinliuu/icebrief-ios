@@ -19,6 +19,7 @@ struct TodayRadarView: View {
     @State private var showGlossarySheet = false
     @State private var showMoreFlashesInline = false
     @State private var activeFlashURL: IdentifiableURL?
+    @State private var activeBriefItem: NewsBriefItem?
 
     private var allFlashes: [FlashItemDTO] {
         if !store.flashes.isEmpty { return store.flashes }
@@ -162,6 +163,18 @@ struct TodayRadarView: View {
                 SafariSheetView(url: item.url)
                     .ignoresSafeArea()
             }
+            .sheet(item: $activeBriefItem) { brief in
+                FlashBriefSheet(
+                    brief: brief,
+                    languageMode: $store.newsLanguageMode,
+                    quoteProvider: { sym in store.resolvedQuote(for: sym) },
+                    onSelectTicker: { sym in store.openStock(sym) },
+                    onSelectSegment: { seg in store.openSegment(seg) }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(24)
+            }
         }
     }
 
@@ -266,7 +279,7 @@ struct TodayRadarView: View {
         let lab = store.iceLab.flatMap { $0.iceIndex.day == index?.day ? $0 : nil }
         let activeCracks = store.iceLab?.cracks ?? index?.cracks ?? []
         let heroAnimated = store.selectedTab == .today && !store.showIceLab
-            && !showSettings && !store.showSearch && !showPushSheet && !showFlashSheet && !showGlossarySheet && activeFlashURL == nil
+            && !showSettings && !store.showSearch && !showPushSheet && !showFlashSheet && !showGlossarySheet && activeFlashURL == nil && activeBriefItem == nil
 
         return VStack(spacing: 2) {
             // 顶部独立标题与「指标说明」入口（不嵌套在 ice_index_card 按钮内，确保点击与无障碍完全独立）
@@ -426,7 +439,7 @@ struct TodayRadarView: View {
                     mode: store.newsLanguageMode,
                     onSelectTicker: { sym in store.openStock(sym) },
                     onSelectSegment: { seg in store.openSegment(seg) },
-                    onOpenURL: { url in activeFlashURL = IdentifiableURL(url) }
+                    onOpenBrief: { flash in activeBriefItem = NewsBriefItem(flash: flash) }
                 )
                 if idx < visibleItems.count - 1 {
                     IceHairline(insetLeading: 16)
@@ -453,25 +466,24 @@ struct TodayRadarView: View {
                 let headline = (store.newsLanguageMode == .original || !isEng)
                     ? item.headline
                     : (item.headlineZh ?? item.headline)
-                let summaryLine = item.displaySummary(mode: store.newsLanguageMode)
+                let previewLine = item.listPreviewLine(mode: store.newsLanguageMode)
                 let subline: String? = (isEng && store.newsLanguageMode == .bilingual && item.headlineZh != nil && item.headlineZh != item.headline)
                     ? item.headline
                     : nil
 
                 Button {
-                    if let raw = item.url, let u = URL(string: raw) {
-                        activeFlashURL = IdentifiableURL(u)
-                    } else if let firstSym = item.tickers.first {
-                        store.openStock(firstSym)
-                    } else if let firstSeg = item.resolvedSegments.first {
-                        store.openSegment(firstSeg)
-                    }
+                    activeBriefItem = NewsBriefItem(flash: item)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
                             Text(item.resolvedSourceCount >= 2 ? "\(item.resolvedSourceCount) 源共振" : "P0")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(IcePalette.amber)
+                            if item.isUpdatedEvent {
+                                Text("已更新")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(IcePalette.aqua)
+                            }
                             Text(item.source)
                                 .font(.caption.weight(.medium))
                                 .foregroundStyle(IcePalette.inkSecondary)
@@ -483,6 +495,11 @@ struct TodayRadarView: View {
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
+                            if item.resolvedKeyPoints.count >= 2 {
+                                Text("\(item.resolvedKeyPoints.count)要点")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .foregroundStyle(IcePalette.sky)
+                            }
                             Text(item.timeLabel)
                                 .font(.caption)
                                 .monospacedDigit()
@@ -493,8 +510,8 @@ struct TodayRadarView: View {
                             .foregroundStyle(IcePalette.ink)
                             .multilineTextAlignment(.leading)
                             .lineLimit(2)
-                        if let summaryLine {
-                            Text(summaryLine)
+                        if let previewLine {
+                            Text(previewLine)
                                 .font(.caption)
                                 .foregroundStyle(IcePalette.inkSecondary)
                                 .multilineTextAlignment(.leading)
@@ -1304,7 +1321,7 @@ private struct FlashItemRow: View {
     let mode: NewsLanguageMode
     let onSelectTicker: (String) -> Void
     let onSelectSegment: (String) -> Void
-    let onOpenURL: (URL) -> Void
+    let onOpenBrief: (FlashItemDTO) -> Void
 
     private var badgeColor: Color {
         if item.tier == "P0" { return IcePalette.coral }
@@ -1328,7 +1345,7 @@ private struct FlashItemRow: View {
     }
 
     private var primarySummary: String? {
-        item.displaySummary(mode: mode)
+        item.listPreviewLine(mode: mode)
     }
 
     private var secondaryHeadline: String? {
@@ -1344,6 +1361,9 @@ private struct FlashItemRow: View {
                 if item.resolvedSourceCount >= 2 {
                     IcePillBadge("\(item.resolvedSourceCount) 源共振", color: IcePalette.amber)
                 }
+                if item.isUpdatedEvent {
+                    IcePillBadge("已更新", color: IcePalette.aqua)
+                }
                 Text(item.source)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(IcePalette.inkSecondary)
@@ -1354,23 +1374,24 @@ private struct FlashItemRow: View {
                         .foregroundStyle(IcePalette.amber)
                 }
                 Spacer(minLength: 4)
+                if item.resolvedKeyPoints.count >= 2 {
+                    Text("\(item.resolvedKeyPoints.count)要点")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(IcePalette.sky)
+                }
                 if !item.timeLabel.isEmpty {
                     Text(item.timeLabel)
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(IcePalette.inkTertiary)
                 }
-                if item.url != nil {
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(IcePalette.sky)
-                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(IcePalette.inkTertiary.opacity(0.7))
             }
 
             Button {
-                if let raw = item.url, let u = URL(string: raw) {
-                    onOpenURL(u)
-                }
+                onOpenBrief(item)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(primaryHeadline)
@@ -1397,9 +1418,9 @@ private struct FlashItemRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(item.url == nil)
 
             if !item.tickers.isEmpty || !item.resolvedSegments.isEmpty {
                 ScrollView(.horizontal) {
@@ -1446,7 +1467,7 @@ private struct FlashFeedSheet: View {
     @Bindable var store: AppStore
     @Environment(\.dismiss) private var dismiss
     @State private var filter: FlashFilter = .all
-    @State private var activeURL: IdentifiableURL?
+    @State private var activeBriefItem: NewsBriefItem?
 
     private var items: [FlashItemDTO] {
         let base = !store.flashes.isEmpty ? store.flashes : (store.today?.flashes ?? [])
@@ -1503,7 +1524,7 @@ private struct FlashFeedSheet: View {
                                     dismiss()
                                     store.openSegment(seg)
                                 },
-                                onOpenURL: { url in activeURL = IdentifiableURL(url) }
+                                onOpenBrief: { flash in activeBriefItem = NewsBriefItem(flash: flash) }
                             )
                             if idx < items.count - 1 {
                                 IceHairline(insetLeading: 16)
@@ -1547,9 +1568,23 @@ private struct FlashFeedSheet: View {
                     Button("完成") { dismiss() }
                 }
             }
-            .sheet(item: $activeURL) { item in
-                SafariSheetView(url: item.url)
-                    .ignoresSafeArea()
+            .sheet(item: $activeBriefItem) { brief in
+                FlashBriefSheet(
+                    brief: brief,
+                    languageMode: $store.newsLanguageMode,
+                    quoteProvider: { sym in store.resolvedQuote(for: sym) },
+                    onSelectTicker: { sym in
+                        dismiss()
+                        store.openStock(sym)
+                    },
+                    onSelectSegment: { seg in
+                        dismiss()
+                        store.openSegment(seg)
+                    }
+                )
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(24)
             }
         }
     }

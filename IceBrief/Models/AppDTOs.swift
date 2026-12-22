@@ -570,15 +570,31 @@ public enum NewsLanguageMode: String, CaseIterable, Identifiable, Codable, Senda
     }
 }
 
+public struct FlashSourceLinkDTO: Codable, Equatable, Hashable, Identifiable, Sendable {
+    public let source: String
+    public let url: String
+    public let title: String?
+
+    public var id: String { "\(source)|\(url)" }
+
+    public init(source: String, url: String, title: String? = nil) {
+        self.source = source
+        self.url = url
+        self.title = title
+    }
+}
+
 public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let clusterId: String?
     public let publishedAt: String
+    public let updatedAt: String?
     public let timeLabel: String
     public let source: String
     public let sourceKind: String
     public let sourceCount: Int?
     public let sources: [String]?
+    public let sourceLinks: [FlashSourceLinkDTO]?
     public let importanceScore: Double?
     public let tier: String
     public let lang: String?
@@ -586,6 +602,7 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let headlineZh: String?
     public let summary: String
     public let summaryZh: String?
+    public let keyPoints: [String]?
     public let tickers: [String]
     public let segments: [String]?
     public let layers: [String]?
@@ -599,11 +616,13 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         id: String,
         clusterId: String? = nil,
         publishedAt: String,
+        updatedAt: String? = nil,
         timeLabel: String,
         source: String,
         sourceKind: String,
         sourceCount: Int? = nil,
         sources: [String]? = nil,
+        sourceLinks: [FlashSourceLinkDTO]? = nil,
         importanceScore: Double? = nil,
         tier: String,
         lang: String? = nil,
@@ -611,6 +630,7 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         headlineZh: String? = nil,
         summary: String = "",
         summaryZh: String? = nil,
+        keyPoints: [String]? = nil,
         tickers: [String] = [],
         segments: [String]? = nil,
         layers: [String]? = nil,
@@ -623,11 +643,13 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         self.id = id
         self.clusterId = clusterId
         self.publishedAt = publishedAt
+        self.updatedAt = updatedAt
         self.timeLabel = timeLabel
         self.source = source
         self.sourceKind = sourceKind
         self.sourceCount = sourceCount
         self.sources = sources
+        self.sourceLinks = sourceLinks
         self.importanceScore = importanceScore
         self.tier = tier
         self.lang = lang
@@ -635,6 +657,7 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
         self.headlineZh = headlineZh
         self.summary = summary
         self.summaryZh = summaryZh
+        self.keyPoints = keyPoints
         self.tickers = tickers
         self.segments = segments
         self.layers = layers
@@ -651,11 +674,46 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var resolvedSourceCount: Int {
-        max(sourceCount ?? 1, sources?.count ?? 1)
+        max(sourceCount ?? 1, max(sources?.count ?? 1, sourceLinks?.count ?? 1))
     }
 
     public var resolvedSegments: [String] {
         segments ?? []
+    }
+
+    public var resolvedKeyPoints: [String] {
+        guard let keyPoints else { return [] }
+        let mainHead = (headlineZh ?? headline).trimmingCharacters(in: .whitespacesAndNewlines)
+        var seen = Set<String>()
+        var out: [String] = []
+        for raw in keyPoints {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 6 else { continue }
+            if trimmed.hasPrefix("无相关财经") || trimmed.hasPrefix("没有提供") || trimmed.hasPrefix("无法翻译") { continue }
+            if trimmed.caseInsensitiveCompare(mainHead) == .orderedSame { continue }
+            if seen.insert(trimmed).inserted {
+                out.append(trimmed)
+            }
+            if out.count >= 3 { break }
+        }
+        return out
+    }
+
+    public var resolvedSourceLinks: [FlashSourceLinkDTO] {
+        if let sourceLinks, !sourceLinks.isEmpty {
+            return sourceLinks
+        }
+        if let url, !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return [FlashSourceLinkDTO(source: source, url: url, title: headline)]
+        }
+        return []
+    }
+
+    public var isUpdatedEvent: Bool {
+        guard let updatedAt, !updatedAt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        return true
     }
 
     public var isOfficialPrimary: Bool {
@@ -674,6 +732,17 @@ public struct FlashItemDTO: Codable, Equatable, Identifiable, Sendable {
             return nil
         }
         return trimmed
+    }
+
+    /// 列表行优先展示精炼摘要；若摘要为空但有结构化要点，则回退展示第 1 条核心事实
+    public func listPreviewLine(mode: NewsLanguageMode) -> String? {
+        if let summary = displaySummary(mode: mode) {
+            return summary
+        }
+        if mode != .original, let firstPoint = resolvedKeyPoints.first {
+            return firstPoint
+        }
+        return nil
     }
 
     public var sourceKindLabel: String {
@@ -1213,11 +1282,19 @@ public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
     public let headlineZh: String?
     public let summary: String
     public let summaryZh: String?
+    public let keyPoints: [String]?
+    public let sourceLinks: [FlashSourceLinkDTO]?
+    public let updatedAt: String?
     public let lang: String?
     public let source: String
     public let publishedAt: String
     public let timeLabel: String
     public let tag: String
+    public let tier: String?
+    public let sourceCount: Int?
+    public let tickers: [String]?
+    public let segments: [String]?
+    public let tags: [String]?
     public let url: String?
 
     public init(
@@ -1226,11 +1303,19 @@ public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
         headlineZh: String? = nil,
         summary: String = "",
         summaryZh: String? = nil,
+        keyPoints: [String]? = nil,
+        sourceLinks: [FlashSourceLinkDTO]? = nil,
+        updatedAt: String? = nil,
         lang: String? = nil,
         source: String,
         publishedAt: String = "",
         timeLabel: String = "",
         tag: String = "官方公告",
+        tier: String? = nil,
+        sourceCount: Int? = nil,
+        tickers: [String]? = nil,
+        segments: [String]? = nil,
+        tags: [String]? = nil,
         url: String? = nil
     ) {
         self.id = id
@@ -1238,11 +1323,19 @@ public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
         self.headlineZh = headlineZh
         self.summary = summary
         self.summaryZh = summaryZh
+        self.keyPoints = keyPoints
+        self.sourceLinks = sourceLinks
+        self.updatedAt = updatedAt
         self.lang = lang
         self.source = source
         self.publishedAt = publishedAt
         self.timeLabel = timeLabel
         self.tag = tag
+        self.tier = tier
+        self.sourceCount = sourceCount
+        self.tickers = tickers
+        self.segments = segments
+        self.tags = tags
         self.url = url
     }
 
@@ -1253,6 +1346,56 @@ public struct StockNewsItemDTO: Codable, Equatable, Identifiable, Sendable {
 
     public var isBYOK: Bool {
         tag.hasPrefix("BYOK")
+    }
+
+    public var resolvedKeyPoints: [String] {
+        guard let keyPoints else { return [] }
+        let mainHead = (headlineZh ?? headline).trimmingCharacters(in: .whitespacesAndNewlines)
+        var seen = Set<String>()
+        var out: [String] = []
+        for raw in keyPoints {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 6 else { continue }
+            if trimmed.caseInsensitiveCompare(mainHead) == .orderedSame { continue }
+            if seen.insert(trimmed).inserted {
+                out.append(trimmed)
+            }
+            if out.count >= 3 { break }
+        }
+        return out
+    }
+
+    public var resolvedSourceLinks: [FlashSourceLinkDTO] {
+        if let sourceLinks, !sourceLinks.isEmpty {
+            return sourceLinks
+        }
+        if let url, !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return [FlashSourceLinkDTO(source: source, url: url, title: headline)]
+        }
+        return []
+    }
+
+    public var resolvedSourceCount: Int {
+        max(sourceCount ?? 1, resolvedSourceLinks.count)
+    }
+
+    /// 兼容媒体快讯 summary 为空但 summaryZh 有值的情况（修复先前仅检查 summary 非空导致中文摘要不显示的问题）
+    public func displaySummary(mode: NewsLanguageMode, translatedSummary: String? = nil) -> String? {
+        let raw: String
+        if !isEnglishSource || mode == .original {
+            raw = summary.isEmpty ? (summaryZh ?? "") : summary
+        } else {
+            raw = summaryZh ?? translatedSummary ?? summary
+        }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 4 else { return nil }
+        if trimmed.hasPrefix("Filed:") && trimmed.contains("AccNo:") { return nil }
+        if trimmed.hasPrefix("无相关财经") || trimmed.hasPrefix("没有提供") || trimmed.hasPrefix("无法翻译") { return nil }
+        let mainHead = (!isEnglishSource || mode == .original) ? headline : (headlineZh ?? headline)
+        if trimmed.caseInsensitiveCompare(mainHead.trimmingCharacters(in: .whitespacesAndNewlines)) == .orderedSame {
+            return nil
+        }
+        return trimmed
     }
 }
 

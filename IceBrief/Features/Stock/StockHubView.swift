@@ -40,6 +40,7 @@ struct StockHubView: View {
     @State private var byokEnrichment = BYOKStockEnrichment()
     @State private var showBYOKSheet = false
     @State private var activeNewsURL: IdentifiableURL?
+    @State private var activeBriefItem: NewsBriefItem?
     @State private var onDemandTranslations: [String: String] = [:]
     @State private var isTranslatingNews = false
     @State private var isTranslatingBYOK = false
@@ -123,13 +124,11 @@ struct StockHubView: View {
                             mode: store.newsLanguageMode,
                             translations: onDemandTranslations
                         ) { tapped in
-                            if let raw = tapped.url, let u = URL(string: raw) {
-                                activeNewsURL = IdentifiableURL(u)
-                            } else {
-                                withAnimation(IceSpring.crisp) {
-                                    activeTab = .news
-                                }
-                            }
+                            activeBriefItem = NewsBriefItem(
+                                stockNews: tapped,
+                                translatedHeadline: onDemandTranslations[tapped.headline],
+                                translatedSummary: onDemandTranslations[tapped.summary]
+                            )
                         }
                         IceHairline()
                     }
@@ -243,6 +242,24 @@ struct StockHubView: View {
         .sheet(item: $activeNewsURL) { item in
             SafariSheetView(url: item.url)
                 .ignoresSafeArea()
+        }
+        .sheet(item: $activeBriefItem) { brief in
+            FlashBriefSheet(
+                brief: brief,
+                languageMode: $store.newsLanguageMode,
+                quoteProvider: { sym in store.resolvedQuote(for: sym) },
+                onSelectTicker: { sym in
+                    if sym.uppercased() != canonicalSymbol.uppercased() {
+                        store.openStock(sym)
+                    }
+                },
+                onSelectSegment: { seg in
+                    store.openSegment(seg)
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(24)
         }
         .modifier(NativeNewsTranslationModifier(isPresented: $showNativeTranslation, text: nativeTranslateText))
         .modifier(
@@ -1208,8 +1225,13 @@ struct StockHubView: View {
         let primaryHeadline: String = (!isEng || mode == .original) ? item.headline : (zhHeadline ?? item.headline)
         let secondaryHeadline: String? = (isEng && mode == .bilingual && zhHeadline != nil && zhHeadline != item.headline) ? item.headline : nil
         let primarySummary: String = {
-            guard !item.summary.isEmpty else { return "" }
-            return (!isEng || mode == .original) ? item.summary : (zhSummary ?? item.summary)
+            if let sum = item.displaySummary(mode: mode, translatedSummary: onDemandTranslations[item.summary]) {
+                return sum
+            }
+            if mode != .original, let firstPoint = item.resolvedKeyPoints.first {
+                return firstPoint
+            }
+            return ""
         }()
         let secondarySummary: String? = {
             guard isEng, mode == .bilingual, !item.summary.isEmpty, let zh = zhSummary, zh != item.summary else { return nil }
@@ -1218,12 +1240,20 @@ struct StockHubView: View {
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                IcePillBadge(item.tag, color: tagColor)
+                IcePillBadge(item.tier == "P0" ? "P0 · \(item.tag)" : item.tag, color: item.tier == "P0" ? IcePalette.coral : tagColor)
+                if item.resolvedSourceCount >= 2 {
+                    IcePillBadge("\(item.resolvedSourceCount) 源共振", color: IcePalette.amber)
+                }
                 Text(item.source)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(IcePalette.inkSecondary)
                     .lineLimit(1)
                 Spacer()
+                if item.resolvedKeyPoints.count >= 2 {
+                    Text("\(item.resolvedKeyPoints.count)要点")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(IcePalette.sky)
+                }
                 if isEng && zhHeadline == nil && mode != .original {
                     Button {
                         nativeTranslateText = item.summary.isEmpty ? item.headline : "\(item.headline)\n\n\(item.summary)"
@@ -1247,9 +1277,11 @@ struct StockHubView: View {
             }
 
             Button {
-                if let raw = item.url, let u = URL(string: raw) {
-                    activeNewsURL = IdentifiableURL(u)
-                }
+                activeBriefItem = NewsBriefItem(
+                    stockNews: item,
+                    translatedHeadline: onDemandTranslations[item.headline],
+                    translatedSummary: onDemandTranslations[item.summary]
+                )
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(primaryHeadline)
@@ -1283,9 +1315,9 @@ struct StockHubView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(item.url == nil)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 13)
