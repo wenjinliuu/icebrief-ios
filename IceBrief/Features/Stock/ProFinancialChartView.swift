@@ -45,7 +45,6 @@ struct ProFinancialChartView: View {
 
     @Namespace private var intervalNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
     private var currentWindow: ChartWindow {
         history.window(range: viewport.sliceRange)
@@ -224,7 +223,7 @@ struct ProFinancialChartView: View {
     // MARK: - 1. Interval Bar (日K / 周K / 月K / 年K) + Style Switch
 
     private var intervalAndStyleHeader: some View {
-        let animate = !reduceMotion && !Self.forceStaticMotion
+        let animate = !reduceMotion && !IceSpring.forceStaticMotion
         return HStack(spacing: 10) {
             HStack(spacing: 2) {
                 ForEach(KLineInterval.allCases) { interval in
@@ -961,7 +960,7 @@ struct ProFinancialChartView: View {
                 ForEach(availableSubIndicators) { mode in
                     let sel = resolvedSubs.contains(mode)
                     Button {
-                        withAnimation(reduceMotion || Self.forceStaticMotion ? nil : IceSpring.crisp) {
+                        withAnimation(reduceMotion || IceSpring.forceStaticMotion ? nil : IceSpring.crisp) {
                             activeSubIndicators = SubChartSelection.toggle(
                                 mode,
                                 in: activeSubIndicators,

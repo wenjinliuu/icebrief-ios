@@ -6,6 +6,7 @@ public enum IceSpring {
     public static let crisp: Animation = .spring(duration: 0.20, bounce: 0.06)
     public static let liquid: Animation = .spring(duration: 0.28, bounce: 0.10)
     public static let unfold: Animation = .spring(duration: 0.38, bounce: 0.06)
+    public static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 }
 
 /// Tactile press button style inspired by Bencho / Transitions.dev micro-interactions.
@@ -43,7 +44,6 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
 
     @Namespace private var underlineNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
     public init(selection: Binding<Selection>, options: [Option], equalWidth: Bool = true) {
         self._selection = selection
@@ -52,7 +52,7 @@ public struct IceUnderlineTabBar<Selection: Hashable>: View {
     }
 
     public var body: some View {
-        let disableAnim = reduceMotion || Self.forceStaticMotion
+        let disableAnim = reduceMotion || IceSpring.forceStaticMotion
         VStack(spacing: 0) {
             HStack(spacing: equalWidth ? 0 : 22) {
                 ForEach(options) { opt in
@@ -125,7 +125,6 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
     public let options: [Option]
     @Namespace private var segNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private static let forceStaticMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
     public init(selection: Binding<Selection>, options: [Option]) {
         self._selection = selection
@@ -133,7 +132,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
     }
 
     public var body: some View {
-        let disableAnim = reduceMotion || Self.forceStaticMotion
+        let disableAnim = reduceMotion || IceSpring.forceStaticMotion
         HStack(spacing: 3) {
             ForEach(options) { opt in
                 let isSelected = selection == opt.id
