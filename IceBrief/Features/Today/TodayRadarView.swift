@@ -563,19 +563,20 @@ struct TodayRadarView: View {
                             }
 
                             if let topOpt {
+                                let surgeMult = effectiveOptionMultiple(topOpt)
                                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                                     Text(topOpt.symbol)
                                         .font(.headline.weight(.heavy))
                                         .foregroundStyle(IcePalette.ink)
                                         .lineLimit(1)
-                                    if let volX = topOpt.volumeX ?? topOpt.premiumX {
-                                        Text(String(format: "%.1f×", volX))
+                                    if let mult = surgeMult {
+                                        Text(String(format: "%.1f×", mult))
                                             .font(IceTypography.metricNum(18))
                                             .monospacedDigit()
                                             .foregroundStyle(IcePalette.wisteria)
                                     }
                                     Spacer(minLength: 0)
-                                    if let mult = topOpt.volumeX ?? topOpt.premiumX {
+                                    if let mult = surgeMult {
                                         OptionSurgeEnergyPips(multiple: mult, hue: .wisteria)
                                     }
                                 }
@@ -583,7 +584,7 @@ struct TodayRadarView: View {
                                 OptionTugOfWarBar(
                                     callSharePct: topOpt.callSharePct,
                                     cp: topOpt.cp,
-                                    volumeX: topOpt.volumeX
+                                    volumeX: surgeMult
                                 )
 
                                 Text(topOpt.hotSummary ?? topOpt.biasDetail)
@@ -657,7 +658,15 @@ struct TodayRadarView: View {
     }
 
     private func aiMiniHeatChip(title: String, warm: Bool) -> some View {
-        let short = title.count > 4 ? String(title.prefix(4)) : title
+        let short: String = {
+            switch title {
+            case "应用与端侧": return "应用端侧"
+            case "服务器与数据中心": return "服务器"
+            case "算力租赁与云": return "算力云"
+            case "网络与光通信": return "网络与光"
+            default: return title.count > 5 ? String(title.prefix(5)) : title
+            }
+        }()
         return VStack(alignment: .leading, spacing: 2) {
             Text(warm ? "最热" : "最冷")
                 .font(.system(size: 8.5, weight: .bold))
@@ -666,6 +675,7 @@ struct TodayRadarView: View {
                 .font(.system(size: 10.5, weight: .bold))
                 .foregroundStyle(IcePalette.ink)
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 7)
@@ -1526,8 +1536,9 @@ private struct OptionRadarRow: View {
                     }
                     Spacer(minLength: 6)
                     VStack(alignment: .trailing, spacing: 4) {
+                        let surgeMult = effectiveOptionMultiple(item)
                         HStack(spacing: 6) {
-                            if let mult = item.volumeX ?? item.premiumX {
+                            if let mult = surgeMult {
                                 OptionSurgeEnergyPips(multiple: mult, hue: .wisteria)
                                 Text(String(format: "%.1f×", mult))
                                     .font(IceTypography.metricNum(14.5))
@@ -1542,7 +1553,7 @@ private struct OptionRadarRow: View {
                 OptionTugOfWarBar(
                     callSharePct: item.callSharePct,
                     cp: item.cp,
-                    volumeX: item.volumeX
+                    volumeX: effectiveOptionMultiple(item)
                 )
                 .padding(.leading, 48)
             }
@@ -1796,6 +1807,11 @@ private struct FlashItemRow: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
     }
+}
+
+private func effectiveOptionMultiple(_ item: OptionRadarItemDTO) -> Double? {
+    let candidates = [item.volumeX, item.premiumX].compactMap { $0 }.filter { $0.isFinite && $0 > 0 }
+    return candidates.max()
 }
 
 private func compactRelativeTime(_ raw: String) -> String {

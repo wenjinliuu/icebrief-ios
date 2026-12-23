@@ -84,9 +84,9 @@ public struct OpticalOddsArcGauge: View, Equatable {
         let fraction = probability / 100.0
         ZStack(alignment: .bottom) {
             Canvas { ctx, sz in
-                let strokeW: CGFloat = max(5.5, sz.width * 0.095)
-                let radius = (min(sz.width, sz.height * 1.85) - strokeW - 4) / 2
-                let center = CGPoint(x: sz.width / 2, y: sz.height - strokeW * 0.65)
+                let strokeW: CGFloat = max(4.8, sz.width * 0.082)
+                let radius = (min(sz.width, sz.height * 1.92) - strokeW - 6) / 2
+                let center = CGPoint(x: sz.width / 2, y: sz.height - strokeW * 0.65 - 1)
 
                 var bgPath = Path()
                 bgPath.addArc(
@@ -124,22 +124,22 @@ public struct OpticalOddsArcGauge: View, Equatable {
                 // Tip luminous pearl
                 let rad = endDeg * .pi / 180.0
                 let tip = CGPoint(x: center.x + radius * cos(rad), y: center.y + radius * sin(rad))
-                let halo = CGRect(x: tip.x - 6, y: tip.y - 6, width: 12, height: 12)
-                ctx.fill(Path(ellipseIn: halo), with: .color(hue.mark.opacity(0.24)))
-                let dot = CGRect(x: tip.x - 3.6, y: tip.y - 3.6, width: 7.2, height: 7.2)
+                let halo = CGRect(x: tip.x - 5.0, y: tip.y - 5.0, width: 10.0, height: 10.0)
+                ctx.fill(Path(ellipseIn: halo), with: .color(hue.mark.opacity(0.22)))
+                let dot = CGRect(x: tip.x - 3.2, y: tip.y - 3.2, width: 6.4, height: 6.4)
                 ctx.fill(Path(ellipseIn: dot), with: .color(.white))
-                ctx.stroke(Path(ellipseIn: dot), with: .color(hue.mark), lineWidth: 2.0)
+                ctx.stroke(Path(ellipseIn: dot), with: .color(hue.mark), lineWidth: 1.8)
             }
-            .frame(width: size, height: size * 0.62)
+            .frame(width: size, height: size * 0.64)
 
             VStack(spacing: 0) {
                 Text(probability >= 10 ? String(format: "%.0f%%", probability) : String(format: "%.1f%%", probability))
-                    .font(.system(size: size * 0.23, weight: .bold))
+                    .font(.system(size: size * 0.205, weight: .bold))
                     .monospacedDigit()
                     .tracking(-0.5)
                     .foregroundStyle(hue.ink)
             }
-            .offset(y: -2)
+            .offset(y: -1)
         }
         .accessibilityHidden(true)
     }

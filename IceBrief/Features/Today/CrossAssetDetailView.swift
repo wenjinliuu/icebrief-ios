@@ -140,9 +140,14 @@ struct CrossAssetDetailView: View {
             }
             return quote?.deltaText ?? "—"
         }()
-        let toneColor: Color = {
-            if let b = activeBar { return b.isGain ? IcePalette.sage : IcePalette.coral }
-            return IcePalette.toneColor(quote?.tone ?? "flat")
+        let headerHue: IceHue = {
+            if let b = activeBar { return b.isGain ? .jade : .crimson }
+            switch (quote?.tone ?? "flat").lowercased() {
+            case "bull", "up": return .jade
+            case "bear", "down": return .crimson
+            case "warn", "hot", "amber": return .coral
+            default: return .sky
+            }
         }()
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -152,36 +157,41 @@ struct CrossAssetDetailView: View {
                     .foregroundStyle(IcePalette.ink)
                 if let sym = detail?.symbol {
                     Text(sym)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(IceTypography.microMono(10.5))
                         .foregroundStyle(IcePalette.inkSecondary)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 6.5)
                         .padding(.vertical, 2)
-                        .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .background(Color.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.6))
                 }
                 Spacer()
                 IcePillBadge("公开延迟参考", color: IcePalette.sky)
             }
 
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Text(displayVal)
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                    .font(IceTypography.heroNum(38))
                     .monospacedDigit()
-                    .tracking(-1.0)
+                    .tracking(-1.4)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(IcePalette.ink)
 
-                VStack(alignment: .leading, spacing: 2) {
+                Spacer(minLength: 4)
+
+                VStack(alignment: .trailing, spacing: 3) {
                     Text(deltaDisplay)
-                        .font(.subheadline.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(toneColor)
+                        .font(IceTypography.microMono(12))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3.5)
+                        .background(headerHue.solidPillGradient, in: Capsule(style: .continuous))
+                        .shadow(color: headerHue.mark.opacity(0.20), radius: 5, x: 0, y: 2)
                     Text(activeBar.map { "\($0.date) · \(selectedInterval.shortTitle)" } ?? (quote?.source ?? "公开参考快照"))
-                        .font(.caption)
+                        .font(.caption2)
                         .monospacedDigit()
                         .foregroundStyle(activeBar != nil ? IcePalette.sky : IcePalette.inkTertiary)
                 }
-                Spacer()
             }
 
             if let b = activeBar {
@@ -209,7 +219,17 @@ struct CrossAssetDetailView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(Color.white)
+        .background(
+            LinearGradient(
+                stops: [
+                    .init(color: headerHue.mistStart.opacity(0.72), location: 0.0),
+                    .init(color: Color.white, location: 0.72),
+                    .init(color: Color.white, location: 1.0),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
     }
 
     private func rangeStatsSection(_ detail: CrossAssetDetailResponseDTO) -> some View {

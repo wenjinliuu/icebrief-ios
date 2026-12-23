@@ -222,14 +222,15 @@ struct ExploreView: View {
 
     @ViewBuilder
     private func sectorsContent(_ sectors: [SectorTopicDTO]) -> some View {
-        ForEach(Array(sectors.enumerated()), id: \.element.id) { idx, sector in
-            ExploreSectorRowView(sector: sector) {
-                store.explorePath.append(sector)
-            }
-            if idx < sectors.count - 1 {
-                IceSectionBand()
+        VStack(spacing: 12) {
+            ForEach(sectors) { sector in
+                ExploreSectorRowView(sector: sector) {
+                    store.explorePath.append(sector)
+                }
             }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 
     private func macroAssetsSection(_ pulse: MacroPulseDTO) -> some View {
@@ -469,9 +470,9 @@ private struct ExploreSectorRowView: View {
     var body: some View {
         let hue = IcePalette.hue(forTemperature: sector.temperature)
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 11) {
                 HStack(alignment: .top, spacing: 10) {
-                    IceGlyph(.chartPie, hue: hue, container: .square(30))
+                    IceGlyph(.chartPie, hue: hue, container: .square(32))
                         .padding(.top, 1)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(sector.title)
@@ -483,16 +484,24 @@ private struct ExploreSectorRowView: View {
                             .lineLimit(2)
                     }
                     Spacer(minLength: 8)
-                    IcePillBadge(
-                        "\(IceFormat.temperature(sector.temperature, decimals: 0)) \(sector.band)",
-                        color: hue.ink
-                    )
+                    Text("\(IceFormat.temperature(sector.temperature, decimals: 0)) \(sector.band)")
+                        .font(IceTypography.microMono(11))
+                        .foregroundStyle(hue.ink)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4.5)
+                        .background(Color.white.opacity(0.90), in: Capsule(style: .continuous))
+                        .overlay(Capsule().strokeBorder(hue.pillBorder, lineWidth: 0.7))
                 }
-                .padding(.horizontal, 16)
+
+                IceProgressBar(
+                    progress: IceThermalScale.progress(sector.temperature),
+                    hue: hue,
+                    height: 4.5
+                )
 
                 if !sector.tickers.isEmpty {
                     ScrollView(.horizontal) {
-                        HStack(spacing: 7) {
+                        HStack(spacing: 6.5) {
                             ForEach(sector.tickers.prefix(8), id: \.self) { sym in
                                 HStack(spacing: 5) {
                                     StockLogoView(symbol: sym, size: 19)
@@ -500,36 +509,38 @@ private struct ExploreSectorRowView: View {
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(IcePalette.ink)
                                 }
-                                .padding(.horizontal, 9.5)
-                                .padding(.vertical, 5.5)
-                                .iceSubTile(cornerRadius: 9)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 5)
+                                .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                        .strokeBorder(hue.cardBorder.opacity(0.7), lineWidth: 0.65)
+                                )
                             }
                         }
-                        .padding(.horizontal, 16)
                     }
                     .scrollIndicators(.hidden)
                 }
 
                 HStack {
                     Text("关联公开冰析 \(sector.digestCount) 篇")
-                        .font(.caption)
-                        .foregroundStyle(IcePalette.inkTertiary)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(IcePalette.inkSecondary)
                     Spacer()
                     HStack(spacing: 3) {
                         Text("查看专题")
-                        Image(systemName: "chevron.right")
+                        Image(systemName: "arrow.up.right")
                             .font(.system(size: 10, weight: .bold))
                     }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(IcePalette.sky)
+                    .font(.footnote.weight(.bold))
+                    .foregroundStyle(hue.ink)
                 }
-                .padding(.horizontal, 16)
             }
-            .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .iceBentoTile(hue: hue, cornerRadius: 20, padding: 14)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .iceCrystallinePress(scale: 0.985)
     }
 }
 

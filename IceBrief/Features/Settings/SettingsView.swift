@@ -137,10 +137,15 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 LivingIceCoreView(
                     band: store.storeKit.isProActive ? .hardFrost : .icePoint,
-                    size: 56,
+                    size: 58,
                     animated: false
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Color.white)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.9), lineWidth: 1)
+                )
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -168,7 +173,7 @@ struct SettingsView: View {
                     .foregroundStyle(IcePalette.sky)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .iceMistCard(hue: .sky, cornerRadius: 18, padding: 14)
+            .iceBentoTile(hue: .sky, cornerRadius: 20, padding: 14)
             .contentShape(Rectangle())
         }
         .iceCrystallinePress()

@@ -25,7 +25,13 @@ struct IceCardShareSheet: View {
 
     private var insightLine: String {
         if let topCrack = cracks.first {
-            return "\(topCrack.title) \(String(format: "%.1f°", topCrack.deltaTemperature)) · \(topCrack.hotLabel) vs \(topCrack.coldLabel)"
+            let delta = String(format: "%.1f°", topCrack.deltaTemperature)
+            let titleAlreadyCompares = topCrack.title.localizedCaseInsensitiveContains("vs")
+                || (!topCrack.hotLabel.isEmpty && topCrack.title.contains(topCrack.hotLabel))
+            if titleAlreadyCompares || topCrack.hotLabel.isEmpty || topCrack.coldLabel.isEmpty {
+                return "\(topCrack.title)（温差 \(delta)）"
+            }
+            return "\(topCrack.title) \(delta) · \(topCrack.hotLabel) vs \(topCrack.coldLabel)"
         }
         if let summary = cryoMetrics?.surfaceSummary, !summary.isEmpty {
             return summary
@@ -33,12 +39,12 @@ struct IceCardShareSheet: View {
         return snapshot.band.plainSummary
     }
 
-    private var aiSignatureTemps: [Double] {
+    private var signatureData: (temps: [Double], label: String) {
         let weighted = aiLayers.filter(\.weighted).sorted { ($0.weight ?? 0) > ($1.weight ?? 0) }
         if !weighted.isEmpty {
-            return weighted.prefix(8).map { $0.hasReading ? $0.temperature : 0 }
+            return (weighted.prefix(8).map { $0.hasReading ? $0.temperature : 0 }, "AI 8-LAYER SPECTRUM")
         }
-        return snapshot.facets.map(\.temperature)
+        return (snapshot.facets.map(\.temperature), "6D CRYSTAL SPECTRUM")
     }
 
     var body: some View {
@@ -62,7 +68,8 @@ struct IceCardShareSheet: View {
                             snapshot: snapshot,
                             cryoMetrics: cryoMetrics,
                             insightLine: insightLine,
-                            signatureTemps: aiSignatureTemps,
+                            signatureTemps: signatureData.temps,
+                            signatureLabel: signatureData.label,
                             dateLabel: dateLabel
                         )
                         .padding(.horizontal, 20)
@@ -155,7 +162,8 @@ struct IceCardShareSheet: View {
                 snapshot: snapshot,
                 cryoMetrics: cryoMetrics,
                 insightLine: insightLine,
-                signatureTemps: aiSignatureTemps,
+                signatureTemps: signatureData.temps,
+                signatureLabel: signatureData.label,
                 dateLabel: dateLabel
             )
             .padding(28)
@@ -240,6 +248,7 @@ struct IceAcrylicCardCanvas: View {
     let cryoMetrics: CryoMetricsDTO?
     let insightLine: String
     let signatureTemps: [Double]
+    var signatureLabel: String = "6D CRYSTAL SPECTRUM"
     let dateLabel: String
 
     private var bandHue: IceHue {
@@ -350,7 +359,7 @@ struct IceAcrylicCardCanvas: View {
                         }
                     }
                     HStack {
-                        Text("AI 8-LAYER SIGNATURE")
+                        Text(signatureLabel)
                         Spacer()
                         Text("COOL CLARITY")
                     }
@@ -367,7 +376,7 @@ struct IceAcrylicCardCanvas: View {
         .padding(20)
         .background(
             shape
-                .fill(Color.white.opacity(0.92))
+                .fill(Color.white)
                 .shadow(color: bandHue.mark.opacity(0.14), radius: 22, x: 0, y: 10)
                 .shadow(color: IcePalette.cardShadow, radius: 6, x: 0, y: 2)
         )

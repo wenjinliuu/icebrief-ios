@@ -47,11 +47,6 @@ struct MarketIceHero: View {
                         Text("历史回看 · \(pt.day)")
                             .font(IceTypography.microMono(10.5))
                             .foregroundStyle(bandHue.ink)
-                    } else {
-                        Text("ICE INDEX · 6D COMPOSITE")
-                            .font(IceTypography.microMono(9.5))
-                            .foregroundStyle(IcePalette.inkTertiary)
-                            .tracking(0.6)
                     }
 
                     Text(IceFormat.temperature(activeTemp, decimals: 1))
@@ -148,12 +143,12 @@ struct MarketIceHero: View {
                     LinearGradient(
                         stops: [
                             .init(color: bandHue.bentoStart, location: 0.0),
-                            .init(color: bandHue.bentoMid, location: 0.36),
-                            .init(color: Color.white, location: 0.62),
+                            .init(color: bandHue.bentoMid, location: 0.30),
+                            .init(color: Color.white, location: 0.48),
                             .init(color: Color.white, location: 1.0),
                         ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        startPoint: .leading,
+                        endPoint: .trailing
                     )
                 )
                 .shadow(color: bandHue.mark.opacity(0.09), radius: 16, x: 0, y: 6)
