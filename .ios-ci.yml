@@ -5,7 +5,7 @@ scheme: IceBrief
 bundle_id: com.wenjinliu.icebrief
 display_name: IceBrief
 sync_command: bash Scripts/sync-app-icon.sh
-generate_command: xcodegen generate
+generate_command: xcodegen generate && python3 Scripts/sync-test-plans.py
 icon_path: IceBrief/Resources/AppIcon.icon
 
 # 6.9 英寸 Pro Max 模拟器（截图 1320x2868，直出 App Store 6.9" 规格）
@@ -15,6 +15,10 @@ toolchain:
   ios: '27.2'
 
 build_test:
+  fast_test_plan: Fast
+  full_test_plan: Full
+  ui_test_target: IceBriefUITests
+  push_default_branch_suite: fast
   accessibility_audit: warn
   commit_recorded_snapshots: true
 

@@ -1,0 +1,35 @@
+{
+  "configurations": [
+    {
+      "id": "2A1F9D5B-4C3E-4F70-8B2C-8D6E4F3A2B10",
+      "name": "Default",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "systemAttachmentLifetime": "deleteOnSuccess",
+    "userAttachmentLifetime": "deleteOnSuccess",
+    "targetForVariableExpansion": {
+      "containerPath": "container:IceBrief.xcodeproj",
+      "identifier": "000000000000000000000000",
+      "name": "IceBrief"
+    }
+  },
+  "testTargets": [
+    {
+      "target": {
+        "containerPath": "container:IceBrief.xcodeproj",
+        "identifier": "000000000000000000000000",
+        "name": "IceBriefTests"
+      }
+    },
+    {
+      "target": {
+        "containerPath": "container:IceBrief.xcodeproj",
+        "identifier": "000000000000000000000000",
+        "name": "IceBriefUITests"
+      }
+    }
+  ],
+  "version": 1
+}
