@@ -360,12 +360,17 @@ final class IceBriefUITests: XCTestCase {
             if segTab.waitForExistence(timeout: 3) {
                 segTab.tap()
                 capture("19b_watchlist_segments")
+            }
+            let bookmarkTab = app.buttons["收藏冰析"]
+            if bookmarkTab.waitForExistence(timeout: 3) {
+                bookmarkTab.tap()
+                capture("19c_watchlist_bookmarks_empty")
                 let stockTab = app.buttons["自选股"]
                 if stockTab.exists { stockTab.tap() }
             }
         }
 
-        // 11. 首页设置 + 行情源配置
+        // 11. 首页设置 + Pro 订阅权益页 + 行情源配置
         let home = tabButton(named: "今日", in: app)
         XCTAssertTrue(home.waitForExistence(timeout: 5))
         home.tap()
@@ -374,6 +379,19 @@ final class IceBriefUITests: XCTestCase {
         settings.tap()
         XCTAssertTrue(app.buttons["settings_done"].waitForExistence(timeout: 5))
         capture("20_settings")
+
+        do {
+            let proBanner = app.buttons["settings_pro_banner"]
+            if proBanner.waitForExistence(timeout: 4) {
+                proBanner.tap()
+                let proTitle = app.navigationBars["IceBrief Pro"]
+                if proTitle.waitForExistence(timeout: 5) {
+                    capture("20b_pro_subscription_sheet")
+                    let closePro = proTitle.buttons["完成"]
+                    if closePro.exists { closePro.tap() }
+                }
+            }
+        }
 
         do {
             let byokBtn = app.buttons["settings_byok_button"]

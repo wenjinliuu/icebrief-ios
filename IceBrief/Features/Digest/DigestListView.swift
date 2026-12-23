@@ -77,12 +77,13 @@ struct DigestListView: View {
                             .padding(.bottom, 8)
                         }
                     } else {
-                        ContentUnavailableView(
-                            "公开白名单刊物待发布",
-                            systemImage: "checkmark.shield",
-                            description: Text("冰块简报严格执行公开内容白名单机制，仅展示显式标记为公开授权的原创观点与合规编译专题。")
+                        IceEmptyStateView(
+                            icon: .shieldCheck,
+                            title: "公开白名单刊物待发布",
+                            description: "冰块简报严格执行公开内容白名单机制，仅展示显式标记为公开授权的原创观点与合规编译专题。",
+                            hue: .sky
                         )
-                        .padding(.vertical, 48)
+                        .padding(.vertical, 52)
                     }
 
                     Text(listData?.disclaimer ?? AppConfig.complianceDisclaimer)
@@ -234,6 +235,7 @@ struct DigestListView: View {
                     if store.isBookmarked(item.slug) {
                         Image(systemName: "bookmark.fill")
                             .font(.footnote)
+                            .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(IcePalette.sky)
                     }
                 }
@@ -348,9 +350,7 @@ struct DigestListView: View {
             default:
                 ZStack {
                     IcePalette.subSurface
-                    Image(systemName: "doc.richtext")
-                        .font(.subheadline)
-                        .foregroundStyle(IcePalette.sky.opacity(0.6))
+                    IceGlyph(.bookSparkles, hue: .sky, container: .bare(22))
                 }
             }
         }
@@ -363,19 +363,16 @@ struct DigestListView: View {
     }
 
     private func errorView(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            ContentUnavailableView(
-                "冰析列表加载失败",
-                systemImage: "wifi.exclamationmark",
-                description: Text(message)
-            )
-            Button("重试") {
-                Task { await load(forceRefresh: true) }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(IcePalette.sky)
+        IceEmptyStateView(
+            icon: .wifiAlert,
+            title: "冰析列表加载失败",
+            description: message,
+            hue: .crimson,
+            actionTitle: "重试"
+        ) {
+            Task { await load(forceRefresh: true) }
         }
-        .padding(.vertical, 44)
+        .padding(.vertical, 48)
     }
 
     private func load(forceRefresh: Bool) async {

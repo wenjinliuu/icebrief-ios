@@ -186,6 +186,7 @@ struct StockHubView: View {
                 } label: {
                     Image(systemName: byokConfig.hasAnyKey ? "key.fill" : "key")
                         .font(.footnote.weight(.semibold))
+                        .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(byokConfig.hasAnyKey ? IcePalette.aqua : IcePalette.inkSecondary)
                 }
                 .accessibilityLabel("配置数据源 Key")
@@ -203,6 +204,7 @@ struct StockHubView: View {
                     store.toggleWatchlist(canonicalSymbol)
                 } label: {
                     Image(systemName: watched ? "star.fill" : "star")
+                        .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(watched ? IcePalette.sky : IcePalette.ink)
                         .symbolEffect(.bounce, value: watched)
                 }
@@ -368,19 +370,16 @@ struct StockHubView: View {
     }
 
     private func errorStateView(_ message: String) -> some View {
-        VStack(spacing: 14) {
-            ContentUnavailableView(
-                "个股数据暂不可用",
-                systemImage: "wifi.exclamationmark",
-                description: Text(message)
-            )
-            Button("重新加载") {
-                Task { await loadAll(forceRefresh: true) }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(IcePalette.sky)
+        IceEmptyStateView(
+            icon: .wifiAlert,
+            title: "个股数据暂不可用",
+            description: message,
+            hue: .crimson,
+            actionTitle: "重新加载"
+        ) {
+            Task { await loadAll(forceRefresh: true) }
         }
-        .padding(.vertical, 48)
+        .padding(.vertical, 52)
     }
 
     // MARK: - 1. Pure-White Brokerage Quote Header
@@ -585,11 +584,7 @@ struct StockHubView: View {
                     showBYOKSheet = true
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "chart.xyaxis.line")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 32, height: 32)
-                            .background(IceHue.sky.iconGradient, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        IceGlyph(.candlestick, hue: .sky, container: .filledSquare(34))
                         Text("quote.charts")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(IcePalette.ink)
@@ -662,12 +657,13 @@ struct StockHubView: View {
                 activeNewsURL = IdentifiableURL(url)
             }
         } else {
-            ContentUnavailableView(
-                "暂无 SEC XBRL 结构化财报",
-                systemImage: "chart.bar.doc.horizontal",
-                description: Text("该标的尚未同步 SEC EDGAR 季度/年度财报数据，可切换「概览」查看实时估值与期权统计。")
+            IceEmptyStateView(
+                icon: .chartColumn,
+                title: "暂无 SEC XBRL 结构化财报",
+                description: "该标的尚未同步 SEC EDGAR 季度/年度财报数据，可切换「概览」查看实时估值与期权统计。",
+                hue: .indigo
             )
-            .padding(.vertical, 48)
+            .padding(.vertical, 52)
         }
     }
 
@@ -697,12 +693,13 @@ struct StockHubView: View {
                 activeNewsURL = IdentifiableURL(url)
             }
         } else {
-            ContentUnavailableView(
-                "暂无公司档案详情",
-                systemImage: "building.2",
-                description: Text("可在右上角配置个人 Finnhub Key 获取扩展公司简介与交易所档案。")
+            IceEmptyStateView(
+                icon: .building,
+                title: "暂无公司档案详情",
+                description: "可在右上角配置个人 Finnhub Key 获取扩展公司简介与交易所档案。",
+                hue: .sky
             )
-            .padding(.vertical, 48)
+            .padding(.vertical, 52)
         }
     }
 

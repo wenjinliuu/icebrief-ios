@@ -431,11 +431,13 @@ public struct IceGlassCardModifier: ViewModifier {
 
 // MARK: - Editorial Section Header, Hairline & Section Band
 
-/// Refined editorial section header with a subtle same-hue vertical accent capsule.
+/// Refined editorial section header with either a subtle same-hue vertical accent capsule
+/// or an optional Tier-2 two-tone Keyline square emblem for landmark sections.
 public struct IceSectionHeader: View {
     public let title: String
     public var subtitle: String?
     public var accent: IceHue?
+    public var icon: IceIcon?
     public var trailingTitle: String?
     public var trailingAction: (() -> Void)?
 
@@ -443,19 +445,23 @@ public struct IceSectionHeader: View {
         _ title: String,
         subtitle: String? = nil,
         accent: IceHue? = .sky,
+        icon: IceIcon? = nil,
         trailingTitle: String? = nil,
         trailingAction: (() -> Void)? = nil
     ) {
         self.title = title
         self.subtitle = subtitle
         self.accent = accent
+        self.icon = icon
         self.trailingTitle = trailingTitle
         self.trailingAction = trailingAction
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            if let accent {
+        HStack(alignment: .center, spacing: icon == nil ? 8 : 9) {
+            if let icon {
+                IceGlyph(icon, hue: accent ?? .sky, container: .square(26))
+            } else if let accent {
                 Capsule(style: .continuous)
                     .fill(accent.verticalBarGradient)
                     .frame(width: 3.5, height: subtitle == nil ? 16 : 26)
@@ -840,15 +846,6 @@ struct ReportGlyph: View {
 
     var body: some View {
         let size = min(side, 42)
-        Image(systemName: kind.systemImage)
-            .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(
-                hue.iconGradient,
-                in: RoundedRectangle(cornerRadius: size * 0.30, style: .continuous)
-            )
-            .shadow(color: hue.mark.opacity(0.22), radius: 5, x: 0, y: 2)
-            .accessibilityHidden(true)
+        IceGlyph(kind.iceIcon, hue: hue, container: .filledSquare(size))
     }
 }

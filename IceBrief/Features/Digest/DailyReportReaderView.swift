@@ -103,7 +103,13 @@ struct DailyReportReaderView: View {
                         )
                         .background(Color.white)
                     } else {
-                        ContentUnavailableView("暂无该期日报", systemImage: "doc.text")
+                        IceEmptyStateView(
+                            icon: .fileText,
+                            title: "暂无该期日报",
+                            description: "请切换其他日期或频道查看最新原版精排报告。",
+                            hue: IcePalette.hue(forReport: selectedKind)
+                        )
+                        .frame(maxHeight: .infinity)
                     }
 
                     if webLoading {

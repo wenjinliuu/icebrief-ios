@@ -517,6 +517,14 @@ public enum DailyReportKind: String, CaseIterable, Identifiable, Codable, Sendab
         case .research: return "doc.text.magnifyingglass"
         }
     }
+
+    public var iceIcon: IceIcon {
+        switch self {
+        case .premarket: return .sunrise
+        case .option: return .activitySparkles
+        case .research: return .bookSparkles
+        }
+    }
 }
 
 public struct DailyReportChannelDTO: Codable, Equatable, Identifiable, Sendable {

@@ -213,6 +213,7 @@ struct TodayRadarView: View {
                     } label: {
                         Image(systemName: store.pushRules.enabled ? "bell.badge.fill" : "bell")
                             .font(.system(size: 17, weight: .semibold))
+                            .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(store.pushRules.enabled ? IcePalette.sky : IcePalette.ink)
                             .symbolEffect(.bounce, value: store.pushRules.enabled)
                             .frame(width: 44, height: 44)
@@ -226,6 +227,7 @@ struct TodayRadarView: View {
                     } label: {
                         Image(systemName: "gearshape")
                             .font(.system(size: 18, weight: .medium))
+                            .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(IcePalette.ink)
                             .frame(width: 44, height: 44)
                             .glassEffect(.regular.interactive(), in: .circle)
@@ -245,9 +247,7 @@ struct TodayRadarView: View {
 
     private var staleNotice: some View {
         HStack(spacing: 8) {
-            Image(systemName: "icloud.slash")
-                .font(.footnote)
-                .foregroundStyle(IcePalette.warmingInk)
+            IceGlyph(.cloudOff, hue: .coral, container: .bare(17))
             Text("离线缓存快照，下拉同步最新公开数据")
                 .font(.footnote)
                 .foregroundStyle(IcePalette.ink)
@@ -259,8 +259,7 @@ struct TodayRadarView: View {
 
     private func errorNotice(message: String) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "wifi.exclamationmark")
-                .foregroundStyle(IcePalette.coral)
+            IceGlyph(.wifiAlert, hue: .crimson, container: .bare(18))
             Text(message)
                 .font(.footnote)
                 .foregroundStyle(IcePalette.ink)
@@ -303,6 +302,7 @@ struct TodayRadarView: View {
                     HStack(spacing: 3.5) {
                         Image(systemName: "info.circle")
                             .font(.system(size: 11, weight: .semibold))
+                            .symbolRenderingMode(.hierarchical)
                         Text("指标说明")
                             .font(.system(size: 11, weight: .semibold))
                     }
@@ -468,11 +468,12 @@ struct TodayRadarView: View {
 
     private func pinnedAlertsBlock(_ alerts: [FlashItemDTO]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 7) {
-                IceLivePulseDot(color: IceHue.sky.mark, size: 6)
+            HStack(spacing: 6) {
+                IceGlyph(.sparkles, hue: .sky, container: .bare(15))
                 Text("每日重点催化")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(IcePalette.sky)
+                IceLivePulseDot(color: IceHue.sky.mark, size: 5.5)
                 Spacer()
                 Text("高优共振")
                     .font(.system(size: 10.5, weight: .semibold))
@@ -1559,12 +1560,13 @@ private struct FlashFeedSheet: View {
                     .padding(.top, 12)
 
                     if items.isEmpty {
-                        ContentUnavailableView(
-                            "暂无匹配快讯",
-                            systemImage: "bolt.horizontal.circle",
-                            description: Text("已聚合官方公告与一线权威财经快讯，下拉可手动同步最新条目。")
+                        IceEmptyStateView(
+                            icon: .sparkles,
+                            title: "暂无匹配快讯",
+                            description: "已聚合官方公告与一线权威财经快讯，下拉可手动同步最新条目。",
+                            hue: .sky
                         )
-                        .padding(.vertical, 40)
+                        .padding(.vertical, 48)
                     } else {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(items.enumerated()), id: \.element.id) { idx, item in

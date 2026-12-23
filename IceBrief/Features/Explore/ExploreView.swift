@@ -110,19 +110,16 @@ struct ExploreView: View {
     }
 
     private func exploreErrorView(_ message: String) -> some View {
-        VStack(spacing: 12) {
-            ContentUnavailableView(
-                "探索数据加载失败",
-                systemImage: "wifi.exclamationmark",
-                description: Text(message)
-            )
-            Button("重新加载") {
-                Task { await store.loadExplore(forceRefresh: true) }
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(IcePalette.sky)
+        IceEmptyStateView(
+            icon: .wifiAlert,
+            title: "探索数据加载失败",
+            description: message,
+            hue: .crimson,
+            actionTitle: "重新加载"
+        ) {
+            Task { await store.loadExplore(forceRefresh: true) }
         }
-        .padding(.vertical, 48)
+        .padding(.vertical, 52)
     }
 
     // MARK: - Tab 0: AI 8-Layer Chain
@@ -131,6 +128,7 @@ struct ExploreView: View {
     private func aiChainContent(_ data: ExploreResponseDTO) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack(spacing: 8) {
+                IceGlyph(.cpu, hue: .sky, container: .square(26))
                 Text("\(data.totalLayers) 层 · \(data.totalSegments) 环节 · \(data.totalTickers) 标的")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
@@ -236,7 +234,7 @@ struct ExploreView: View {
 
     private func macroAssetsSection(_ pulse: MacroPulseDTO) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("跨资产与利率信用", accent: .aqua, trailingTitle: "公开延迟参考")
+            IceSectionHeader("跨资产与利率信用", accent: .aqua, icon: .globe, trailingTitle: "公开延迟参考")
 
             LazyVGrid(columns: assetGridCols, spacing: 10) {
                 ForEach(pulse.crossAssets) { a in
@@ -567,7 +565,9 @@ private struct ExploreSectorRowView: View {
         let hue = IcePalette.hue(forTemperature: sector.temperature)
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top) {
+                HStack(alignment: .top, spacing: 10) {
+                    IceGlyph(.chartPie, hue: hue, container: .square(30))
+                        .padding(.top, 1)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(sector.title)
                             .font(.headline.weight(.bold))

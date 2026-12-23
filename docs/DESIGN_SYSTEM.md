@@ -43,3 +43,12 @@
    - `MA / EMA / BOLL` 点击选中叠加、再点关闭，辅以高明度鲜亮线条与右侧投行目标价聚类悬浮窗。
 3. **副图自由多选叠展（`SubChartSelection`）**：
    - `VOL / MACD / RSI / KDJ` 改为独立多选开关：选 1 个展 1 个、选 2 个同步上下叠展 2 个、全关则收起聚焦主图，主副图共享实时可见 X 轴窗口与十字准星。
+
+
+## 图标分层与三级权重体系（Keyline Icons + SF Symbols）
+- **原生导航控件继续使用 SF Symbols**：底部 4+1 Liquid Glass TabBar、返回/分享/搜索、列表右侧 `chevron.right` 与 `arrow.up.right` 保留 SF Symbols，核心入口图标统一开启 `.symbolRenderingMode(.hierarchical)` 以与冰蓝雾彩层次保持一致。
+- **精选 23 枚 Keyline Icons（`rounded + two-tone`，MIT，规范见 [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md)）**：全部采用 24×24 统一网格、显式 `#000000` 矢量路径与 `0.28` 半透明底板，以 `template` 矢量模式放入 `Assets.xcassets/KeylineIcons/`，通过 [IceIcon.swift](../IceBrief/DesignSystem/IceIcon.swift) 按 `IceHue` 动态着色。
+- **三级视觉权重容器（`IceGlyphContainer`）**：
+  1. `.bare`（无框内联）：跟标题/提示横幅混排（如每日重点催化、离线缓存提示、网络错误条）。
+  2. `.square` / `.filledSquare`（圆角方框）：领衔栏目或核心渠道入口（三大日报渐变方徽、探索三视角徽标、设置四大板块头、BYOK 隐私区、Pro 核心权益行）。
+  3. `.circle`（柔和圆框）：`IceEmptyStateView` 承载全站空状态与加载异常页，彻底取代默认灰色 `ContentUnavailableView`。

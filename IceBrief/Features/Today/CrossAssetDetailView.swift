@@ -53,19 +53,16 @@ struct CrossAssetDetailView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 72)
                 } else if let err = loadState.errorMessage, detail == nil {
-                    VStack(spacing: 12) {
-                        ContentUnavailableView(
-                            "行情暂不可用",
-                            systemImage: "wifi.exclamationmark",
-                            description: Text(err)
-                        )
-                        Button("重新加载") {
-                            Task { await load(forceRefresh: true) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(IcePalette.sky)
+                    IceEmptyStateView(
+                        icon: .wifiAlert,
+                        title: "行情暂不可用",
+                        description: err,
+                        hue: .crimson,
+                        actionTitle: "重新加载"
+                    ) {
+                        Task { await load(forceRefresh: true) }
                     }
-                    .padding(.vertical, 48)
+                    .padding(.vertical, 52)
                 } else if let detail {
                     if !detail.bars.isEmpty {
                         ProFinancialChartView(

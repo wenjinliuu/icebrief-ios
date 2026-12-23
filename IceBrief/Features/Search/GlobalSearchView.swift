@@ -278,21 +278,25 @@ struct GlobalSearchView: View {
                             }
 
                             if searchFailed {
-                                Label("search.unavailable", systemImage: "wifi.exclamationmark")
-                                    .font(.footnote)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .padding(16)
+                                HStack(spacing: 8) {
+                                    IceGlyph(.wifiAlert, hue: .crimson, container: .bare(16))
+                                    Text("search.unavailable")
+                                        .font(.footnote)
+                                        .foregroundStyle(IcePalette.inkSecondary)
+                                }
+                                .padding(16)
                             } else if !isSearching,
                                LocalSymbolResolver.resolve(trimmed) == nil,
                                (result?.stocks.isEmpty ?? true),
                                (result?.segments.isEmpty ?? true),
                                (result?.digests.isEmpty ?? true) {
-                                ContentUnavailableView(
-                                    "未找到「\(trimmed)」",
-                                    systemImage: "magnifyingglass",
-                                    description: Text("请尝试美股代码、中文简称或 AI 产业链环节名")
+                                IceEmptyStateView(
+                                    icon: .searchEmpty,
+                                    title: "未找到「\(trimmed)」",
+                                    description: "请尝试美股代码、中文简称或 AI 产业链环节名",
+                                    hue: .sky
                                 )
-                                .padding(.vertical, 48)
+                                .padding(.vertical, 52)
                             }
                         }
                     }

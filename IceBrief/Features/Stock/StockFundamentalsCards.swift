@@ -779,16 +779,14 @@ struct BYOKConfigSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(IcePalette.sky)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 9) {
+                            IceGlyph(.sparkles, hue: .sky, container: .square(26))
                             Text("免费双核推荐：Finnhub + Twelve Data")
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(IcePalette.ink)
                         }
-                        Text("两家均提供长期免费档（无需绑卡）。Finnhub（60次/分）负责自选与个股实时价、PE/估值与媒体新闻；Twelve Data（800次/天 + 同日全量缓存）负责专业日 K 线与技术指标。")
+                        Text("两家均提供长期免费档（无需绑卡）。Finnhub（60次/分）负责自选与个股实时价、PE/估值与媒体新闻；Twelve Data（800次/天 + 同日全量缓存）负责专业日/周/月/年 K 线与技术指标。")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineSpacing(2.5)
@@ -826,10 +824,8 @@ struct BYOKConfigSheet: View {
                 }
 
                 Section {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.subheadline)
-                            .foregroundStyle(IcePalette.sage)
+                    HStack(alignment: .top, spacing: 10) {
+                        IceGlyph(.shieldLock, hue: .jade, container: .square(28))
                             .padding(.top, 1)
                         Text("隐私承诺：全部个人 API Key 仅加密保存在本机 iOS Keychain，行情与新闻由手机端直连官方数据源，绝不上传或经由冰块简报服务器中转。")
                             .font(.caption)

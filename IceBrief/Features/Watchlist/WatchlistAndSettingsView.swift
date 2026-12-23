@@ -104,6 +104,7 @@ struct WatchlistAndSettingsView: View {
                     if let statusBanner {
                         HStack(spacing: 10) {
                             Image(systemName: "info.circle.fill")
+                                .symbolRenderingMode(.hierarchical)
                                 .foregroundStyle(IcePalette.sky)
                             Text(statusBanner)
                                 .font(.footnote)
@@ -183,6 +184,7 @@ struct WatchlistAndSettingsView: View {
             HStack(spacing: 8) {
                 Image(systemName: "plus.circle.fill")
                     .font(.body.weight(.semibold))
+                    .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(IceHue.sky.mark)
                 TextField("watch.addSymbol", text: $newTickerInput,
                           prompt: Text("watch.addSymbol").foregroundStyle(IcePalette.inkTertiary))
@@ -226,10 +228,11 @@ struct WatchlistAndSettingsView: View {
         .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.5), trigger: addTickerPulse)
 
         if store.watchlist.isEmpty {
-            ContentUnavailableView(
-                "暂无自选标的",
-                systemImage: "star",
-                description: Text("添加美股代码或中文简称后，将在「今日」雷达实时聚合异动、期权与目标价变化。")
+            IceEmptyStateView(
+                icon: .star,
+                title: "暂无自选标的",
+                description: "添加美股代码或中文简称后，将在「今日」雷达实时聚合异动、期权与目标价变化。",
+                hue: .sky
             )
             .padding(.vertical, 56)
         } else {
@@ -351,20 +354,17 @@ struct WatchlistAndSettingsView: View {
     @ViewBuilder
     private var followedSegmentsContent: some View {
         if store.followedSegments.isEmpty {
-            VStack(spacing: 14) {
-                ContentUnavailableView(
-                    "尚未关注产业链环节",
-                    systemImage: "square.stack.3d.up",
-                    description: Text("在「探索」页点亮关注的 AI 产业链环节（如光模块、存储、晶圆代工），即可在首页联动提醒。")
-                )
-                Button("前往探索页") {
-                    store.activeExploreTab = 0
-                    store.selectedTab = .explore
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(IcePalette.sky)
+            IceEmptyStateView(
+                icon: .layers,
+                title: "尚未关注产业链环节",
+                description: "在「探索」页点亮关注的 AI 产业链环节（如光模块、存储、晶圆代工），即可在首页联动提醒。",
+                hue: .aqua,
+                actionTitle: "前往探索页"
+            ) {
+                store.activeExploreTab = 0
+                store.selectedTab = .explore
             }
-            .padding(.vertical, 48)
+            .padding(.vertical, 52)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -394,6 +394,7 @@ struct WatchlistAndSettingsView: View {
                             HStack(spacing: 10) {
                                 Image(systemName: "star.fill")
                                     .font(.footnote)
+                                    .symbolRenderingMode(.hierarchical)
                                     .foregroundStyle(IcePalette.sky)
                                 Text(seg)
                                     .font(.subheadline.weight(.semibold))
@@ -439,10 +440,11 @@ struct WatchlistAndSettingsView: View {
     @ViewBuilder
     private var bookmarksContent: some View {
         if store.bookmarkedSlugs.isEmpty {
-            ContentUnavailableView(
-                "暂无收藏的冰析",
-                systemImage: "bookmark",
-                description: Text("在「冰析」刊物阅读页点击收藏后，会同步保存在这里。")
+            IceEmptyStateView(
+                icon: .bookmark,
+                title: "暂无收藏的冰析",
+                description: "在「冰析」刊物阅读页点击收藏后，会同步保存在这里。",
+                hue: .sky
             )
             .padding(.vertical, 56)
         } else {
@@ -455,6 +457,7 @@ struct WatchlistAndSettingsView: View {
                         HStack(spacing: 12) {
                             Image(systemName: "bookmark.fill")
                                 .font(.footnote)
+                                .symbolRenderingMode(.hierarchical)
                                 .foregroundStyle(IcePalette.sky)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(digest?.title ?? slug.replacingOccurrences(of: "-", with: " "))
@@ -523,6 +526,37 @@ struct ProSubscriptionSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .iceMistCard(hue: .sky, cornerRadius: 22, padding: 18)
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        proPerkRow(
+                            icon: .activitySparkles,
+                            hue: .orchid,
+                            title: "30 日期权异动序列",
+                            subtitle: "追踪个股多空成交结构与量能放量轨迹"
+                        )
+                        IceHairline(insetLeading: 44)
+                        proPerkRow(
+                            icon: .target,
+                            hue: .coral,
+                            title: "外资公开目标价全历史",
+                            subtitle: "叠加 K 线走势直观对比机构预期中位数"
+                        )
+                        IceHairline(insetLeading: 44)
+                        proPerkRow(
+                            icon: .layers,
+                            hue: .sky,
+                            title: "30 日冰层剖面走势",
+                            subtitle: "完整回溯 6 维冰度因子与市场裂纹演变"
+                        )
+                        IceHairline(insetLeading: 44)
+                        proPerkRow(
+                            icon: .sparkles,
+                            hue: .jade,
+                            title: "2× 高清原版长图导出",
+                            subtitle: "盘前、期权、AI 链研报与冰析一键保存分享"
+                        )
+                    }
+                    .padding(.vertical, 2)
 
                     if storeKit.isLoading && storeKit.products.isEmpty {
                         ProgressView("正在读取 App Store 订阅方案…")
@@ -635,5 +669,22 @@ struct ProSubscriptionSheet: View {
                 if !Task.isCancelled { eligibleTrials = ids }
             }
         }
+    }
+
+    private func proPerkRow(icon: IceIcon, hue: IceHue, title: String, subtitle: String) -> some View {
+        HStack(spacing: 12) {
+            IceGlyph(icon, hue: hue, container: .square(32))
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(IcePalette.ink)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 4)
+        }
+        .padding(.vertical, 10)
     }
 }

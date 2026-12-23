@@ -62,6 +62,7 @@ struct SettingsView: View {
                 if let statusBanner {
                     HStack(spacing: 10) {
                         Image(systemName: "info.circle.fill")
+                            .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(IcePalette.sky)
                         Text(statusBanner)
                             .font(.footnote)
@@ -171,27 +172,28 @@ struct SettingsView: View {
             .contentShape(Rectangle())
         }
         .iceCrystallinePress()
+        .accessibilityIdentifier("settings_pro_banner")
     }
 
     // MARK: - 2. Multi-BYOK Dual-Core Data Sources
 
     private var byokDataSourceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            IceSectionHeader(String(localized: "settings.data"), accent: .indigo, trailingTitle: String(localized: "settings.local"))
+            IceSectionHeader(
+                String(localized: "settings.data"),
+                accent: .indigo,
+                icon: .key,
+                trailingTitle: String(localized: "settings.local")
+            )
 
             Button {
                 showBYOKSheet = true
             } label: {
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Label {
-                            Text("settings.keys")
-                        } icon: {
-                            Image(systemName: "key.fill")
-                                .foregroundStyle(IceHue.indigo.mark)
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(IcePalette.ink)
+                    HStack(spacing: 8) {
+                        Text("settings.keys")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(IcePalette.ink)
                         Spacer()
                         IcePillBadge(
                             byokConfig.hasAnyKey ? byokConfig.statusSummary : "未配置",
@@ -235,7 +237,7 @@ struct SettingsView: View {
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("账号与云端同步", accent: .sky, trailingTitle: "可选")
+            IceSectionHeader("账号与云端同步", accent: .sky, icon: .cloudSparkles, trailingTitle: "可选")
 
             if let user = store.auth.currentUser {
                 HStack {
@@ -371,7 +373,7 @@ struct SettingsView: View {
 
     private var preferencesSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            IceSectionHeader("阅读偏好与雷达提醒", accent: .aqua)
+            IceSectionHeader("阅读偏好与雷达提醒", accent: .aqua, icon: .bellRing)
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("重要新闻显示语言")
@@ -419,7 +421,7 @@ struct SettingsView: View {
 
     private var complianceSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader("合规与支持", accent: .slate)
+            IceSectionHeader("合规与支持", accent: .slate, icon: .shieldCheck)
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .padding(.bottom, 6)
