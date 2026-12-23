@@ -137,3 +137,7 @@
 "kline.weekly" = "Weekly";
 "kline.monthly" = "Monthly";
 "kline.yearly" = "Yearly";
+"冰签" = "Ice Card";
+"今日冰签" = "Today's Ice Card";
+"今日结构速览" = "Market Pulse Bento";
+"生成今日冰签分享卡" = "Share Today's Ice Card";

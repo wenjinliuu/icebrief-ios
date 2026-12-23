@@ -11,6 +11,8 @@ struct IceLabView: View {
     @State private var selectedLayer: String?
     @State private var radarAppeared = false
     @State private var showGlossary = false
+    @State private var showIceCardShare = false
+    @State private var scrubbedHistoryPoint: IceHistoryPointDTO?
 
     private var dto: IceIndexDTO? {
         store.iceLab?.iceIndex ?? store.today?.iceIndex
@@ -55,17 +57,24 @@ struct IceLabView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    // 1. Unified Hero + Multi-Range Trend + 4 Telemetry (frameless on pure #FFFFFF)
+                    // 1. Unified Hero + Widened Multi-Range Trend + 4 Telemetry (with live scrub synesthesia)
                     VStack(alignment: .leading, spacing: 14) {
-                        MarketIceHero(snapshot: snapshot, animated: !showGlossary)
-                        IceHairline()
+                        MarketIceHero(
+                            snapshot: snapshot,
+                            animated: !showGlossary && !showIceCardShare,
+                            interactiveCrystal: true,
+                            scrubbedPoint: scrubbedHistoryPoint
+                        )
                         MarketTrend(
                             history: store.resolvedIceHistory,
                             metrics: dto?.cryoMetrics,
                             bed: macroIceBed,
                             cracks: cracks,
                             facets: snapshot.facets,
-                            animated: !showGlossary
+                            animated: !showGlossary && !showIceCardShare,
+                            onScrubPoint: { pt in
+                                scrubbedHistoryPoint = pt
+                            }
                         )
                     }
                     .padding(.horizontal, 16)
@@ -141,13 +150,20 @@ struct IceLabView: View {
             .navigationTitle("冰度全景")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     Button {
                         showGlossary = true
                     } label: {
                         Label("指标说明", systemImage: "info.circle")
                     }
                     .accessibilityIdentifier("ice_lab_glossary_button")
+
+                    Button {
+                        showIceCardShare = true
+                    } label: {
+                        Label("冰签", systemImage: "sparkles.rectangle.stack")
+                    }
+                    .accessibilityIdentifier("ice_lab_share_button")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
@@ -158,6 +174,18 @@ struct IceLabView: View {
                 IceGlossarySheet(entries: glossaryEntries)
                     .presentationDetents([.large])
                     .presentationCornerRadius(24)
+            }
+            .sheet(isPresented: $showIceCardShare) {
+                IceCardShareSheet(
+                    snapshot: snapshot,
+                    cryoMetrics: dto?.cryoMetrics,
+                    cracks: cracks,
+                    aiLayers: store.explore?.layers ?? [],
+                    dateLabel: dto?.day ?? store.today?.date ?? "TODAY"
+                )
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationCornerRadius(28)
             }
             .task {
                 await store.loadIceLab()
@@ -306,7 +334,8 @@ struct IceLabView: View {
 
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(IceFormat.temperature(overlay.temperature, decimals: 1))
-                    .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(IceTypography.metricNum(32).monospacedDigit())
+                    .tracking(-1.0)
                     .foregroundStyle(aiColor)
                 Text("market.gap")
                     .foregroundStyle(IcePalette.inkSecondary)
@@ -527,30 +556,34 @@ struct IceLabView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             } else {
-                ForEach(Array(cracks.enumerated()), id: \.element.id) { idx, crack in
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack {
-                            Text(crack.title)
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(IcePalette.ink)
-                            Spacer()
-                            IcePillBadge(String(format: "温差 %.1f°", crack.deltaTemperature), color: IcePalette.coral)
+                VStack(spacing: 10) {
+                    ForEach(cracks) { crack in
+                        let hue: IceHue = crack.deltaTemperature >= 28 ? .crimson : .coral
+                        VStack(alignment: .leading, spacing: 9) {
+                            HStack(spacing: 8) {
+                                Text(crack.title)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(IcePalette.ink)
+                                Spacer()
+                                IcePillBadge(String(format: "温差 %.1f°", crack.deltaTemperature), color: hue.ink)
+                            }
+                            IceCrackDivergenceBar(
+                                hotLabel: crack.hotLabel,
+                                coldLabel: crack.coldLabel,
+                                spread: crack.deltaTemperature
+                            )
+                            Text(crack.description)
+                                .font(.footnote)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .lineSpacing(3)
                         }
-                        Text(crack.description)
-                            .font(.footnote)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .lineSpacing(3)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-
-                    if idx < cracks.count - 1 {
-                        IceHairline(insetLeading: 16)
+                        .iceBentoTile(hue: hue, cornerRadius: 18, padding: 13)
                     }
                 }
+                .padding(.horizontal, 16)
             }
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 12)
     }
 
     // MARK: - 8-Tile Interactive Ice Matrix
@@ -578,8 +611,9 @@ struct IceLabView: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                             Text(IceFormat.temperature(tile.temperature, decimals: 0))
-                                .font(.system(size: 18, weight: .bold, design: .rounded))
+                                .font(IceTypography.metricNum(18))
                                 .monospacedDigit()
+                                .tracking(-0.4)
                                 .foregroundStyle(IcePalette.ink)
                             Text(tile.band)
                                 .font(.system(size: 10.5, weight: .semibold))
@@ -592,7 +626,14 @@ struct IceLabView: View {
                         .padding(.horizontal, 4)
                         .background(HeatScale.gradient(tile.temperature), in: shape)
                         .overlay(
-                            shape.strokeBorder(Color.white.opacity(0.6), lineWidth: 0.75)
+                            shape.strokeBorder(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.90), Color.white.opacity(0.35)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                lineWidth: 0.9
+                            )
                         )
                     }
                     .iceCrystallinePress()
@@ -875,15 +916,14 @@ struct IceRadarHexagonChart: View {
 
                         for (idx, pt) in currentPts.enumerated() {
                             let isSelected = facets[idx].kind == selectedFacet
-                            let dotColor = IceHue.sky.mark
-                            if isSelected {
-                                let halo = CGRect(x: pt.x - 10, y: pt.y - 10, width: 20, height: 20)
-                                context.fill(Path(ellipseIn: halo), with: .color(dotColor.opacity(0.24)))
-                            }
-                            let d: CGFloat = isSelected ? 10 : 8
+                            let dotColor = IcePalette.hue(forTemperature: facets[idx].temperature).mark
+                            let haloD: CGFloat = isSelected ? 22 : 14
+                            let halo = CGRect(x: pt.x - haloD / 2, y: pt.y - haloD / 2, width: haloD, height: haloD)
+                            context.fill(Path(ellipseIn: halo), with: .color(dotColor.opacity(isSelected ? 0.28 : 0.14)))
+                            let d: CGFloat = isSelected ? 10.5 : 8.2
                             let rect = CGRect(x: pt.x - d / 2, y: pt.y - d / 2, width: d, height: d)
                             context.fill(Path(ellipseIn: rect), with: .color(dotColor))
-                            context.stroke(Path(ellipseIn: rect), with: .color(.white), lineWidth: 2)
+                            context.stroke(Path(ellipseIn: rect), with: .color(.white), lineWidth: 2.1)
                         }
                     }
                 }

@@ -98,7 +98,11 @@ public enum IceHue: String, CaseIterable, Sendable {
     public var pillBorder: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.74) }
     public var mistStart: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.89) }
     public var mistMid: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.955) }
+    /// Slightly richer poster-grade Bento wash (soft colorful top-left fading into luminous crystal white)
+    public var bentoStart: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.84) }
+    public var bentoMid: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.94) }
     public var cardBorder: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.76) }
+    public var bentoBorder: Color { HeatScale.mix(markHex, 0xffffff, fraction: 0.70) }
 
     /// Same-hue horizontal luminous gradient (soft -> vibrant mark)
     public var toneGradient: LinearGradient {
@@ -126,6 +130,19 @@ public enum IceHue: String, CaseIterable, Sendable {
             stops: [
                 .init(color: mistStart, location: 0.0),
                 .init(color: mistMid, location: 0.56),
+                .init(color: Color.white, location: 1.0),
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    /// V9 Luminous Poster Bento Tile wash (colorful top-left fading into pure white bottom-right for seamless crystal pairing)
+    public var bentoGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: bentoStart, location: 0.0),
+                .init(color: bentoMid, location: 0.50),
                 .init(color: Color.white, location: 1.0),
             ],
             startPoint: .topLeading,
@@ -377,6 +394,57 @@ public struct IceMistCardModifier: ViewModifier {
             .padding(padding)
             .background(shape.fill(hue.mistGradient))
             .overlay(shape.strokeBorder(hue.cardBorder, lineWidth: 0.9))
+    }
+}
+
+/// V9 Optical Crystal Bento Tile: poster-grade same-hue mist wash + top-edge specular white highlight
+/// + delicate tinted ambient elevation (one hue owns one modular block).
+public struct IceBentoTileModifier: ViewModifier {
+    let hue: IceHue
+    let cornerRadius: CGFloat
+    let padding: CGFloat
+
+    public init(hue: IceHue = .sky, cornerRadius: CGFloat = 22, padding: CGFloat = 14) {
+        self.hue = hue
+        self.cornerRadius = cornerRadius
+        self.padding = padding
+    }
+
+    public func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .padding(padding)
+            .background(
+                shape
+                    .fill(hue.bentoGradient)
+                    .shadow(color: hue.mark.opacity(0.085), radius: 14, x: 0, y: 5)
+                    .shadow(color: IcePalette.cardShadow, radius: 4, x: 0, y: 1.5)
+            )
+            .overlay(
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.95), hue.bentoBorder],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.0
+                )
+            )
+    }
+}
+
+/// Sharp geometric editorial numeric typography helpers (V9: precision terminal contrast, zero childish rounded blobs).
+public enum IceTypography {
+    public static func heroNum(_ size: CGFloat = 52) -> Font {
+        .system(size: size, weight: .heavy, design: .default)
+    }
+
+    public static func metricNum(_ size: CGFloat = 20) -> Font {
+        .system(size: size, weight: .bold, design: .default)
+    }
+
+    public static func microMono(_ size: CGFloat = 10, weight: Font.Weight = .bold) -> Font {
+        .system(size: size, weight: weight, design: .monospaced)
     }
 }
 
@@ -812,6 +880,10 @@ public extension View {
 
     func iceMistCard(hue: IceHue = .sky, cornerRadius: CGFloat = 18, padding: CGFloat = 14) -> some View {
         modifier(IceMistCardModifier(hue: hue, cornerRadius: cornerRadius, padding: padding))
+    }
+
+    func iceBentoTile(hue: IceHue = .sky, cornerRadius: CGFloat = 22, padding: CGFloat = 14) -> some View {
+        modifier(IceBentoTileModifier(hue: hue, cornerRadius: cornerRadius, padding: padding))
     }
 
     func iceGlassCard(cornerRadius: CGFloat = 18, padding: CGFloat = 16) -> some View {

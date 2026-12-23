@@ -312,18 +312,29 @@ public struct IceLivePulseDot: View {
     }
 }
 
-/// Subtle horizontal scroll perspective transition for report carousels.
+/// Subtle horizontal scroll perspective transition for report carousels & V9 Bento decks.
 public struct IceHorizontalCardScrollEffect: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    public var enableTilt: Bool = false
+
+    public init(enableTilt: Bool = false) {
+        self.enableTilt = enableTilt
+    }
 
     public func body(content: Content) -> some View {
-        if reduceMotion {
+        if reduceMotion || IceSpring.forceStaticMotion {
             content
         } else {
             content.scrollTransition(.interactive, axis: .horizontal) { view, phase in
                 view
-                    .scaleEffect(phase.isIdentity ? 1.0 : 0.975)
-                    .opacity(phase.isIdentity ? 1.0 : 0.92)
+                    .scaleEffect(phase.isIdentity ? 1.0 : 0.955)
+                    .opacity(phase.isIdentity ? 1.0 : 0.88)
+                    .rotation3DEffect(
+                        .degrees(enableTilt ? phase.value * -5.5 : 0),
+                        axis: (x: 0, y: 1, z: 0),
+                        perspective: 0.55
+                    )
+                    .offset(y: phase.isIdentity ? 0 : 4)
             }
         }
     }
@@ -334,7 +345,7 @@ public extension View {
         buttonStyle(IceCrystallineButtonStyle(pressedScale: scale))
     }
 
-    func iceHorizontalCardScrollTransition() -> some View {
-        modifier(IceHorizontalCardScrollEffect())
+    func iceHorizontalCardScrollTransition(tilt: Bool = false) -> some View {
+        modifier(IceHorizontalCardScrollEffect(enableTilt: tilt))
     }
 }

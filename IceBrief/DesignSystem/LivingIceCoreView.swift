@@ -20,17 +20,70 @@ extension IceThermalBand {
     var loopURL: URL? { Bundle.main.url(forResource: iceAssetName, withExtension: "mp4") }
 }
 
-/// A fixed-camera Cycles render. Market depth and divergence stay in the adjacent readings.
+/// A fixed-camera optical Cycles crystal render with optional interactive spring tilt & optical sheen.
+/// Market depth and divergence stay in the adjacent readings.
 struct LivingIceCoreView: View {
     let band: IceThermalBand
     let size: CGFloat
     var animated = true
+    var interactive = false
+
+    @State private var tiltX: Double = 0
+    @State private var tiltY: Double = 0
+    @State private var sheenPhase: CGFloat = -1.4
+    @State private var clinkTrigger = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        IceMotionContainer(animated: animated) { playing in
+        let base = IceMotionContainer(animated: animated) { playing in
             IceLoopImage(poster: band.posterName, url: playing ? band.loopURL : nil)
         }
         .frame(width: size, height: size)
+
+        if interactive && !reduceMotion && !staticIceMotion {
+            base
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.0),
+                            .init(color: Color.white.opacity(0.45), location: 0.5),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .frame(width: size * 0.48, height: size * 1.4)
+                    .rotationEffect(.degrees(24))
+                    .offset(x: sheenPhase * size)
+                    .blendMode(.screen)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+                    .allowsHitTesting(false)
+                }
+                .rotation3DEffect(.degrees(tiltX), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
+                .rotation3DEffect(.degrees(tiltY), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 4)
+                        .onChanged { value in
+                            tiltX = Double(min(max(value.translation.width / 4.0, -14), 14))
+                            tiltY = Double(min(max(-value.translation.height / 4.0, -12), 12))
+                        }
+                        .onEnded { _ in
+                            clinkTrigger += 1
+                            withAnimation(.spring(duration: 0.48, bounce: 0.36)) {
+                                tiltX = 0
+                                tiltY = 0
+                            }
+                            sheenPhase = -1.4
+                            withAnimation(.easeInOut(duration: 0.65)) {
+                                sheenPhase = 1.5
+                            }
+                        }
+                )
+                .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.42), trigger: clinkTrigger)
+        } else {
+            base
+        }
     }
 }
 

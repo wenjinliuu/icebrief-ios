@@ -158,37 +158,58 @@ struct ChainHeatMap: View {
     private func cell(_ tile: ChainLayout.Tile) -> some View {
         let item = tile.layer
         let compact = tile.frame.height < 75 || tile.frame.width < 90
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
         let isSelected = selection == item.layer
+        let hasActiveSelection = selection != nil
         return Button {
             choose(item)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.abbreviated)
-                    .font(.system(size: compact ? 12 : 14, weight: .semibold))
-                    .foregroundStyle(IcePalette.ink.opacity(0.84))
+                HStack(spacing: 4) {
+                    Text(item.abbreviated)
+                        .font(.system(size: compact ? 12 : 13.5, weight: .bold))
+                        .foregroundStyle(IcePalette.ink.opacity(0.86))
+                    Spacer(minLength: 0)
+                    if !compact, let w = item.weight, w > 0 {
+                        Text("\(Int((w * 100).rounded()))%")
+                            .font(IceTypography.microMono(9, weight: .semibold))
+                            .foregroundStyle(IcePalette.ink.opacity(0.55))
+                    }
+                }
                 Spacer(minLength: 0)
                 Text(item.heatLabel)
-                    .font(.system(size: compact ? 17 : 23, weight: .bold, design: .rounded))
+                    .font(IceTypography.metricNum(compact ? 17 : 22))
                     .monospacedDigit()
+                    .tracking(-0.5)
                     .foregroundStyle(IcePalette.ink)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.57)
             .padding(.horizontal, tile.frame.width < 65 ? 5 : 11)
-            .padding(.vertical, compact ? 7 : 12)
-            .frame(width: max(1, tile.frame.width - 5), height: max(1, tile.frame.height - 5), alignment: .leading)
+            .padding(.vertical, compact ? 7 : 11)
+            .frame(width: max(1, tile.frame.width - 5.5), height: max(1, tile.frame.height - 5.5), alignment: .leading)
             .background(HeatScale.gradient(item.hasReading ? item.temperature : 0), in: shape)
             .overlay {
                 if isSelected {
                     shape.strokeBorder(.white, lineWidth: 3.5)
-                    shape.strokeBorder(IceHue.sky.mark, lineWidth: 2)
+                    shape.strokeBorder(IceHue.sky.mark, lineWidth: 2.2)
                 } else {
-                    shape.strokeBorder(Color.white.opacity(0.62), lineWidth: 0.75)
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.88), Color.white.opacity(0.35)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.9
+                    )
                 }
             }
+            .shadow(color: isSelected ? IceHue.sky.mark.opacity(0.24) : .clear, radius: 10, x: 0, y: 4)
+            .scaleEffect(isSelected ? 1.015 : (hasActiveSelection ? 0.985 : 1.0))
+            .opacity(hasActiveSelection && !isSelected ? 0.80 : 1.0)
         }
         .buttonStyle(.plain)
+        .zIndex(isSelected ? 2 : 0)
         .accessibilityLabel(item.layer + " " + item.heatLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

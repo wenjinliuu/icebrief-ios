@@ -152,8 +152,8 @@ struct DigestListView: View {
                                 reportLabel(kind, date: ch?.latestDate, hue: hue)
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                        .iceMistCard(hue: hue, cornerRadius: 14, padding: 9)
+                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                        .iceBentoTile(hue: hue, cornerRadius: 16, padding: 9)
                         .contentShape(Rectangle())
                     }
                     .iceCrystallinePress()
@@ -274,9 +274,10 @@ struct DigestListView: View {
                 posterThumbnail(url: thumbURL, width: 92, height: 122)
             }
         }
+        .iceBentoTile(hue: .sky, cornerRadius: 22, padding: 15)
         .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 18)
+        .padding(.top, 6)
+        .padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }

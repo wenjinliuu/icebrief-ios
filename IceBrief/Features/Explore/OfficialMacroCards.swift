@@ -67,7 +67,8 @@ struct OfficialMacroDashboardSection: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 let displayVal = activePt?.1 ?? liq.netLiquidityT
                 Text(displayVal.map { String(format: "$%.3fT", $0) } ?? "—")
-                    .font(.system(size: 32, weight: .bold, design: .rounded))
+                    .font(IceTypography.metricNum(34))
+                    .tracking(-1.0)
                     .monospacedDigit()
                     .foregroundStyle(IcePalette.ink)
                     .contentTransition(.numericText(value: displayVal ?? 0))
@@ -513,7 +514,7 @@ struct OfficialMacroDashboardSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceMistCard(hue: hue, cornerRadius: 13, padding: 11)
+        .iceBentoTile(hue: hue, cornerRadius: 16, padding: 12)
     }
 
     private func subCol(_ title: String, _ value: String, color: Color) -> some View {

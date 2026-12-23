@@ -35,6 +35,12 @@ struct WatchlistBreadth: Equatable {
 private struct BreadthStrip: View {
     let counts: WatchlistBreadth
 
+    private var stripHue: IceHue {
+        if counts.up > counts.down { return .jade }
+        if counts.down > counts.up { return .crimson }
+        return .sky
+    }
+
     var body: some View {
         if counts.total > 1 {
             VStack(spacing: 10) {
@@ -51,34 +57,35 @@ private struct BreadthStrip: View {
                     } icon: { Image(systemName: "arrow.down.right") }
                     .foregroundStyle(IcePalette.coral)
                 }
-                .font(.footnote.weight(.semibold).monospacedDigit())
+                .font(.footnote.weight(.bold).monospacedDigit())
                 .accessibilityElement(children: .combine)
 
                 GeometryReader { proxy in
                     let unit = proxy.size.width / CGFloat(counts.total)
-                    HStack(spacing: 2) {
+                    HStack(spacing: 3) {
                         if counts.up > 0 {
                             Capsule()
                                 .fill(IceHue.jade.toneGradient)
-                                .frame(width: max(6, unit * CGFloat(counts.up)))
+                                .frame(width: max(8, unit * CGFloat(counts.up)))
                         }
                         if counts.flat > 0 {
                             Capsule()
                                 .fill(IceHue.slate.soft)
-                                .frame(width: max(6, unit * CGFloat(counts.flat)))
+                                .frame(width: max(8, unit * CGFloat(counts.flat)))
                         }
                         if counts.down > 0 {
                             Capsule()
                                 .fill(IceHue.crimson.toneGradient)
-                                .frame(width: max(6, unit * CGFloat(counts.down)))
+                                .frame(width: max(8, unit * CGFloat(counts.down)))
                         }
                     }
                 }
-                .frame(height: 6.5)
+                .frame(height: 8.5)
                 .accessibilityHidden(true)
             }
+            .iceBentoTile(hue: stripHue, cornerRadius: 16, padding: 13)
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
         }
     }
 }

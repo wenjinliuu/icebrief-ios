@@ -101,6 +101,17 @@ final class IceBriefUITests: XCTestCase {
         _ = statCracks.waitForExistence(timeout: 8)
         capture("01_today_top")
 
+        // 0.5 验证「今日冰签」光学分享卡弹窗
+        let shareCardBtn = app.buttons["home_ice_card_share_button"]
+        if shareCardBtn.waitForExistence(timeout: 4) {
+            shareCardBtn.tap()
+            let shareDone = app.buttons["ice_card_share_done"]
+            XCTAssertTrue(shareDone.waitForExistence(timeout: 5), "今日冰签分享卡未弹出")
+            capture("01b_today_ice_card_share")
+            shareDone.tap()
+            _ = iceCard.waitForExistence(timeout: 5)
+        }
+
         // 1. 首页多周期切换（90日）+ 展开「大盘冰裂」四维抽屉（走势曲线 + 背离明细 + 3D 图）
         let range90 = app.buttons["ice_trend_range_90日"]
         if range90.waitForExistence(timeout: 4) {
@@ -322,6 +333,11 @@ final class IceBriefUITests: XCTestCase {
             if macroBtn.waitForExistence(timeout: 3) {
                 macroBtn.tap()
                 capture("17_explore_macro")
+                app.swipeUp()
+                app.swipeUp()
+                capture("17a_explore_polymarket")
+                app.swipeDown()
+                app.swipeDown()
             }
             let sectors = app.buttons["行业板块"]
             if sectors.waitForExistence(timeout: 3) {

@@ -414,6 +414,11 @@ struct StockHubView: View {
             return IcePalette.changeColor(chg)
         }()
 
+        let quoteHue: IceHue = {
+            guard let chg = displayChgPct, chg.isFinite, chg != 0 else { return .sky }
+            return chg > 0 ? .jade : .crimson
+        }()
+
         return VStack(alignment: .leading, spacing: 12) {
             // 身份行（精炼无多余框）
             HStack(spacing: 10) {
@@ -426,17 +431,18 @@ struct StockHubView: View {
                             .lineLimit(1)
                         if let ex = shortExchange(byokEnrichment.profile?.exchange ?? hub.fundamentals?.profile?.exchange) {
                             Text(ex)
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(IceTypography.microMono(10, weight: .bold))
                                 .foregroundStyle(IcePalette.inkSecondary)
-                                .padding(.horizontal, 6)
+                                .padding(.horizontal, 6.5)
                                 .padding(.vertical, 2)
-                                .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                                .background(Color.white.opacity(0.86), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(IcePalette.hairline, lineWidth: 0.6))
                         }
                     }
                     HStack(spacing: 6) {
                         if let seg = hub.primarySegment {
                             Text(seg)
-                                .font(.caption.weight(.medium))
+                                .font(.caption.weight(.semibold))
                                 .foregroundStyle(IcePalette.sky)
                         }
                         if let g = hub.globalCode {
@@ -449,44 +455,46 @@ struct StockHubView: View {
                 Spacer()
             }
 
-            // 超大等宽证券报价行
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            // V9 超大锐利证券报价行 + 同色渐变涨跌幅胶囊
+            HStack(alignment: .center, spacing: 10) {
                 Text(displayPrice.map { String(format: "$%.2f", $0) } ?? "—")
-                    .font(.system(size: 38, weight: .bold, design: .rounded))
+                    .font(IceTypography.heroNum(38))
                     .monospacedDigit()
-                    .tracking(-1.0)
+                    .tracking(-1.4)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(IcePalette.ink)
                     .contentTransition(.numericText(value: displayPrice ?? 0))
 
-                VStack(alignment: .leading, spacing: 2) {
+                Spacer(minLength: 4)
+
+                VStack(alignment: .trailing, spacing: 3) {
                     HStack(spacing: 5) {
                         if let d = displayDelta {
                             Text(String(format: "%+.2f", d))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
+                                .font(IceTypography.microMono(12))
                                 .foregroundStyle(priceToneColor)
                         }
                         if let pct = displayChgPct {
                             Text(IceFormat.signedPercent(pct, digits: 2))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .foregroundStyle(priceToneColor)
+                                .font(IceTypography.microMono(12))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 3.5)
+                                .background(IcePalette.changeBadgeGradient(pct), in: Capsule(style: .continuous))
+                                .shadow(color: quoteHue.mark.opacity(0.22), radius: 5, x: 0, y: 2)
                         }
                     }
                     if let activeBar {
                         Text("\(activeBar.date) · \(selectedInterval.shortTitle)")
-                            .font(.caption)
-                            .monospacedDigit()
+                            .font(IceTypography.microMono(10, weight: .semibold))
                             .foregroundStyle(IcePalette.sky)
                     } else {
                         Text(liveQuote?.source ?? bars.last?.date ?? String(localized: "quote.snapshot"))
-                            .font(.caption)
+                            .font(.caption2)
                             .foregroundStyle(IcePalette.inkTertiary)
                     }
                 }
-                Spacer()
             }
 
             // 盘口 OHLC 或 4 格精简速览条
@@ -513,7 +521,17 @@ struct StockHubView: View {
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)
-        .background(Color.white)
+        .background(
+            LinearGradient(
+                stops: [
+                    .init(color: quoteHue.mistStart.opacity(0.75), location: 0.0),
+                    .init(color: Color.white, location: 0.72),
+                    .init(color: Color.white, location: 1.0),
+                ],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
     }
 
     private func quoteMiniMetric(_ label: String, _ value: String) -> some View {
@@ -728,7 +746,7 @@ struct StockHubView: View {
                 VStack(spacing: 10) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(IceFormat.currencyAmount(median, currency: ratings.currency))
-                            .font(.title2.weight(.bold))
+                            .font(IceTypography.metricNum(24))
                             .monospacedDigit()
                             .foregroundStyle(IcePalette.ink)
                         Text("中位目标价")
@@ -744,23 +762,21 @@ struct StockHubView: View {
 
                     HStack {
                         Text("最低 \(IceFormat.currencyAmount(low, currency: ratings.currency))")
-                            .font(.caption)
-                            .monospacedDigit()
+                            .font(IceTypography.microMono(10.5, weight: .semibold))
                             .foregroundStyle(IcePalette.inkSecondary)
                         Spacer()
                         if let cur = currentPrice, ratings.currency == "美元" {
                             Text("现价 \(IceFormat.currencyAmount(cur, currency: "美元"))")
-                                .font(.caption.weight(.semibold))
-                                .monospacedDigit()
+                                .font(IceTypography.microMono(10.5))
                                 .foregroundStyle(IcePalette.ink)
                             Spacer()
                         }
                         Text("最高 \(IceFormat.currencyAmount(high, currency: ratings.currency))")
-                            .font(.caption)
-                            .monospacedDigit()
+                            .font(IceTypography.microMono(10.5, weight: .semibold))
                             .foregroundStyle(IcePalette.inkSecondary)
                     }
                 }
+                .iceBentoTile(hue: .sky, cornerRadius: 18, padding: 14)
                 .padding(.horizontal, 16)
 
                 if !ratings.targets.isEmpty {

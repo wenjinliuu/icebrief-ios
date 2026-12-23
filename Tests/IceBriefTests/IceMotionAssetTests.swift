@@ -48,8 +48,8 @@ final class IceMotionAssetTests: XCTestCase {
         }
         for band in IceThermalBand.allCases {
             let poster = try XCTUnwrap(IceBundleImageLoader.image(named: band.posterName)?.cgImage, band.posterName)
-            XCTAssertEqual(poster.width, 304)
-            XCTAssertEqual(poster.height, 304)
+            XCTAssertEqual(poster.width, 384)
+            XCTAssertEqual(poster.height, 384)
         }
         for rate in IceIndicator.Rate.allCases {
             let poster = try XCTUnwrap(IceBundleImageLoader.image(named: rate.poster)?.cgImage, rate.poster)
@@ -69,7 +69,7 @@ final class IceMotionAssetTests: XCTestCase {
         for band in IceThermalBand.allCases {
             let url = try XCTUnwrap(band.loopURL, band.iceAssetName)
             XCTAssertTrue(urls.insert(url).inserted)
-            try await checkLoop(url, poster: band.posterName, width: 304, height: 304,
+            try await checkLoop(url, poster: band.posterName, width: 384, height: 384,
                                 seconds: band.representativeTemperature > 5 ? 4 : 6)
         }
         for rate in IceIndicator.Rate.allCases {

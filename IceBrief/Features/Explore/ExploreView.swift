@@ -433,13 +433,8 @@ private struct ExploreSegmentCardView: View {
                 .accessibilityLabel(isFollowed ? "取消关注 \(segment.segment)" : "关注 \(segment.segment)")
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 142, alignment: .topLeading)
-        .padding(13)
-        .background(IcePalette.subSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
-        )
+        .frame(maxWidth: .infinity, minHeight: 146, alignment: .topLeading)
+        .iceBentoTile(hue: hue, cornerRadius: 18, padding: 13)
     }
 }
 
@@ -448,112 +443,22 @@ private struct PolymarketSectionView: View {
     let title: String
     let onOpenURL: (URL) -> Void
 
-    private func formatVolume24h(_ vol: Double) -> String? {
-        guard vol >= 1_000 else { return nil }
-        if vol >= 1_000_000 { return String(format: "24h $%.1fM", vol / 1_000_000) }
-        return String(format: "24h $%.0fK", vol / 1_000)
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            IceSectionHeader(title, accent: .indigo, trailingTitle: "Polymarket")
+        VStack(alignment: .leading, spacing: 11) {
+            IceSectionHeader(title, accent: .indigo, trailingTitle: "Polymarket 光学赔率")
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
-                .padding(.bottom, 6)
 
-            ForEach(Array(events.enumerated()), id: \.element.id) { idx, ev in
-                let prob = min(max((ev.leadProb ?? 0) / 100.0, 0), 1)
-                let outcomes = (ev.outcomes ?? []).filter { $0.prob != nil }
-
-                Button {
-                    if let raw = ev.url, let u = URL(string: raw) { onOpenURL(u) }
-                } label: {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 6) {
-                            IcePillBadge(ev.tag, color: IcePalette.indigo)
-                            Text(ev.displayTitle)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(IcePalette.ink)
-                                .multilineTextAlignment(.leading)
-                                .lineLimit(2)
-                            Spacer(minLength: 6)
-                            VStack(alignment: .trailing, spacing: 2) {
-                                if let p = ev.leadProb {
-                                    Text(String(format: "%.1f%%", p))
-                                        .font(.subheadline.weight(.bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(IcePalette.indigo)
-                                }
-                                if let chg = ev.chg24h, abs(chg) >= 0.1 {
-                                    Text("\(chg >= 0 ? "↗" : "↘") \(String(format: "%.1fpp", abs(chg)))")
-                                        .font(.system(size: 11, weight: .bold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(chg >= 0 ? IcePalette.sage : IcePalette.coral)
-                                }
-                            }
-                        }
-
-                        if outcomes.count >= 2 {
-                            VStack(spacing: 6) {
-                                ForEach(Array(outcomes.prefix(3).enumerated()), id: \.element.id) { oIdx, outcome in
-                                    let op = min(max((outcome.prob ?? 0) / 100.0, 0), 1)
-                                    let barHue: IceHue = oIdx == 0 ? .sky : (oIdx == 1 ? .indigo : .slate)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack {
-                                            Text(outcome.displayLabel)
-                                                .font(.caption.weight(oIdx == 0 ? .semibold : .regular))
-                                                .foregroundStyle(oIdx == 0 ? IcePalette.ink : IcePalette.inkSecondary)
-                                                .lineLimit(1)
-                                            Spacer()
-                                            Text(String(format: "%.1f%%", outcome.prob ?? 0))
-                                                .font(.caption.weight(.bold))
-                                                .monospacedDigit()
-                                                .foregroundStyle(oIdx == 0 ? IcePalette.sky : IcePalette.inkSecondary)
-                                        }
-                                        IceProgressBar(progress: op, hue: barHue, height: oIdx == 0 ? 6 : 4.5)
-                                    }
-                                }
-                            }
-                        } else {
-                            VStack(alignment: .leading, spacing: 4) {
-                                if !ev.displayLeadLabel.isEmpty {
-                                    Text("领跑选项：\(ev.displayLeadLabel)")
-                                        .font(.caption.weight(.medium))
-                                        .foregroundStyle(IcePalette.inkSecondary)
-                                        .lineLimit(1)
-                                }
-                                IceProgressBar(progress: prob, hue: .sky, height: 6)
-                            }
-                        }
-
-                        HStack(spacing: 8) {
-                            if !ev.displaySummary.isEmpty {
-                                Text(ev.displaySummary)
-                                    .font(.caption)
-                                    .foregroundStyle(IcePalette.inkSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 4)
-                            if let volText = formatVolume24h(ev.vol24h) {
-                                Text(volText)
-                                    .font(.system(size: 10.5, weight: .medium))
-                                    .monospacedDigit()
-                                    .foregroundStyle(IcePalette.inkTertiary)
-                            }
-                        }
+            VStack(spacing: 11) {
+                ForEach(events) { ev in
+                    PolymarketOpticalCard(model: PolymarketCardModel(event: ev)) {
+                        if let raw = ev.url, let u = URL(string: raw) { onOpenURL(u) }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 13)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                if idx < events.count - 1 {
-                    IceHairline(insetLeading: 16)
                 }
             }
+            .padding(.horizontal, 16)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 12)
     }
 }
 
