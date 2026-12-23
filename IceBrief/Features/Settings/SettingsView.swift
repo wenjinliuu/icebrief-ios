@@ -159,10 +159,12 @@ struct SettingsView: View {
                     Text(
                         store.storeKit.isProActive
                             ? "已解锁全部个股全息、30 日冰层剖面与完整冰析长图"
-                            : "月付 / 年付灵活订阅 · 随时可在 Apple ID 设置取消"
+                            : "月付 / 年付灵活订阅 · 随时可在 Apple ID 取消"
                     )
                     .font(.caption)
                     .foregroundStyle(IcePalette.inkSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.86)
                     .multilineTextAlignment(.leading)
                 }
 
