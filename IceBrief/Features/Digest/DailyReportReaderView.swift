@@ -220,7 +220,7 @@ struct DailyReportReaderView: View {
                     }
                 }
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(activeHue.surface)
+                    .fill(activeHue.pillFill)
                     .frame(height: 28)
                     .frame(maxWidth: 260)
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
