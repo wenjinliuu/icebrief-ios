@@ -422,15 +422,19 @@ final class TechnicalIndicatorsTests: XCTestCase {
 
     func testDigestPosterHTMLPatcherStripsCDNScriptAndInjectsAutoFit() {
         let sample = """
-        <!doctype html><html><head><title>Option</title></head>
+        <!doctype html><html><head><title>Option</title>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC">
+        </head>
         <body><div class="wrap"><div class="bar">nav</div><div class="frame"><div class="poster">OK</div></div></div>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
         </body></html>
         """
         let patched = DigestPosterWebView.patchHTMLForNativeReader(sample)
         XCTAssertFalse(patched.contains("html2canvas.min.js"), "External html2canvas script must be stripped")
+        XCTAssertFalse(patched.contains("fonts.googleapis.com"), "External Google Fonts link must be stripped for instant native PingFang rendering")
+        XCTAssertTrue(patched.contains("transform: none !important"), "CSS transform scale must be disabled so WKWebView.pageZoom tiles cleanly")
         XCTAssertTrue(patched.contains("icebrief-native-reader-v10"), "Native edge-to-edge style must be injected")
-        XCTAssertTrue(patched.contains("window.__icebriefFit"), "Responsive ResizeObserver fit script must be injected")
+        XCTAssertTrue(patched.contains("window.__icebriefFit"), "Transform cleanup hook must be injected")
         XCTAssertTrue(patched.contains(".frame[hidden] { display: none !important; }"), "Hidden frames must stay hidden")
     }
 }

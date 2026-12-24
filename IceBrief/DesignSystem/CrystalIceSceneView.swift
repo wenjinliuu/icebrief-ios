@@ -486,11 +486,11 @@ private enum CrystalAssets {
     float diff = clamp(dot(n, keyL) * 0.5 + 0.5, 0.0, 1.0);
     float spec = pow(clamp(dot(n, normalize(keyL + v)), 0.0, 1.0), 38.0);
 
-    // Rich translucent gemstone interior: bright glowing core heart, deeply saturated faceted rim
-    float3 base = mix(u_coreColor * 0.82, u_coreGlow, pow(ndotv, 1.2) * 0.62 + diff * 0.28);
-    base = mix(base, u_coreColor * 0.62, clamp(rim * 0.55 + bevel * 0.25, 0.0, 0.78));
-    float3 col = mix(base, float3(1.0, 1.0, 1.0), clamp(spec * 0.72 + pow(ndotv, 3.6) * 0.18, 0.0, 0.88));
-    float alpha = clamp(0.86 + rim * 0.12, 0.84, 0.97);
+    // Rich translucent gemstone interior: bright glowing core heart, deeply saturated faceted rim + liquid-glass sheen
+    float3 base = mix(u_coreColor * 0.84, u_coreGlow, pow(ndotv, 1.15) * 0.66 + diff * 0.30);
+    base = mix(base, u_coreColor * 0.64, clamp(rim * 0.52 + bevel * 0.22, 0.0, 0.74));
+    float3 col = mix(base, float3(1.0, 1.0, 1.0), clamp(spec * 0.84 + pow(ndotv, 3.0) * 0.22, 0.0, 0.92));
+    float alpha = clamp(0.78 + rim * 0.16, 0.76, 0.94);
     float3 premul = clamp(col * alpha, 0.0001, 1.0);
     _output.color = float4(pow(premul, float3(2.2)), alpha);
     """

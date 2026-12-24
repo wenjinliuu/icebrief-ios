@@ -434,6 +434,9 @@ final class DigestPosterWebController {
 
     func exportFullResolutionImage(targetPixelWidth: CGFloat = 2160) async -> UIImage? {
         guard let webView else { return nil }
+        let savedZoom = webView.pageZoom
+        webView.pageZoom = 1.0
+        defer { webView.pageZoom = savedZoom }
         let config = WKPDFConfiguration()
         config.rect = .null
         guard let pdfData = try? await webView.pdf(configuration: config),
@@ -463,17 +466,24 @@ final class DigestPosterWebController {
     }
 }
 
-/// Subclass that re-runs responsive poster scaling whenever SwiftUI assigns or changes `WKWebView` bounds.
+/// Subclass that scales fixed 1080px editorial posters using native `WKWebView.pageZoom` instead of CSS `transform: scale()`.
+/// Avoids promoting tall 6000px+ posters into single GPU backing layers (>16384px Metal limit at @3x), guaranteeing crisp tile rendering!
 private final class PosterAutoFitWebView: WKWebView {
     private var lastFitWidth: CGFloat = 0
 
+    func applyPageZoomForCurrentWidth() {
+        let w = bounds.width
+        guard w > 40 else { return }
+        let targetZoom = max(0.25, min(1.0, w / 1080.0))
+        if abs(w - lastFitWidth) > 0.5 || abs(pageZoom - targetZoom) > 0.005 {
+            lastFitWidth = w
+            pageZoom = targetZoom
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = bounds.width
-        if w > 40 && abs(w - lastFitWidth) > 1 {
-            lastFitWidth = w
-            evaluateJavaScript("window.__icebriefFit && window.__icebriefFit();", completionHandler: nil)
-        }
+        applyPageZoomForCurrentWidth()
     }
 }
 
@@ -493,7 +503,7 @@ struct DigestPosterWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
 
-        let webView = PosterAutoFitWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        let webView = PosterAutoFitWebView(frame: CGRect(x: 0, y: 0, width: 393, height: 844), configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = true
         webView.backgroundColor = .white
@@ -501,6 +511,7 @@ struct DigestPosterWebView: UIViewRepresentable {
         webView.scrollView.showsHorizontalScrollIndicator = false
         webView.scrollView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 96, right: 0)
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.applyPageZoomForCurrentWidth()
         controller.webView = webView
         context.coordinator.load(url: url, reloadToken: reloadToken, into: webView)
         return webView
@@ -511,6 +522,7 @@ struct DigestPosterWebView: UIViewRepresentable {
         context.coordinator.onLoadingChange = onLoadingChange
         context.coordinator.onErrorChange = onErrorChange
         context.coordinator.onExternalLink = onExternalLink
+        (webView as? PosterAutoFitWebView)?.applyPageZoomForCurrentWidth()
         if context.coordinator.loadedURL != url || context.coordinator.loadedToken != reloadToken {
             context.coordinator.load(url: url, reloadToken: reloadToken, into: webView)
         }
@@ -521,68 +533,54 @@ struct DigestPosterWebView: UIViewRepresentable {
         uiView.navigationDelegate = nil
     }
 
-    /// Patches the remote report/digest HTML for seamless native iOS edge-to-edge display:
-    /// - Strips redundant external `html2canvas` script (native PDF renderer handles 2× export)
-    /// - Removes web nav bars & `.frame` chrome borders so posters flow edge-to-edge on white
-    /// - Installs a bulletproof `window.__icebriefFit()` + `ResizeObserver` so `.frame` never collapses to `scale(0)`
+    /// Patches remote 1080px editorial HTML for crisp native iOS tile-composited display:
+    /// - Strips blocking external `html2canvas` & Google Fonts links (uses instant native PingFang SC / SF Pro + native PDF export)
+    /// - Disables CSS `transform: scale()` on `.poster` so tall reports never hit Metal's 16384px layer texture limit (`WKWebView.pageZoom` scales cleanly via 512px scroll tiles!)
+    /// - Strips web nav chrome & `.frame` border-box so reports flow edge-to-edge on pure white
     nonisolated static func patchHTMLForNativeReader(_ rawHTML: String) -> String {
         var html = rawHTML
-        // Strip external html2canvas script tag so offline/slow CDN never stalls DOM load
-        if let regex = try? NSRegularExpression(
-            pattern: "<script[^>]*html2canvas[^>]*>\\s*</script>",
-            options: [.caseInsensitive]
-        ) {
-            let range = NSRange(html.startIndex..., in: html)
-            html = regex.stringByReplacingMatches(in: html, options: [], range: range, withTemplate: "")
+        let stripPatterns = [
+            "<script[^>]*html2canvas[^>]*>\\s*</script>",
+            "<link[^>]*fonts\\.googleapis\\.com[^>]*>",
+            "<link[^>]*fonts\\.gstatic\\.com[^>]*>",
+        ]
+        for pat in stripPatterns {
+            if let regex = try? NSRegularExpression(pattern: pat, options: [.caseInsensitive]) {
+                let range = NSRange(html.startIndex..., in: html)
+                html = regex.stringByReplacingMatches(in: html, options: [], range: range, withTemplate: "")
+            }
         }
 
         let appStyle = """
         <style id="icebrief-native-reader-v10">
         #g-bar, .g-bar, .pf-top, .pf-sec, .pf-tab, .bar, .nav, .dock, .float-bar, .vsw, [data-pf-chrome] { display: none !important; }
-        html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; width: 100% !important; }
-        .wrap { padding: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; }
-        .frame { border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; box-shadow: none !important; background: #ffffff !important; }
+        html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; width: 1080px !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; font-family: -apple-system, "PingFang SC", "SF Pro Text", sans-serif !important; }
+        .wrap { padding: 0 !important; margin: 0 !important; max-width: 1080px !important; width: 1080px !important; }
+        .frame { border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: 1080px !important; width: 1080px !important; height: auto !important; overflow: visible !important; box-shadow: none !important; background: #ffffff !important; }
         .frame[hidden] { display: none !important; }
-        .poster { padding-top: 28px !important; padding-bottom: 56px !important; }
-        .icebrief-report-footer { margin: 14px 16px 116px !important; border-radius: 14px !important; border: 1px solid #eceef5 !important; }
+        .poster, .frame > .poster { width: 1080px !important; transform: none !important; overflow: visible !important; padding-top: 28px !important; padding-bottom: 56px !important; }
+        .icebrief-report-footer { max-width: 1016px !important; margin: 18px auto 120px !important; border-radius: 16px !important; border: 1.5px solid #eceef5 !important; }
         </style>
         """
 
         let fitScript = """
         <script id="icebrief-native-fit-v10">
         (function(){
-          function refit(){
-            var vw = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
-            if (!vw || vw < 40) return;
+          function cleanTransform(){
             var frames = document.querySelectorAll('.frame');
             for (var i = 0; i < frames.length; i++) {
               var f = frames[i];
-              if (f.hidden) continue;
+              f.style.height = 'auto';
               var p = f.querySelector(':scope > .poster') || f.firstElementChild;
-              if (!p) continue;
-              var pw = p.offsetWidth || 1080;
-              var s = Math.min(1, vw / pw);
-              if (s > 0.05) {
-                p.style.transformOrigin = '0 0';
-                p.style.transform = 'scale(' + s + ')';
-                var ph = Math.max(p.scrollHeight || 0, p.offsetHeight || 0);
-                if (ph > 0) f.style.height = Math.ceil(ph * s) + 'px';
-              }
+              if (p) { p.style.transform = 'none'; }
             }
           }
-          window.__icebriefFit = refit;
-          refit();
-          document.addEventListener('DOMContentLoaded', refit);
-          window.addEventListener('load', refit);
-          window.addEventListener('resize', refit);
-          if (document.fonts && document.fonts.ready) { document.fonts.ready.then(refit); }
-          if (typeof ResizeObserver !== 'undefined') {
-            try { new ResizeObserver(refit).observe(document.documentElement); } catch (e) {}
-          }
-          requestAnimationFrame(refit);
-          setTimeout(refit, 80);
-          setTimeout(refit, 280);
-          setTimeout(refit, 700);
+          window.__icebriefFit = cleanTransform;
+          cleanTransform();
+          document.addEventListener('DOMContentLoaded', cleanTransform);
+          window.addEventListener('load', cleanTransform);
+          window.addEventListener('resize', cleanTransform);
+          setTimeout(cleanTransform, 100);
         })();
         </script>
         """
@@ -646,6 +644,7 @@ struct DigestPosterWebView: UIViewRepresentable {
                     }
                     let patched = DigestPosterWebView.patchHTMLForNativeReader(html)
                     guard let webView, !Task.isCancelled else { return }
+                    (webView as? PosterAutoFitWebView)?.applyPageZoomForCurrentWidth()
                     webView.loadHTMLString(patched, baseURL: url)
                 } catch {
                     guard !Task.isCancelled, let self else { return }
@@ -657,6 +656,7 @@ struct DigestPosterWebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            (webView as? PosterAutoFitWebView)?.applyPageZoomForCurrentWidth()
             webView.evaluateJavaScript("window.__icebriefFit && window.__icebriefFit();", completionHandler: nil)
             onErrorChange?(nil)
             onLoadingChange(false)
