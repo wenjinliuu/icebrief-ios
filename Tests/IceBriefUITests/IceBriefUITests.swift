@@ -215,10 +215,16 @@ final class IceBriefUITests: XCTestCase {
             optionReportCard.tap()
             let reportDone = app.buttons["daily_report_done_button"]
             if reportDone.waitForExistence(timeout: 6) {
-                // Wait for WKWebView poster content to settle before screenshot
+                // Verify real WKWebView poster content rendered (never blank white)
                 let webText = app.webViews.staticTexts.firstMatch
-                _ = webText.waitForExistence(timeout: 8)
+                XCTAssertTrue(webText.waitForExistence(timeout: 12), "期权日报 WebView 正文未渲染")
                 capture("08c_daily_report_option")
+                let premarketTab = app.buttons["盘前"]
+                if premarketTab.waitForExistence(timeout: 3) {
+                    premarketTab.tap()
+                    _ = app.webViews.staticTexts.firstMatch.waitForExistence(timeout: 10)
+                    capture("08e_daily_report_premarket")
+                }
                 reportDone.tap()
             }
         }

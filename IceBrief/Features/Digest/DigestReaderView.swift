@@ -463,85 +463,215 @@ final class DigestPosterWebController {
     }
 }
 
+/// Subclass that re-runs responsive poster scaling whenever SwiftUI assigns or changes `WKWebView` bounds.
+private final class PosterAutoFitWebView: WKWebView {
+    private var lastFitWidth: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = bounds.width
+        if w > 40 && abs(w - lastFitWidth) > 1 {
+            lastFitWidth = w
+            evaluateJavaScript("window.__icebriefFit && window.__icebriefFit();", completionHandler: nil)
+        }
+    }
+}
+
 struct DigestPosterWebView: UIViewRepresentable {
     let url: URL
     let controller: DigestPosterWebController
+    var reloadToken: Int = 0
     let onLoadingChange: (Bool) -> Void
+    var onErrorChange: ((String?) -> Void)? = nil
     let onExternalLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onLoadingChange: onLoadingChange, onExternalLink: onExternalLink)
+        Coordinator(onLoadingChange: onLoadingChange, onErrorChange: onErrorChange, onExternalLink: onExternalLink)
     }
 
     func makeUIView(context: Context) -> WKWebView {
-        let userContent = WKUserContentController()
-        let injectJS = """
-        (function(){
-          var st = document.createElement('style');
-          st.textContent = [
-            '#g-bar, .g-bar, .pf-top, .pf-sec, .pf-tab, .bar, .nav, .dock, .float-bar, [data-pf-chrome] { display: none !important; }',
-            'html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; }',
-            '.wrap { padding: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; }',
-            '.frame { border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; box-shadow: none !important; background: #ffffff !important; }',
-            '.poster { padding-top: 28px !important; padding-bottom: 96px !important; }',
-            '.icebrief-report-footer { margin: 16px 16px 128px !important; border-radius: 14px !important; border: 1px solid #eceef5 !important; }'
-          ].join('\\n');
-          (document.head || document.documentElement).appendChild(st);
-          setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60);
-          setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 320);
-        })();
-        """
-        userContent.addUserScript(WKUserScript(source: injectJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-
         let config = WKWebViewConfiguration()
-        config.userContentController = userContent
         config.allowsInlineMediaPlayback = true
 
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = PosterAutoFitWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
         webView.navigationDelegate = context.coordinator
         webView.isOpaque = true
         webView.backgroundColor = .white
         webView.scrollView.backgroundColor = .white
         webView.scrollView.showsHorizontalScrollIndicator = false
-        webView.scrollView.minimumZoomScale = 1.0
-        webView.scrollView.maximumZoomScale = 3.0
-        webView.scrollView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 92, right: 0)
+        webView.scrollView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 96, right: 0)
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         controller.webView = webView
-        context.coordinator.loadedURL = url
-        webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20))
+        context.coordinator.load(url: url, reloadToken: reloadToken, into: webView)
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         controller.webView = webView
-        if context.coordinator.loadedURL != url {
-            context.coordinator.loadedURL = url
-            onLoadingChange(true)
-            webView.load(URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20))
+        context.coordinator.onLoadingChange = onLoadingChange
+        context.coordinator.onErrorChange = onErrorChange
+        context.coordinator.onExternalLink = onExternalLink
+        if context.coordinator.loadedURL != url || context.coordinator.loadedToken != reloadToken {
+            context.coordinator.load(url: url, reloadToken: reloadToken, into: webView)
         }
     }
 
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.cancel()
+        uiView.navigationDelegate = nil
+    }
+
+    /// Patches the remote report/digest HTML for seamless native iOS edge-to-edge display:
+    /// - Strips redundant external `html2canvas` script (native PDF renderer handles 2× export)
+    /// - Removes web nav bars & `.frame` chrome borders so posters flow edge-to-edge on white
+    /// - Installs a bulletproof `window.__icebriefFit()` + `ResizeObserver` so `.frame` never collapses to `scale(0)`
+    nonisolated static func patchHTMLForNativeReader(_ rawHTML: String) -> String {
+        var html = rawHTML
+        // Strip external html2canvas script tag so offline/slow CDN never stalls DOM load
+        if let regex = try? NSRegularExpression(
+            pattern: "<script[^>]*html2canvas[^>]*>\\s*</script>",
+            options: [.caseInsensitive]
+        ) {
+            let range = NSRange(html.startIndex..., in: html)
+            html = regex.stringByReplacingMatches(in: html, options: [], range: range, withTemplate: "")
+        }
+
+        let appStyle = """
+        <style id="icebrief-native-reader-v10">
+        #g-bar, .g-bar, .pf-top, .pf-sec, .pf-tab, .bar, .nav, .dock, .float-bar, .vsw, [data-pf-chrome] { display: none !important; }
+        html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; width: 100% !important; }
+        .wrap { padding: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; }
+        .frame { border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; box-shadow: none !important; background: #ffffff !important; }
+        .frame[hidden] { display: none !important; }
+        .poster { padding-top: 28px !important; padding-bottom: 56px !important; }
+        .icebrief-report-footer { margin: 14px 16px 116px !important; border-radius: 14px !important; border: 1px solid #eceef5 !important; }
+        </style>
+        """
+
+        let fitScript = """
+        <script id="icebrief-native-fit-v10">
+        (function(){
+          function refit(){
+            var vw = Math.max(document.documentElement.clientWidth || 0, window.innerWidth || 0);
+            if (!vw || vw < 40) return;
+            var frames = document.querySelectorAll('.frame');
+            for (var i = 0; i < frames.length; i++) {
+              var f = frames[i];
+              if (f.hidden) continue;
+              var p = f.querySelector(':scope > .poster') || f.firstElementChild;
+              if (!p) continue;
+              var pw = p.offsetWidth || 1080;
+              var s = Math.min(1, vw / pw);
+              if (s > 0.05) {
+                p.style.transformOrigin = '0 0';
+                p.style.transform = 'scale(' + s + ')';
+                var ph = Math.max(p.scrollHeight || 0, p.offsetHeight || 0);
+                if (ph > 0) f.style.height = Math.ceil(ph * s) + 'px';
+              }
+            }
+          }
+          window.__icebriefFit = refit;
+          refit();
+          document.addEventListener('DOMContentLoaded', refit);
+          window.addEventListener('load', refit);
+          window.addEventListener('resize', refit);
+          if (document.fonts && document.fonts.ready) { document.fonts.ready.then(refit); }
+          if (typeof ResizeObserver !== 'undefined') {
+            try { new ResizeObserver(refit).observe(document.documentElement); } catch (e) {}
+          }
+          requestAnimationFrame(refit);
+          setTimeout(refit, 80);
+          setTimeout(refit, 280);
+          setTimeout(refit, 700);
+        })();
+        </script>
+        """
+
+        if let headRange = html.range(of: "</head>", options: .caseInsensitive) {
+            html.insert(contentsOf: appStyle, at: headRange.lowerBound)
+        } else {
+            html = appStyle + html
+        }
+
+        if let bodyRange = html.range(of: "</body>", options: .caseInsensitive) {
+            html.insert(contentsOf: fitScript, at: bodyRange.lowerBound)
+        } else {
+            html += fitScript
+        }
+        return html
+    }
+
+    @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
         var loadedURL: URL?
-        let onLoadingChange: (Bool) -> Void
-        let onExternalLink: (URL) -> Void
+        var loadedToken: Int = -1
+        var onLoadingChange: (Bool) -> Void
+        var onErrorChange: ((String?) -> Void)?
+        var onExternalLink: (URL) -> Void
+        private var fetchTask: Task<Void, Never>?
 
-        init(onLoadingChange: @escaping (Bool) -> Void, onExternalLink: @escaping (URL) -> Void) {
+        init(
+            onLoadingChange: @escaping (Bool) -> Void,
+            onErrorChange: ((String?) -> Void)?,
+            onExternalLink: @escaping (URL) -> Void
+        ) {
             self.onLoadingChange = onLoadingChange
+            self.onErrorChange = onErrorChange
             self.onExternalLink = onExternalLink
         }
 
+        func cancel() {
+            fetchTask?.cancel()
+            fetchTask = nil
+        }
+
+        func load(url: URL, reloadToken: Int, into webView: WKWebView) {
+            loadedURL = url
+            loadedToken = reloadToken
+            fetchTask?.cancel()
+            onErrorChange?(nil)
+            onLoadingChange(true)
+
+            fetchTask = Task { [weak self, weak webView] in
+                do {
+                    var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 18)
+                    req.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
+                    let (data, response) = try await URLSession.shared.data(for: req)
+                    guard !Task.isCancelled else { return }
+                    if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                        throw URLError(.badServerResponse)
+                    }
+                    guard let html = String(data: data, encoding: .utf8), !html.isEmpty else {
+                        throw URLError(.cannotDecodeContentData)
+                    }
+                    let patched = DigestPosterWebView.patchHTMLForNativeReader(html)
+                    guard let webView, !Task.isCancelled else { return }
+                    webView.loadHTMLString(patched, baseURL: url)
+                } catch {
+                    guard !Task.isCancelled, let self else { return }
+                    if (error as? URLError)?.code == .cancelled { return }
+                    self.onLoadingChange(false)
+                    self.onErrorChange?("报告加载失败，请检查网络后重试")
+                }
+            }
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.evaluateJavaScript("window.__icebriefFit && window.__icebriefFit();", completionHandler: nil)
+            onErrorChange?(nil)
             onLoadingChange(false)
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code == NSURLErrorCancelled { return }
             onLoadingChange(false)
+            onErrorChange?("页面渲染中断，轻点重试")
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            if (error as NSError).code == NSURLErrorCancelled { return }
             onLoadingChange(false)
+            onErrorChange?("无法连接报告服务器，请稍后重试")
         }
 
         func webView(

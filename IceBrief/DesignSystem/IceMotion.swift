@@ -162,8 +162,27 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                     .padding(.horizontal, 10)
                     .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .background {
-                        if isSelected {
-                            let thumb = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        if disableAnim {
+                            // Always-present non-inserting thumb prevents SwiftUI implicit opacity transition lag on tab switch
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(isSelected ? Color.white : Color.clear)
+                                .shadow(
+                                    color: isSelected
+                                        ? Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.08)
+                                        : .clear,
+                                    radius: 4,
+                                    x: 0,
+                                    y: 1.5
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(
+                                            isSelected ? IceHue.sky.pillBorder.opacity(0.82) : Color.clear,
+                                            lineWidth: 0.75
+                                        )
+                                )
+                        } else if isSelected {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(Color.white)
                                 .shadow(
                                     color: Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.08),
@@ -173,14 +192,13 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(IceHue.sky.pillBorder.opacity(0.75), lineWidth: 0.75)
+                                        .strokeBorder(IceHue.sky.pillBorder.opacity(0.82), lineWidth: 0.75)
                                 )
-                            if disableAnim {
-                                thumb
-                            } else {
-                                thumb.matchedGeometryEffect(id: "ice_segment_thumb", in: segNS)
-                            }
+                                .matchedGeometryEffect(id: "ice_segment_thumb", in: segNS)
                         }
+                    }
+                    .transaction { tx in
+                        if disableAnim { tx.animation = nil }
                     }
                 }
                 .buttonStyle(.plain)

@@ -11,13 +11,13 @@ import UIKit
 public struct CrystalThermalProfile: Equatable, Sendable {
     public let temperature: Double
     public let band: IceThermalBand
-    /// Outer glass subtle tint RGB (0...1)
+    /// Subtle sRGB tint across crystal-clear flat glass panes (0...1)
     public let shellTint: SIMD3<Float>
-    /// Crisp high-contrast jewel bevel edge RGB (makes clear crystal pop vividly against white!)
+    /// High-contrast sRGB jewel refraction tint along all 12 beveled cube edges (pops crisply on white!)
     public let rimTint: SIMD3<Float>
-    /// Inner translucent crystal nucleus rich color RGB (0...1)
+    /// Rich saturated sRGB nucleus color (0...1)
     public let coreColor: SIMD3<Float>
-    /// Inner nucleus bright luminous center RGB (0...1)
+    /// Luminous sRGB nucleus inner glow (0...1)
     public let coreGlow: SIMD3<Float>
     /// Soft radial aura color for frameless Hero backdrop
     public let auraHex: Int
@@ -41,61 +41,61 @@ public struct CrystalThermalProfile: Equatable, Sendable {
         }
 
         let stops: [Stop] = [
-            // -50° Deep Freeze: vivid sapphire-ice diamond crystal
+            // -50° Deep Freeze: vivid sapphire-cobalt diamond crystal
             Stop(
                 temp: -50,
-                shell: SIMD3(0.76, 0.90, 1.00),
-                rim: SIMD3(0.20, 0.52, 0.96),
-                core: SIMD3(0.14, 0.44, 0.96),
-                glow: SIMD3(0.56, 0.82, 1.00)
+                shell: SIMD3(0.72, 0.87, 1.00),
+                rim: SIMD3(0.14, 0.44, 0.96),
+                core: SIMD3(0.12, 0.40, 0.95),
+                glow: SIMD3(0.48, 0.78, 1.00)
             ),
-            // -22° Hard Frost: luminous glacier cobalt-sky
+            // -22° Hard Frost: electric glacier azure
             Stop(
                 temp: -22,
-                shell: SIMD3(0.80, 0.93, 1.00),
-                rim: SIMD3(0.18, 0.62, 0.98),
-                core: SIMD3(0.14, 0.58, 0.97),
-                glow: SIMD3(0.60, 0.88, 1.00)
+                shell: SIMD3(0.76, 0.91, 1.00),
+                rim: SIMD3(0.10, 0.56, 0.96),
+                core: SIMD3(0.10, 0.54, 0.96),
+                glow: SIMD3(0.50, 0.84, 1.00)
             ),
-            // -10° Light Chill: crisp sky crystal
+            // -10° Light Chill: pure borosilicate sky-cerulean diamond
             Stop(
                 temp: -10,
-                shell: SIMD3(0.84, 0.96, 1.00),
-                rim: SIMD3(0.16, 0.70, 0.98),
-                core: SIMD3(0.14, 0.70, 0.98),
-                glow: SIMD3(0.64, 0.93, 1.00)
+                shell: SIMD3(0.78, 0.94, 1.00),
+                rim: SIMD3(0.10, 0.65, 0.96),
+                core: SIMD3(0.12, 0.66, 0.97),
+                glow: SIMD3(0.56, 0.91, 1.00)
             ),
-            // 0° Ice Point: diamond seafoam-aqua clarity
+            // 0° Ice Point: diamond emerald-aqua clarity
             Stop(
                 temp: 0,
-                shell: SIMD3(0.82, 0.98, 0.96),
-                rim: SIMD3(0.08, 0.72, 0.69),
-                core: SIMD3(0.07, 0.76, 0.72),
-                glow: SIMD3(0.56, 0.96, 0.93)
+                shell: SIMD3(0.76, 0.97, 0.94),
+                rim: SIMD3(0.05, 0.70, 0.66),
+                core: SIMD3(0.06, 0.73, 0.68),
+                glow: SIMD3(0.48, 0.95, 0.90)
             ),
-            // +10° Early Thaw: sunlit honey-gold crystal
+            // +10° Early Thaw: sunlit honey-amber crystal
             Stop(
                 temp: 10,
-                shell: SIMD3(1.00, 0.94, 0.84),
-                rim: SIMD3(0.95, 0.58, 0.14),
-                core: SIMD3(0.99, 0.58, 0.14),
-                glow: SIMD3(1.00, 0.86, 0.54)
+                shell: SIMD3(1.00, 0.93, 0.78),
+                rim: SIMD3(0.94, 0.55, 0.08),
+                core: SIMD3(0.98, 0.56, 0.10),
+                glow: SIMD3(1.00, 0.84, 0.44)
             ),
             // +24° Warming: glowing sunset-coral quartz
             Stop(
                 temp: 24,
-                shell: SIMD3(1.00, 0.90, 0.84),
-                rim: SIMD3(0.96, 0.40, 0.22),
-                core: SIMD3(0.98, 0.40, 0.22),
-                glow: SIMD3(1.00, 0.76, 0.58)
+                shell: SIMD3(1.00, 0.88, 0.80),
+                rim: SIMD3(0.96, 0.36, 0.16),
+                core: SIMD3(0.97, 0.38, 0.18),
+                glow: SIMD3(1.00, 0.72, 0.48)
             ),
-            // +50° Boiling: incandescent ruby-peach crystal
+            // +50° Boiling: incandescent ruby-crimson crystal
             Stop(
                 temp: 50,
-                shell: SIMD3(1.00, 0.86, 0.86),
-                rim: SIMD3(0.92, 0.22, 0.32),
-                core: SIMD3(0.95, 0.24, 0.34),
-                glow: SIMD3(1.00, 0.66, 0.64)
+                shell: SIMD3(1.00, 0.84, 0.84),
+                rim: SIMD3(0.90, 0.18, 0.28),
+                core: SIMD3(0.94, 0.20, 0.32),
+                glow: SIMD3(1.00, 0.58, 0.58)
             ),
         ]
 
@@ -115,21 +115,21 @@ public struct CrystalThermalProfile: Equatable, Sendable {
             a + (b - a) * f
         }
 
-        let frostStrength = Float(min(max((-t - 10.0) / 30.0, 0.0), 1.0))
-        let dropletStrength = Float(min(max((t - 4.0) / 14.0, 0.0), 1.0))
-        let meltPoolStrength = Float(min(max((t - 12.0) / 18.0, 0.0), 1.0))
-        let steamStrength = Float(min(max((t - 26.0) / 18.0, 0.0), 1.0))
-        let bubbleSpeed = Float(0.25 + min(max((t + 20.0) / 70.0, 0.0), 1.0) * 1.45)
+        let frostStrength = Float(min(max((-t - 12.0) / 28.0, 0.0), 1.0))
+        let dropletStrength = Float(min(max((t - 4.0) / 10.0, 0.0), 1.0))
+        let meltPoolStrength = Float(min(max((t - 13.0) / 14.0, 0.0), 1.0))
+        let steamStrength = Float(min(max((t - 26.0) / 14.0, 0.0), 1.0))
+        let bubbleSpeed = Float(0.28 + min(max((t + 20.0) / 70.0, 0.0), 1.0) * 1.65)
 
         let auraHex: Int = {
             switch band {
-            case .deepFreeze: return 0x3170F2
-            case .hardFrost: return 0x1696F0
-            case .lightChill: return 0x38B6FF
-            case .icePoint: return 0x0EC0B4
-            case .earlyThaw: return 0xFF9F1A
-            case .warming: return 0xFF6A36
-            case .boiling: return 0xF04458
+            case .deepFreeze: return 0x2A66EE
+            case .hardFrost: return 0x1690F0
+            case .lightChill: return 0x2EB2FF
+            case .icePoint: return 0x0CBEB0
+            case .earlyThaw: return 0xFF9814
+            case .warming: return 0xFF622E
+            case .boiling: return 0xEE3C52
             }
         }()
 
@@ -202,15 +202,28 @@ final class CrystalGyroProvider: @unchecked Sendable {
     }
 }
 
-// MARK: - Procedural Optical Crystal Meshes & Direct-Control Metal Fragment Shaders
+// MARK: - Procedural Cut-Crystal Meshes & Exact sRGB-Premultiplied Metal Fragment Shaders
 
 private enum CrystalAssets {
-    /// Procedurally sculpted superellipsoid chamfered crystal cube (crisp optical bevels + smooth analytical normals).
+    /// Minimal 2×2 white texture so SceneKit guarantees `_surface.diffuseTexcoord` is bound in `.fragment` shaders.
+    static let white2x2Image: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2), format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+    }()
+
+    /// Procedurally sculpted artisan cut-crystal superellipsoid cube with analytical 12-edge/8-corner bevel mask baked into UV.x.
+    /// - `uv.x`: `0.0` on flat glass faces, `1.0` sharply along all 12 chamfered cube edges & 8 diamond corners
+    /// - `uv.y`: `1.0` on top face, `0.5` on side faces, `0.0` on bottom face
     static func makeSuperellipsoidGeometry(
         radius: Float,
         exponent: Float,
-        uSegments: Int = 48,
-        vSegments: Int = 34,
+        uSegments: Int = 56,
+        vSegments: Int = 40,
         organicRipple: Float = 0.0
     ) -> SCNGeometry {
         func spow(_ val: Float, _ e: Float) -> Float {
@@ -225,7 +238,7 @@ private enum CrystalAssets {
         normals.reserveCapacity((uSegments + 1) * (vSegments + 1))
         uvs.reserveCapacity((uSegments + 1) * (vSegments + 1))
 
-        let normExp = max(0.25, 2.0 - exponent)
+        let normExp = max(0.22, 2.0 - exponent)
 
         for iv in 0...vSegments {
             let vf = Float(iv) / Float(vSegments)
@@ -261,9 +274,15 @@ private enum CrystalAssets {
                 ny /= len
                 nz /= len
 
+                // Exact analytical 12-edge & 8-corner chamfer detector in object space:
+                // 0.0 on the 6 flat cube faces, 0.5 along the 12 edges, 1.0 at the 8 corners!
+                let edgeMix = abs(nx * ny) + abs(ny * nz) + abs(nz * nx)
+                let bevelU = min(max(edgeMix * 2.25, 0.0), 1.0)
+                let topV = min(max(ny * 0.5 + 0.5, 0.0), 1.0)
+
                 vertices.append(SCNVector3(px, py, pz))
                 normals.append(SCNVector3(nx, ny, nz))
-                uvs.append(CGPoint(x: CGFloat(uf), y: CGFloat(vf)))
+                uvs.append(CGPoint(x: CGFloat(bevelU), y: CGFloat(topV)))
             }
         }
 
@@ -299,28 +318,31 @@ private enum CrystalAssets {
     }
 
     static func makeVaporRibbon(height: Float, sway: Float, phase: Float) -> SCNGeometry {
-        let segs = 22
-        let widthBase: Float = 0.052
+        let segs = 24
+        let widthBase: Float = 0.086
         var verts: [SCNVector3] = []
         var norms: [SCNVector3] = []
+        var uvs: [CGPoint] = []
         var indices: [UInt32] = []
 
         for i in 0...segs {
             let t = Float(i) / Float(segs)
             let y = t * height
             let taper = sin(t * Float.pi)
-            let w = widthBase * (0.18 + 0.82 * taper)
-            let cx = sin(t * 4.4 + phase) * sway * (0.25 + 0.75 * t)
-            let cz = cos(t * 3.8 + phase) * sway * 0.65 * (0.25 + 0.75 * t)
-            let angle = t * 2.2 + phase
+            let w = widthBase * (0.20 + 0.80 * taper)
+            let cx = sin(t * 4.6 + phase) * sway * (0.22 + 0.78 * t)
+            let cz = cos(t * 3.8 + phase) * sway * 0.55 * (0.22 + 0.78 * t)
+            let angle = t * 2.0 + phase
             let dx = cos(angle) * w
             let dz = sin(angle) * w
 
             verts.append(SCNVector3(cx - dx, y, cz - dz))
             verts.append(SCNVector3(cx + dx, y, cz + dz))
-            let n = SCNVector3(-sin(angle), 0.15, cos(angle))
+            let n = SCNVector3(-sin(angle), 0.18, cos(angle))
             norms.append(n)
             norms.append(n)
+            uvs.append(CGPoint(x: 0.0, y: CGFloat(t)))
+            uvs.append(CGPoint(x: 1.0, y: CGFloat(t)))
         }
 
         for i in 0..<segs {
@@ -330,47 +352,53 @@ private enum CrystalAssets {
 
         let vSrc = SCNGeometrySource(vertices: verts)
         let nSrc = SCNGeometrySource(normals: norms)
+        let uvSrc = SCNGeometrySource(textureCoordinates: uvs)
         let elem = SCNGeometryElement(indices: indices, primitiveType: .triangles)
-        return SCNGeometry(sources: [vSrc, nSrc], elements: [elem])
+        return SCNGeometry(sources: [vSrc, nSrc, uvSrc], elements: [elem])
     }
 
+    /// Crisp artisan-cut borosilicate cube (`exponent = 0.25` gives planar optical windows + sharp diamond bevels).
     static let outerShellGeometry: SCNGeometry = makeSuperellipsoidGeometry(
         radius: 0.96,
-        exponent: 0.34,
-        uSegments: 48,
-        vSegments: 34,
-        organicRipple: 0.007
+        exponent: 0.25,
+        uSegments: 56,
+        vSegments: 40,
+        organicRipple: 0.004
     )
 
     static let innerCoreGeometry: SCNGeometry = makeSuperellipsoidGeometry(
-        radius: 0.57,
-        exponent: 0.50,
-        uSegments: 36,
-        vSegments: 26,
-        organicRipple: 0.014
+        radius: 0.55,
+        exponent: 0.42,
+        uSegments: 40,
+        vSegments: 28,
+        organicRipple: 0.012
     )
 
-    /// Direct `.fragment` shader for INNER BACK-FACE glass walls (gives thick refractive crystal depth behind the core!).
+    /// Direct `.fragment` shader for INNER BACK-FACE glass walls.
+    /// Uses inverse-gamma premultiplication `pow(col * alpha, 2.2)` so transparent `BGRA8Unorm_sRGB` `CAMetalLayer`
+    /// composites with ZERO milky white halo over light backgrounds — showing crisp internal back-wall bevel refraction!
     static let outerBackFragmentShader: String = """
     #pragma arguments
     float3 u_tintColor;
     float3 u_rimColor;
     float2 u_gyroShift;
     #pragma body
-    float3 n = normalize(-_surface.normal);
+    float bevel = _surface.diffuseTexcoord.x;
+    float3 n = normalize(_surface.normal);
     float3 v = normalize(_surface.view);
-    float ndotv = clamp(dot(n, v), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, 2.0);
-    float bevel = pow(1.0 - ndotv, 4.2);
+    float ndotv = abs(dot(n, v));
+    float fresnel = pow(1.0 - ndotv, 2.8);
+    float backEdge = smoothstep(0.24, 0.88, bevel);
 
-    float3 col = mix(u_tintColor, u_rimColor, 0.35 + fresnel * 0.55);
-    col = mix(col, float3(1.0, 1.0, 1.0), bevel * 0.25);
-    float alpha = clamp(0.11 + fresnel * 0.34 + bevel * 0.18, 0.10, 0.56);
-    _output.color = float4(col * alpha, alpha);
+    float3 col = mix(u_tintColor, u_rimColor * 0.92, 0.45 + backEdge * 0.50);
+    float alpha = clamp(0.02 + backEdge * 0.26 + fresnel * 0.16, 0.015, 0.42);
+    float3 premul = clamp(col * alpha, 0.0001, 1.0);
+    _output.color = float4(pow(premul, float3(2.2)), alpha);
     """
 
-    /// Direct `.fragment` shader for OUTER FRONT-FACE borosilicate diamond crystal with prismatic Fresnel & gyro studio speculars.
-    /// Zero PBR overexposure — exact pixel-level glass transparency (`alpha ~ 0.08` on flat faces, crisp jewel rim & specular on bevels!).
+    /// Direct `.fragment` shader for OUTER FRONT-FACE diamond borosilicate optical glass:
+    /// - Flat cube faces stay crystal-clear (`alpha ~ 0.04`) with a live gyro-reactive studio reflection streak
+    /// - All 12 chamfered cube edges & 8 corners glow with razor-sharp chromatic glass refraction + prismatic dispersion + white diamond highlights!
     static let outerFrontFragmentShader: String = """
     #pragma arguments
     float3 u_tintColor;
@@ -378,72 +406,96 @@ private enum CrystalAssets {
     float2 u_gyroShift;
     float u_frost;
     #pragma body
+    float bevel = _surface.diffuseTexcoord.x;
+    float topCatch = _surface.diffuseTexcoord.y;
+
     float3 n = normalize(_surface.normal);
     float3 v = normalize(_surface.view);
     float ndotv = clamp(dot(n, v), 0.0, 1.0);
-    float fresnel = pow(1.0 - ndotv, 2.1);
-    float sharpRim = pow(1.0 - ndotv, 4.8);
+    float fresnel = pow(1.0 - ndotv, 2.4);
+    float silhouette = pow(1.0 - ndotv, 4.4);
 
-    // Subtle facet plane shading so the 3 visible cube faces have distinct optical luminance
-    float topCatch = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
-    float sideDiff = clamp(n.x * 0.5 + 0.5, 0.0, 1.0);
+    // Analytical 12-edge & 8-corner bevel bands
+    float edgeBand = smoothstep(0.16, 0.78, bevel);
+    float edgeCrest = pow(smoothstep(0.34, 0.96, bevel), 1.45);
+    float flatMask = 1.0 - edgeBand;
 
-    // Three studio softbox reflections driven LIVE by iPhone gyroscope tilt
-    float3 l1 = normalize(float3(0.42 + u_gyroShift.x * 0.72, 0.76 + u_gyroShift.y * 0.58, 0.50));
-    float spec1 = pow(clamp(dot(n, normalize(l1 + v)), 0.0, 1.0), 86.0);
-    float broad1 = pow(clamp(dot(n, normalize(l1 + v)), 0.0, 1.0), 14.0);
+    // Three studio softbox lights driven LIVE by iPhone gyroscope tilt
+    float3 l1 = normalize(float3(0.46 + u_gyroShift.x * 0.78, 0.78 + u_gyroShift.y * 0.62, 0.44));
+    float spec1 = pow(clamp(dot(n, normalize(l1 + v)), 0.0, 1.0), 72.0);
+    float faceSheen = pow(clamp(dot(n, normalize(l1 + v)), 0.0, 1.0), 16.0) * flatMask;
 
-    float3 l2 = normalize(float3(-0.68 - u_gyroShift.x * 0.52, 0.22 + u_gyroShift.y * 0.42, 0.70));
-    float spec2 = pow(clamp(dot(n, normalize(l2 + v)), 0.0, 1.0), 44.0);
+    float3 l2 = normalize(float3(-0.72 - u_gyroShift.x * 0.56, 0.26 + u_gyroShift.y * 0.46, 0.64));
+    float spec2 = pow(clamp(dot(n, normalize(l2 + v)), 0.0, 1.0), 42.0);
 
-    float3 l3 = normalize(float3(0.18 - u_gyroShift.y * 0.38, -0.78, 0.60));
-    float spec3 = pow(clamp(dot(n, normalize(l3 + v)), 0.0, 1.0), 26.0);
+    float3 l3 = normalize(float3(0.20 - u_gyroShift.y * 0.42, -0.78, 0.58));
+    float spec3 = pow(clamp(dot(n, normalize(l3 + v)), 0.0, 1.0), 28.0);
 
-    // Prismatic optical rainbow dispersion along razor-sharp grazing edges
-    float phase = n.x * 2.8 + n.y * 2.1 + u_gyroShift.x * 2.4 + u_gyroShift.y * 1.8;
+    // Live gyro-reactive prismatic rainbow dispersion concentrated on beveled crystal edges
+    float phase = n.x * 3.4 + n.y * 2.5 + u_gyroShift.x * 3.0 + u_gyroShift.y * 2.2;
     float3 prism = float3(
-        0.52 + 0.48 * sin(phase),
-        0.64 + 0.36 * sin(phase + 2.094),
-        0.78 + 0.22 * sin(phase + 4.188)
+        0.55 + 0.45 * sin(phase),
+        0.65 + 0.35 * sin(phase + 2.094),
+        0.82 + 0.18 * sin(phase + 4.188)
     );
 
-    // Crystal glass color: crisp translucent tint in faces, vivid jewel rim + prismatic edge on bevels, pure white studio highlights
-    float3 faceCol = mix(u_tintColor * (0.90 + 0.10 * topCatch), u_rimColor, 0.20 + (1.0 - sideDiff) * 0.14);
-    float3 rimCol = mix(u_rimColor * 0.86, prism, 0.38);
-    float3 col = mix(faceCol, rimCol, clamp(fresnel * 1.15, 0.0, 1.0));
-    col = mix(col, float3(1.0, 1.0, 1.0), clamp(spec1 * 1.0 + spec2 * 0.62 + spec3 * 0.32 + broad1 * 0.30 + sharpRim * 0.32, 0.0, 0.96));
-    col = mix(col, float3(0.86, 0.95, 1.0), u_frost * (0.20 + fresnel * 0.25));
+    // Delicate top-face sky luminance vs clear tinted side planes
+    float3 faceCol = mix(u_tintColor, float3(1.0, 1.0, 1.0), topCatch * 0.35);
+    // Rich high-contrast borosilicate edge refraction so the cube silhouette is unmistakable on pure white
+    float3 bevelCol = mix(u_rimColor * 0.88, prism, 0.26 * edgeCrest);
+    float3 col = mix(faceCol, bevelCol, clamp(edgeBand * 0.92 + fresnel * 0.55, 0.0, 1.0));
 
-    // Flat faces stay diamond-transparent (alpha ~ 0.08..0.14) so inner glowing core & 3D bubbles shine cleanly right through!
-    float alpha = clamp(0.08 + fresnel * 0.62 + sharpRim * 0.28 + spec1 * 0.88 + spec2 * 0.42 + broad1 * 0.16 + u_frost * 0.16, 0.08, 0.94);
-    _output.color = float4(col * alpha, alpha);
+    // Crisp pure-white diamond specular glints along edges + studio window reflection
+    float whiteGlint = clamp(spec1 * 1.15 + spec2 * 0.68 + spec3 * 0.36 + faceSheen * 0.55 + edgeCrest * topCatch * 0.42, 0.0, 0.96);
+    col = mix(col, float3(1.0, 1.0, 1.0), whiteGlint);
+    col = mix(col, float3(0.84, 0.94, 1.0), u_frost * (0.14 + edgeBand * 0.26));
+
+    // Flat faces: ultra-clear diamond glass (alpha ~ 0.045)
+    // 12 edges & 8 corners: crisp optical refraction & studio specular (alpha ~ 0.48..0.92)
+    float alpha = clamp(
+        0.042
+        + edgeBand * 0.44
+        + edgeCrest * 0.22
+        + fresnel * 0.26
+        + silhouette * 0.28
+        + faceSheen * 0.26
+        + spec1 * 0.88
+        + spec2 * 0.45
+        + u_frost * (0.06 + edgeBand * 0.18),
+        0.04,
+        0.95
+    );
+    float3 premul = clamp(col * alpha, 0.0001, 1.0);
+    _output.color = float4(pow(premul, float3(2.2)), alpha);
     """
 
-    /// Direct `.fragment` shader for the luminous suspended inner crystal nucleus (subsurface translucent glow + 3D depth).
+    /// Direct `.fragment` shader for the suspended luminous inner crystal nucleus (deep vibrant jewel core!).
     static let innerCoreFragmentShader: String = """
     #pragma arguments
     float3 u_coreColor;
     float3 u_coreGlow;
     float2 u_gyroShift;
     #pragma body
+    float bevel = _surface.diffuseTexcoord.x;
     float3 n = normalize(_surface.normal);
     float3 v = normalize(_surface.view);
     float ndotv = clamp(dot(n, v), 0.0, 1.0);
-    float rim = pow(1.0 - ndotv, 1.9);
+    float rim = pow(1.0 - ndotv, 1.85);
 
     float3 keyL = normalize(float3(0.45 + u_gyroShift.x * 0.55, 0.74 + u_gyroShift.y * 0.45, 0.52));
     float diff = clamp(dot(n, keyL) * 0.5 + 0.5, 0.0, 1.0);
-    float spec = pow(clamp(dot(n, normalize(keyL + v)), 0.0, 1.0), 42.0);
+    float spec = pow(clamp(dot(n, normalize(keyL + v)), 0.0, 1.0), 38.0);
 
-    // Translucent jewel interior: glowing luminous bright center, saturated sculpted edges (zero black shadows!)
-    float3 base = mix(u_coreColor * 0.80, u_coreGlow, pow(ndotv, 1.25) * 0.65 + diff * 0.35);
-    base = mix(base, u_coreColor * 0.68, rim * 0.52);
-    float3 col = mix(base, float3(1.0, 1.0, 1.0), clamp(spec * 0.72 + pow(ndotv, 3.2) * 0.14, 0.0, 0.88));
-    float alpha = clamp(0.84 + rim * 0.12, 0.82, 0.96);
-    _output.color = float4(col * alpha, alpha);
+    // Rich translucent gemstone interior: bright glowing core heart, deeply saturated faceted rim
+    float3 base = mix(u_coreColor * 0.82, u_coreGlow, pow(ndotv, 1.2) * 0.62 + diff * 0.28);
+    base = mix(base, u_coreColor * 0.62, clamp(rim * 0.55 + bevel * 0.25, 0.0, 0.78));
+    float3 col = mix(base, float3(1.0, 1.0, 1.0), clamp(spec * 0.72 + pow(ndotv, 3.6) * 0.18, 0.0, 0.88));
+    float alpha = clamp(0.86 + rim * 0.12, 0.84, 0.97);
+    float3 premul = clamp(col * alpha, 0.0001, 1.0);
+    _output.color = float4(pow(premul, float3(2.2)), alpha);
     """
 
-    /// Direct `.fragment` shader for glistening internal 3D air bubbles & surface water beads.
+    /// Direct `.fragment` shader for glistening internal 3D air bubbles.
     static let bubbleFragmentShader: String = """
     #pragma arguments
     float3 u_rimColor;
@@ -452,15 +504,35 @@ private enum CrystalAssets {
     float3 n = normalize(_surface.normal);
     float3 v = normalize(_surface.view);
     float ndotv = clamp(dot(n, v), 0.0, 1.0);
-    float rim = pow(1.0 - ndotv, 1.8);
+    float rim = pow(1.0 - ndotv, 1.6);
     float3 l = normalize(float3(0.45 + u_gyroShift.x * 0.5, 0.76 + u_gyroShift.y * 0.4, 0.52));
-    float spec = pow(clamp(dot(n, normalize(l + v)), 0.0, 1.0), 32.0);
-    float3 col = mix(u_rimColor * 0.85, float3(1.0, 1.0, 1.0), clamp(0.45 + spec * 0.85 + rim * 0.4, 0.0, 1.0));
-    float alpha = clamp(0.28 + rim * 0.55 + spec * 0.68, 0.25, 0.95);
-    _output.color = float4(col * alpha, alpha);
+    float spec = pow(clamp(dot(n, normalize(l + v)), 0.0, 1.0), 36.0);
+    float3 col = mix(u_rimColor * 0.85, float3(1.0, 1.0, 1.0), clamp(0.50 + spec * 0.90 + rim * 0.40, 0.0, 1.0));
+    float alpha = clamp(0.32 + rim * 0.52 + spec * 0.65, 0.28, 0.95);
+    float3 premul = clamp(col * alpha, 0.0001, 1.0);
+    _output.color = float4(pow(premul, float3(2.2)), alpha);
     """
 
-    /// Direct `.fragment` shader for faceted frost shards & blown-glass vapor ribbons.
+    /// High-contrast glistening water-droplet shader for Early Thaw / Warming outer condensation beads.
+    static let dropletFragmentShader: String = """
+    #pragma arguments
+    float3 u_rimColor;
+    float2 u_gyroShift;
+    #pragma body
+    float3 n = normalize(_surface.normal);
+    float3 v = normalize(_surface.view);
+    float ndotv = clamp(dot(n, v), 0.0, 1.0);
+    float rim = pow(1.0 - ndotv, 1.5);
+    float3 l = normalize(float3(0.42 + u_gyroShift.x * 0.5, 0.78 + u_gyroShift.y * 0.4, 0.52));
+    float spec = pow(clamp(dot(n, normalize(l + v)), 0.0, 1.0), 48.0);
+    float3 bodyCol = mix(float3(0.98, 0.96, 0.92), u_rimColor * 0.74, clamp(rim * 1.15, 0.0, 1.0));
+    float3 col = mix(bodyCol, float3(1.0, 1.0, 1.0), clamp(spec * 1.1, 0.0, 0.98));
+    float alpha = clamp(0.28 + rim * 0.68 + spec * 0.72, 0.26, 0.96);
+    float3 premul = clamp(col * alpha, 0.0001, 1.0);
+    _output.color = float4(pow(premul, float3(2.2)), alpha);
+    """
+
+    /// Direct `.fragment` shader for faceted frost shards, melt pool & blown-glass ascending vapor ribbons.
     static let accentCrystalFragmentShader: String = """
     #pragma arguments
     float3 u_coreColor;
@@ -469,18 +541,19 @@ private enum CrystalAssets {
     #pragma body
     float3 n = normalize(_surface.normal);
     float3 v = normalize(_surface.view);
-    float ndotv = clamp(dot(n, v), 0.0, 1.0);
-    float rim = pow(1.0 - ndotv, 1.8);
-    float3 l = normalize(float3(0.4, 0.75, 0.55));
-    float spec = pow(clamp(dot(n, normalize(l + v)), 0.0, 1.0), 28.0);
-    float3 col = mix(u_coreGlow, u_coreColor, 0.35 + rim * 0.45);
-    col = mix(col, float3(1.0, 1.0, 1.0), clamp(spec * 0.7 + rim * 0.35, 0.0, 0.92));
-    float alpha = clamp((0.42 + rim * 0.45 + spec * 0.35) * u_alphaScale, 0.0, 0.92);
-    _output.color = float4(col * alpha, alpha);
+    float ndotv = abs(dot(n, v));
+    float rim = pow(1.0 - ndotv, 1.7);
+    float3 l = normalize(float3(0.42, 0.76, 0.54));
+    float spec = pow(clamp(abs(dot(n, normalize(l + v))), 0.0, 1.0), 26.0);
+    float3 col = mix(u_coreColor * 0.85, u_coreGlow, 0.38 + (1.0 - rim) * 0.25);
+    col = mix(col, float3(1.0, 1.0, 1.0), clamp(spec * 0.65 + rim * 0.28, 0.0, 0.90));
+    float alpha = clamp((0.52 + rim * 0.42 + spec * 0.28) * u_alphaScale, 0.0, 0.94);
+    float3 premul = clamp(col * alpha, 0.0001, 1.0);
+    _output.color = float4(pow(premul, float3(2.2)), alpha);
     """
 
-    /// Soft radial colored caustic image for the floating ground reflection disc (zero shader texcoord dependency).
-    static func makeCausticImage(color: SIMD3<Float>, strength: Float = 0.30) -> UIImage {
+    /// Soft radial colored caustic image for the floating ground reflection disc.
+    static func makeCausticImage(color: SIMD3<Float>, strength: Float = 0.24) -> UIImage {
         let size = 128
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1.0
@@ -518,6 +591,7 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
     private let outerFrontMaterial = SCNMaterial()
     private let innerMaterial = SCNMaterial()
     private let bubbleMaterial = SCNMaterial()
+    private let dropletMaterial = SCNMaterial()
     private let frostMaterial = SCNMaterial()
     private let meltMaterial = SCNMaterial()
     private let steamMaterial = SCNMaterial()
@@ -529,8 +603,8 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
     // Rotation & inertial physics state
     private var userOrientation = simd_quatf(angle: 0, axis: SIMD3(0, 1, 0))
     private let restOrientation: simd_quatf = {
-        let qy = simd_quatf(angle: -0.62, axis: SIMD3(0, 1, 0))
-        let qx = simd_quatf(angle: 0.44, axis: SIMD3(1, 0, 0))
+        let qy = simd_quatf(angle: -0.60, axis: SIMD3(0, 1, 0))
+        let qx = simd_quatf(angle: 0.42, axis: SIMD3(1, 0, 0))
         return qx * qy
     }()
     private var angularVelocity = SIMD2<Float>(0, 0)
@@ -554,10 +628,11 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         fragment: String,
         cullMode: SCNCullMode = .back,
         doubleSided: Bool = false,
-        writesDepth: Bool = false
+        writesDepth: Bool = false,
+        bindTexcoord: Bool = false
     ) {
         m.lightingModel = .constant
-        m.diffuse.contents = UIColor.white
+        m.diffuse.contents = bindTexcoord ? CrystalAssets.white2x2Image : UIColor.white
         m.cullMode = cullMode
         m.isDoubleSided = doubleSided
         m.writesToDepthBuffer = writesDepth
@@ -572,11 +647,11 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
 
         let cameraNode = SCNNode()
         let camera = SCNCamera()
-        camera.fieldOfView = 32
+        camera.fieldOfView = 33
         camera.zNear = 0.2
         camera.zFar = 30
         cameraNode.camera = camera
-        cameraNode.position = SCNVector3(0, 0.06, 4.85)
+        cameraNode.position = SCNVector3(0, 0.12, 5.25)
         scene.rootNode.addChildNode(cameraNode)
 
         // 0. Soft colored optical caustic bounce underneath the floating crystal
@@ -584,7 +659,7 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         causticMaterial.isDoubleSided = true
         causticMaterial.writesToDepthBuffer = false
         causticMaterial.blendMode = .alpha
-        let causticPlane = SCNPlane(width: 2.5, height: 2.5)
+        let causticPlane = SCNPlane(width: 2.45, height: 2.45)
         causticPlane.materials = [causticMaterial]
         causticNode.geometry = causticPlane
         causticNode.eulerAngles = SCNVector3(-Float.pi / 2, 0, 0)
@@ -597,9 +672,14 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         pivotNode.simdOrientation = restOrientation
         scene.rootNode.addChildNode(pivotNode)
 
-        // 1. Back-face internal glass refraction pass (behind core!)
-        configureShaderMaterial(outerBackMaterial, fragment: CrystalAssets.outerBackFragmentShader, cullMode: .front, writesDepth: false)
-
+        // 1. Back-face internal glass refraction pass (crisp back 12 edges visible through the clear crystal!)
+        configureShaderMaterial(
+            outerBackMaterial,
+            fragment: CrystalAssets.outerBackFragmentShader,
+            cullMode: .front,
+            writesDepth: false,
+            bindTexcoord: true
+        )
         let backGeo = CrystalAssets.outerShellGeometry.copy() as! SCNGeometry
         backGeo.materials = [outerBackMaterial]
         outerBackNode.geometry = backGeo
@@ -607,8 +687,13 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         pivotNode.addChildNode(outerBackNode)
 
         // 2. Inner translucent glowing thermal crystal nucleus
-        configureShaderMaterial(innerMaterial, fragment: CrystalAssets.innerCoreFragmentShader, cullMode: .back, writesDepth: true)
-
+        configureShaderMaterial(
+            innerMaterial,
+            fragment: CrystalAssets.innerCoreFragmentShader,
+            cullMode: .back,
+            writesDepth: true,
+            bindTexcoord: true
+        )
         let innerGeo = CrystalAssets.innerCoreGeometry.copy() as! SCNGeometry
         innerGeo.materials = [innerMaterial]
         innerNode.geometry = innerGeo
@@ -616,18 +701,22 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         pivotNode.addChildNode(innerNode)
 
         // 3. 18 suspended 3D glistening internal air bubbles
-        configureShaderMaterial(bubbleMaterial, fragment: CrystalAssets.bubbleFragmentShader, cullMode: .back, writesDepth: false)
-
+        configureShaderMaterial(
+            bubbleMaterial,
+            fragment: CrystalAssets.bubbleFragmentShader,
+            cullMode: .back,
+            writesDepth: false
+        )
         let coords: [(Float, Float, Float, Float)] = [
-            (-0.46, 0.32, 0.56, 0.046), (0.42, 0.36, 0.48, 0.040),
-            (-0.24, -0.34, 0.62, 0.036), (0.52, -0.22, 0.44, 0.050),
-            (0.16, 0.58, -0.30, 0.038), (-0.54, -0.06, -0.36, 0.042),
-            (0.30, -0.50, -0.40, 0.036), (-0.18, 0.48, 0.54, 0.030),
-            (0.58, 0.16, -0.32, 0.034), (-0.40, -0.46, 0.28, 0.040),
-            (0.08, -0.14, 0.72, 0.034), (-0.58, 0.34, -0.14, 0.035),
-            (0.34, 0.58, 0.16, 0.028), (-0.10, -0.58, -0.28, 0.038),
-            (0.46, -0.40, 0.42, 0.028), (-0.34, 0.22, -0.60, 0.036),
-            (0.24, 0.18, 0.70, 0.026), (-0.42, 0.52, 0.22, 0.030),
+            (-0.46, 0.32, 0.56, 0.044), (0.42, 0.36, 0.48, 0.038),
+            (-0.24, -0.34, 0.62, 0.034), (0.52, -0.22, 0.44, 0.046),
+            (0.16, 0.58, -0.30, 0.036), (-0.54, -0.06, -0.36, 0.040),
+            (0.30, -0.50, -0.40, 0.034), (-0.18, 0.48, 0.54, 0.028),
+            (0.58, 0.16, -0.32, 0.032), (-0.40, -0.46, 0.28, 0.038),
+            (0.08, -0.14, 0.72, 0.032), (-0.58, 0.34, -0.14, 0.034),
+            (0.34, 0.58, 0.16, 0.026), (-0.10, -0.58, -0.28, 0.036),
+            (0.46, -0.40, 0.42, 0.028), (-0.34, 0.22, -0.60, 0.034),
+            (0.24, 0.18, 0.70, 0.026), (-0.42, 0.52, 0.22, 0.028),
         ]
         for (i, c) in coords.enumerated() {
             let sphere = SCNSphere(radius: CGFloat(c.3))
@@ -642,36 +731,36 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         pivotNode.addChildNode(bubbleGroup)
 
         // 4. Outer front-face diamond borosilicate optical glass shell
-        outerFrontMaterial.lightingModel = .constant
-        outerFrontMaterial.diffuse.contents = UIColor.white
-        outerFrontMaterial.cullMode = .back
-        outerFrontMaterial.writesToDepthBuffer = false
-        outerFrontMaterial.readsFromDepthBuffer = true
-        outerFrontMaterial.blendMode = .alpha
-        outerFrontMaterial.transparency = 0.99
-        outerFrontMaterial.shaderModifiers = [.fragment: CrystalAssets.outerFrontFragmentShader]
-
+        configureShaderMaterial(
+            outerFrontMaterial,
+            fragment: CrystalAssets.outerFrontFragmentShader,
+            cullMode: .back,
+            writesDepth: false,
+            bindTexcoord: true
+        )
         let frontGeo = CrystalAssets.outerShellGeometry.copy() as! SCNGeometry
         frontGeo.materials = [outerFrontMaterial]
         outerFrontNode.geometry = frontGeo
         outerFrontNode.renderingOrder = 4
         pivotNode.addChildNode(outerFrontNode)
 
-        // 5. Deep-freeze faceted sapphire crystal collar shards
-        frostMaterial.lightingModel = .constant
-        frostMaterial.diffuse.contents = UIColor.white
-        frostMaterial.writesToDepthBuffer = false
-        frostMaterial.blendMode = .alpha
-        frostMaterial.transparency = 0.99
-        frostMaterial.shaderModifiers = [.fragment: CrystalAssets.accentCrystalFragmentShader]
-
+        // 5. Deep-freeze / hard-frost faceted sapphire crystal collar shards (sculptural & bold!)
+        configureShaderMaterial(
+            frostMaterial,
+            fragment: CrystalAssets.accentCrystalFragmentShader,
+            cullMode: .back,
+            doubleSided: true,
+            writesDepth: false
+        )
         let shardSpecs: [(SIMD3<Float>, SIMD3<Float>, Float, Float)] = [
-            (SIMD3(-0.74, -0.68, 0.56), SIMD3(0.35, 0.2, 0.55), 0.48, 0.16),
-            (SIMD3(0.72, -0.66, 0.52), SIMD3(0.30, -0.2, -0.58), 0.44, 0.15),
-            (SIMD3(0.08, -0.80, 0.74), SIMD3(0.65, 0.0, -0.10), 0.38, 0.14),
-            (SIMD3(-0.66, -0.64, -0.62), SIMD3(-0.40, 0.2, 0.52), 0.42, 0.14),
-            (SIMD3(0.64, -0.66, -0.58), SIMD3(-0.36, -0.2, -0.52), 0.40, 0.14),
-            (SIMD3(-0.82, 0.54, 0.42), SIMD3(0.25, 0.0, 0.95), 0.30, 0.11),
+            (SIMD3(-0.84, -0.66, 0.56), SIMD3(0.32, 0.18, 0.62), 0.66, 0.21),
+            (SIMD3(0.84, -0.64, 0.52), SIMD3(0.28, -0.18, -0.64), 0.62, 0.20),
+            (SIMD3(0.06, -0.82, 0.80), SIMD3(0.68, 0.0, -0.08), 0.54, 0.19),
+            (SIMD3(-0.74, -0.64, -0.66), SIMD3(-0.42, 0.20, 0.58), 0.58, 0.19),
+            (SIMD3(0.72, -0.64, -0.62), SIMD3(-0.38, -0.20, -0.58), 0.56, 0.18),
+            (SIMD3(-0.92, 0.54, 0.46), SIMD3(0.22, 0.0, 1.05), 0.48, 0.16),
+            (SIMD3(0.90, 0.52, -0.34), SIMD3(-0.24, 0.1, -1.02), 0.44, 0.15),
+            (SIMD3(-0.18, 0.88, -0.44), SIMD3(-0.48, 0.0, 0.22), 0.44, 0.15),
         ]
         for s in shardSpecs {
             let geo = CrystalAssets.makeFrostShard(height: s.2, radius: s.3)
@@ -684,60 +773,67 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         }
         pivotNode.addChildNode(frostGroup)
 
-        // 6. Early-thaw / warming sparkling surface dew droplets clinging to crystal faces
+        // 6. Early-thaw / warming bold glistening condensation water droplets clinging to crystal faces
+        configureShaderMaterial(
+            dropletMaterial,
+            fragment: CrystalAssets.dropletFragmentShader,
+            cullMode: .back,
+            writesDepth: false
+        )
         let drops: [(Float, Float, Float, Float)] = [
-            (0.95, 0.18, 0.32, 0.062), (0.94, -0.26, -0.14, 0.048),
-            (-0.95, -0.12, 0.38, 0.055), (0.28, -0.10, 0.95, 0.060),
-            (-0.34, 0.30, 0.94, 0.046), (0.04, -0.44, 0.93, 0.052),
-            (-0.22, -0.94, 0.42, 0.054), (0.44, 0.26, -0.94, 0.048),
+            (0.96, 0.22, 0.34, 0.086), (0.96, -0.28, -0.10, 0.068),
+            (-0.96, -0.10, 0.42, 0.078), (0.32, -0.08, 0.96, 0.084),
+            (-0.36, 0.32, 0.95, 0.066), (0.06, -0.46, 0.95, 0.074),
+            (-0.22, -0.95, 0.44, 0.074), (0.48, 0.28, -0.95, 0.068),
+            (0.95, 0.54, -0.24, 0.062), (-0.52, -0.40, 0.92, 0.064),
         ]
         for d in drops {
             let g = SCNSphere(radius: CGFloat(d.3))
             g.segmentCount = 16
-            g.materials = [bubbleMaterial]
+            g.materials = [dropletMaterial]
             let n = SCNNode(geometry: g)
             n.position = SCNVector3(d.0, d.1, d.2)
-            n.scale = SCNVector3(0.86, 1.20, 0.86)
+            n.scale = SCNVector3(0.84, 1.24, 0.84)
             n.renderingOrder = 5
             dropletGroup.addChildNode(n)
         }
         pivotNode.addChildNode(dropletGroup)
 
         // 7. Translucent jewel melt pool halo beneath warm/boiling crystal
-        meltMaterial.lightingModel = .constant
-        meltMaterial.diffuse.contents = UIColor.white
-        meltMaterial.isDoubleSided = true
-        meltMaterial.writesToDepthBuffer = false
-        meltMaterial.blendMode = .alpha
-        meltMaterial.transparency = 0.99
-        meltMaterial.shaderModifiers = [.fragment: CrystalAssets.accentCrystalFragmentShader]
-        let poolGeo = SCNCylinder(radius: 1.18, height: 0.032)
+        configureShaderMaterial(
+            meltMaterial,
+            fragment: CrystalAssets.accentCrystalFragmentShader,
+            cullMode: .back,
+            doubleSided: true,
+            writesDepth: false
+        )
+        let poolGeo = SCNCylinder(radius: 1.32, height: 0.044)
         poolGeo.radialSegmentCount = 48
         poolGeo.materials = [meltMaterial]
         meltPoolNode.geometry = poolGeo
-        meltPoolNode.position = SCNVector3(0, -1.10, 0)
+        meltPoolNode.position = SCNVector3(0, -1.08, 0)
         meltPoolNode.renderingOrder = 0
         scene.rootNode.addChildNode(meltPoolNode)
 
-        // 8. Boiling blown-glass translucent ascending vapor ribbons above crystal
-        steamMaterial.lightingModel = .constant
-        steamMaterial.diffuse.contents = UIColor.white
-        steamMaterial.isDoubleSided = true
-        steamMaterial.writesToDepthBuffer = false
-        steamMaterial.blendMode = .alpha
-        steamMaterial.transparency = 0.99
-        steamMaterial.shaderModifiers = [.fragment: CrystalAssets.accentCrystalFragmentShader]
-
-        let steamOffsets: [(Float, Float, Float)] = [
-            (-0.28, 0.12, 0.0),
-            (0.06, -0.10, 2.1),
-            (0.32, 0.06, 4.2),
+        // 8. Boiling blown-glass translucent ascending vapor ribbons rising cleanly above the top face
+        configureShaderMaterial(
+            steamMaterial,
+            fragment: CrystalAssets.accentCrystalFragmentShader,
+            cullMode: .back,
+            doubleSided: true,
+            writesDepth: false
+        )
+        let steamOffsets: [(Float, Float, Float, Float)] = [
+            (-0.38, 0.14, 0.0, 0.92),
+            (-0.04, -0.10, 1.7, 1.04),
+            (0.32, 0.10, 3.4, 0.88),
+            (0.14, 0.24, 4.9, 0.78),
         ]
         for s in steamOffsets {
-            let geo = CrystalAssets.makeVaporRibbon(height: 0.74, sway: 0.14, phase: s.2)
+            let geo = CrystalAssets.makeVaporRibbon(height: s.3, sway: 0.16, phase: s.2)
             geo.materials = [steamMaterial]
             let n = SCNNode(geometry: geo)
-            n.position = SCNVector3(s.0, 0.82, s.1)
+            n.position = SCNVector3(s.0, 0.74, s.1)
             n.renderingOrder = 5
             steamGroup.addChildNode(n)
             steamNodes.append((n, s.2))
@@ -775,29 +871,32 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         bubbleMaterial.setValue(rimV, forKey: "u_rimColor")
         bubbleMaterial.setValue(zeroGyro, forKey: "u_gyroShift")
 
-        causticMaterial.diffuse.contents = CrystalAssets.makeCausticImage(color: p.coreColor, strength: 0.28)
+        dropletMaterial.setValue(rimV, forKey: "u_rimColor")
+        dropletMaterial.setValue(zeroGyro, forKey: "u_gyroShift")
+
+        causticMaterial.diffuse.contents = CrystalAssets.makeCausticImage(color: p.coreColor, strength: 0.24)
 
         frostGroup.isHidden = p.frostStrength < 0.05
         frostMaterial.setValue(coreV, forKey: "u_coreColor")
         frostMaterial.setValue(glowV, forKey: "u_coreGlow")
-        frostMaterial.setValue(NSNumber(value: p.frostStrength), forKey: "u_alphaScale")
-        let frostScale = 0.65 + p.frostStrength * 0.45
+        frostMaterial.setValue(NSNumber(value: 0.35 + p.frostStrength * 0.65), forKey: "u_alphaScale")
+        let frostScale = 0.72 + p.frostStrength * 0.36
         frostGroup.scale = SCNVector3(frostScale, frostScale, frostScale)
 
         dropletGroup.isHidden = p.dropletStrength < 0.05
-        dropletGroup.opacity = CGFloat(p.dropletStrength)
+        dropletGroup.opacity = CGFloat(0.45 + p.dropletStrength * 0.55)
 
         meltPoolNode.isHidden = p.meltPoolStrength < 0.05
         meltMaterial.setValue(coreV, forKey: "u_coreColor")
         meltMaterial.setValue(glowV, forKey: "u_coreGlow")
-        meltMaterial.setValue(NSNumber(value: p.meltPoolStrength * 0.72), forKey: "u_alphaScale")
-        let poolScale = 0.72 + p.meltPoolStrength * 0.34
+        meltMaterial.setValue(NSNumber(value: 0.35 + p.meltPoolStrength * 0.52), forKey: "u_alphaScale")
+        let poolScale = 0.76 + p.meltPoolStrength * 0.32
         meltPoolNode.scale = SCNVector3(poolScale, 1.0, poolScale)
 
         steamGroup.isHidden = p.steamStrength < 0.05
         steamMaterial.setValue(coreV, forKey: "u_coreColor")
         steamMaterial.setValue(glowV, forKey: "u_coreGlow")
-        steamMaterial.setValue(NSNumber(value: p.steamStrength * 0.85), forKey: "u_alphaScale")
+        steamMaterial.setValue(NSNumber(value: 0.45 + p.steamStrength * 0.52), forKey: "u_alphaScale")
     }
 
     // MARK: - Interactive 360° Finger Rotation & Impulse
@@ -845,6 +944,7 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         outerBackMaterial.setValue(gyroVal, forKey: "u_gyroShift")
         innerMaterial.setValue(gyroVal, forKey: "u_gyroShift")
         bubbleMaterial.setValue(gyroVal, forKey: "u_gyroShift")
+        dropletMaterial.setValue(gyroVal, forKey: "u_gyroShift")
 
         if !isDragging {
             let speed = simd_length(angularVelocity)
@@ -879,7 +979,7 @@ final class CrystalIceSceneController: NSObject, SCNSceneRendererDelegate {
         if !steamGroup.isHidden {
             for s in steamNodes {
                 s.node.eulerAngles.y = sin(idleTime * 2.1 + s.phase) * 0.35
-                s.node.position.y = 0.80 + sin(idleTime * 2.8 + s.phase) * 0.045
+                s.node.position.y = 0.74 + sin(idleTime * 2.8 + s.phase) * 0.05
             }
         }
     }
@@ -897,7 +997,7 @@ public enum CrystalIceSnapshotCache {
 
     public static func snapshot(temperature: Double, pixelSize: Int = 384) -> UIImage {
         let bucket = Int((temperature / 2.0).rounded()) * 2
-        let key = "crystal-v2-\(bucket)-\(pixelSize)" as NSString
+        let key = "crystal-v3-\(bucket)-\(pixelSize)" as NSString
         if let hit = cache.object(forKey: key) {
             return hit
         }

@@ -2,9 +2,9 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// V10 盘前 / 期权 / 研报三合一无缝全宽日报阅读器：
-/// - 单层苹果原生顶部导航栏（居中分段切换 `盘前 | 期权 | 研报` + 左上期次菜单 + 右上完成），彻底消除双层割裂感
-/// - 全宽去边框 `DigestPosterWebView` 支持原生双指放大与 2× 2160px 高清长图直出
+/// V10.2 盘前 / 期权 / 研报三合一无缝全宽日报阅读器：
+/// - 单层苹果原生顶部导航栏（居中分段切换 `盘前 | 期权 | 研报` + 左上期次菜单 + 右上完成），频道色系从顶栏到底部 Liquid Glass 按钮全链路统一
+/// - 全宽去边框 `DigestPosterWebView` 通过 `URLSession` 直拉 + `ResizeObserver` 瞬时自适应排版，配原生加载骨架与失败重试，杜绝白屏
 struct DailyReportReaderView: View {
     let initialRoute: DailyReportRoute
     @Bindable var store: AppStore
@@ -13,6 +13,8 @@ struct DailyReportReaderView: View {
     @State private var selectedKind: DailyReportKind
     @State private var selectedDate: String?
     @State private var webLoading = true
+    @State private var webError: String?
+    @State private var reloadToken = 0
     @State private var isExporting = false
     @State private var toastMessage: String?
     @State private var activeSafariURL: IdentifiableURL?
@@ -46,6 +48,10 @@ struct DailyReportReaderView: View {
         AppConfig.dailyReportHTMLURL(kind: selectedKind.rawValue, date: effectiveDate)
     }
 
+    private var activeHue: IceHue {
+        IcePalette.hue(forReport: selectedKind)
+    }
+
     private func compactTabTitle(_ kind: DailyReportKind) -> String {
         switch kind {
         case .premarket: return "盘前"
@@ -61,9 +67,12 @@ struct DailyReportReaderView: View {
                     DigestPosterWebView(
                         url: url,
                         controller: webController,
+                        reloadToken: reloadToken,
                         onLoadingChange: { loading in webLoading = loading },
+                        onErrorChange: { err in webError = err },
                         onExternalLink: { ext in activeSafariURL = IdentifiableURL(ext) }
                     )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.white)
                     .ignoresSafeArea(edges: .bottom)
                 } else {
@@ -71,18 +80,42 @@ struct DailyReportReaderView: View {
                         icon: .fileText,
                         title: "暂无该期日报",
                         description: "请切换其他日期或频道查看最新原版精排报告。",
-                        hue: IcePalette.hue(forReport: selectedKind)
+                        hue: activeHue
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.white)
                 }
 
-                // Sleek 2.5pt top linear progress bar instead of clunky spinner blocking report masthead
-                if webLoading {
-                    ProgressView()
-                        .progressViewStyle(.linear)
-                        .tint(IcePalette.hue(forReport: selectedKind).mark)
-                        .scaleEffect(x: 1, y: 0.7, anchor: .top)
+                // Editorial loading skeleton while HTML is fetching (never flashes empty white void)
+                if webLoading && webError == nil {
+                    reportLoadingSkeleton
+                        .transition(.opacity)
+                }
+
+                // Explicit error + retry state if offline or server unreachable
+                if let err = webError {
+                    VStack(spacing: 14) {
+                        IceEmptyStateView(
+                            icon: .wifiAlert,
+                            title: "日报加载失败",
+                            description: err,
+                            hue: activeHue
+                        )
+                        Button {
+                            webError = nil
+                            webLoading = true
+                            reloadToken += 1
+                        } label: {
+                            Label("重新加载", systemImage: "arrow.clockwise")
+                                .font(.subheadline.weight(.bold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(activeHue.mark)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
                 }
             }
             .background(Color.white)
@@ -111,7 +144,7 @@ struct DailyReportReaderView: View {
                                     .font(.caption.weight(.bold))
                                     .monospacedDigit()
                             }
-                            .foregroundStyle(IcePalette.sky)
+                            .foregroundStyle(activeHue.ink)
                         }
                         .accessibilityIdentifier("daily_report_date_menu")
                     }
@@ -150,6 +183,7 @@ struct DailyReportReaderView: View {
             }
             .onChange(of: selectedKind) { _, _ in
                 selectedDate = nil
+                webError = nil
                 webLoading = true
             }
             .task {
@@ -166,9 +200,57 @@ struct DailyReportReaderView: View {
         }
     }
 
+    private var reportLoadingSkeleton: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ProgressView()
+                .progressViewStyle(.linear)
+                .tint(activeHue.mark)
+                .scaleEffect(x: 1, y: 0.7, anchor: .top)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    ReportGlyph(kind: selectedKind)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(selectedKind.shortTitle)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(IcePalette.ink)
+                        Text("正在同步原版精排刊物…")
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                    }
+                }
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(activeHue.surface)
+                    .frame(height: 28)
+                    .frame(maxWidth: 260)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(IcePalette.subSurface)
+                    .frame(height: 18)
+
+                HStack(spacing: 10) {
+                    ForEach(0..<3, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(IcePalette.subSurface)
+                            .frame(height: 82)
+                    }
+                }
+                .padding(.top, 4)
+
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(IcePalette.subSurface)
+                    .frame(height: 180)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
+        .allowsHitTesting(false)
+    }
+
     private var bottomLiquidActionDock: some View {
-        let hue = IcePalette.hue(forReport: selectedKind)
-        return GlassEffectContainer(spacing: 10) {
+        GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 Button {
                     Task { await exportAndSavePoster() }
@@ -188,10 +270,10 @@ struct DailyReportReaderView: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 46)
-                    .glassEffect(.regular.tint(hue.mark).interactive(), in: .capsule)
+                    .glassEffect(.regular.tint(activeHue.mark).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
-                .disabled(isExporting || webLoading)
+                .disabled(isExporting || webLoading || webError != nil)
 
                 Button {
                     Task { await exportAndSharePoster() }
@@ -203,7 +285,7 @@ struct DailyReportReaderView: View {
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
-                .disabled(isExporting || webLoading)
+                .disabled(isExporting || webLoading || webError != nil)
                 .accessibilityLabel("分享日报长图")
             }
         }

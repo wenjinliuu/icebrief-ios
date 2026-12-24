@@ -419,4 +419,18 @@ final class TechnicalIndicatorsTests: XCTestCase {
         let noVol = SubChartSelection.normalized([.volume, .macd], available: [.macd, .rsi, .kdj])
         XCTAssertEqual(noVol, [.macd])
     }
+
+    func testDigestPosterHTMLPatcherStripsCDNScriptAndInjectsAutoFit() {
+        let sample = """
+        <!doctype html><html><head><title>Option</title></head>
+        <body><div class="wrap"><div class="bar">nav</div><div class="frame"><div class="poster">OK</div></div></div>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+        </body></html>
+        """
+        let patched = DigestPosterWebView.patchHTMLForNativeReader(sample)
+        XCTAssertFalse(patched.contains("html2canvas.min.js"), "External html2canvas script must be stripped")
+        XCTAssertTrue(patched.contains("icebrief-native-reader-v10"), "Native edge-to-edge style must be injected")
+        XCTAssertTrue(patched.contains("window.__icebriefFit"), "Responsive ResizeObserver fit script must be injected")
+        XCTAssertTrue(patched.contains(".frame[hidden] { display: none !important; }"), "Hidden frames must stay hidden")
+    }
 }

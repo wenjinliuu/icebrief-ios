@@ -106,46 +106,7 @@ struct WatchlistAndSettingsView: View {
 
     var body: some View {
         NavigationStack(path: $store.watchlistPath) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if let statusBanner {
-                        HStack(spacing: 10) {
-                            Image(systemName: "info.circle.fill")
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(IcePalette.sky)
-                            Text(statusBanner)
-                                .font(.footnote)
-                                .foregroundStyle(IcePalette.ink)
-                            Spacer()
-                            Button("知道了") {
-                                withAnimation(IceSpring.crisp) {
-                                    self.statusBanner = nil
-                                }
-                            }
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(IcePalette.sky)
-                        }
-                        .icePaperCard(cornerRadius: 16, padding: 12)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                    }
-
-                    VStack(alignment: .leading, spacing: 0) {
-                        switch activeSegment {
-                        case .stocks:
-                            watchlistStocksContent
-                        case .segments:
-                            followedSegmentsContent
-                        case .bookmarks:
-                            bookmarksContent
-                        }
-                    }
-                    .padding(.bottom, 22)
-                }
-            }
-            .background(IcePalette.canvas.ignoresSafeArea())
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     IceLiquidSegmentedBar(selection: $activeSegment, options: segmentOptions)
                         .padding(.horizontal, 16)
@@ -154,10 +115,50 @@ struct WatchlistAndSettingsView: View {
                     IceHairline()
                 }
                 .background(IcePalette.canvas)
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if let statusBanner {
+                            HStack(spacing: 10) {
+                                Image(systemName: "info.circle.fill")
+                                    .symbolRenderingMode(.hierarchical)
+                                    .foregroundStyle(IcePalette.sky)
+                                Text(statusBanner)
+                                    .font(.footnote)
+                                    .foregroundStyle(IcePalette.ink)
+                                Spacer()
+                                Button("知道了") {
+                                    withAnimation(IceSpring.crisp) {
+                                        self.statusBanner = nil
+                                    }
+                                }
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(IcePalette.sky)
+                            }
+                            .icePaperCard(cornerRadius: 16, padding: 12)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                        }
+
+                        VStack(alignment: .leading, spacing: 0) {
+                            switch activeSegment {
+                            case .stocks:
+                                watchlistStocksContent
+                            case .segments:
+                                followedSegmentsContent
+                            case .bookmarks:
+                                bookmarksContent
+                            }
+                        }
+                        .padding(.bottom, 22)
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .scrollDismissesKeyboard(.interactively)
             }
+            .background(IcePalette.canvas.ignoresSafeArea())
             .navigationTitle("自选")
             .toolbarTitleDisplayMode(.inline)
-            .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 if activeSegment == .stocks && !store.watchlist.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -171,7 +172,6 @@ struct WatchlistAndSettingsView: View {
             }
             .onChange(of: activeSegment) { editingStocks = false }
             .onChange(of: store.watchlist.isEmpty) { _, empty in if empty { editingStocks = false } }
-            .toolbarTitleDisplayMode(.large)
             .navigationDestination(for: StockRoute.self) { route in
                 StockHubView(symbol: route.symbol, store: store)
             }

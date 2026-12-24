@@ -20,39 +20,8 @@ struct ExploreView: View {
 
     var body: some View {
         NavigationStack(path: $store.explorePath) {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if store.exploreState.isLoading && store.explore == nil {
-                        ProgressView("正在同步 8 层产业链与宏观脉冲…")
-                            .font(.footnote)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 56)
-                    } else if let err = store.exploreState.errorMessage, store.explore == nil {
-                        exploreErrorView(err)
-                    } else if let data = store.explore {
-                        VStack(alignment: .leading, spacing: 0) {
-                            if store.activeExploreTab == 0 {
-                                aiChainContent(data)
-                            } else if store.activeExploreTab == 1 {
-                                macroPulseContent(data.macroPulse)
-                            } else {
-                                sectorsContent(data.sectors)
-                            }
-                        }
-                    }
-
-                    Text(store.explore?.disclaimer ?? AppConfig.complianceDisclaimer)
-                        .font(.caption)
-                        .foregroundStyle(IcePalette.inkTertiary)
-                        .lineSpacing(3)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 18)
-                }
-            }
-            .background(IcePalette.canvas.ignoresSafeArea())
-            .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                // Physically isolated opaque 3-tab header above ScrollView so scrolling never collides behind tabs
                 VStack(spacing: 0) {
                     IceLiquidSegmentedBar(
                         selection: $store.activeExploreTab,
@@ -66,10 +35,43 @@ struct ExploreView: View {
                     IceHairline()
                 }
                 .background(IcePalette.canvas)
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if store.exploreState.isLoading && store.explore == nil {
+                            ProgressView("正在同步 8 层产业链与宏观脉冲…")
+                                .font(.footnote)
+                                .foregroundStyle(IcePalette.inkSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 56)
+                        } else if let err = store.exploreState.errorMessage, store.explore == nil {
+                            exploreErrorView(err)
+                        } else if let data = store.explore {
+                            VStack(alignment: .leading, spacing: 0) {
+                                if store.activeExploreTab == 0 {
+                                    aiChainContent(data)
+                                } else if store.activeExploreTab == 1 {
+                                    macroPulseContent(data.macroPulse)
+                                } else {
+                                    sectorsContent(data.sectors)
+                                }
+                            }
+                        }
+
+                        Text(store.explore?.disclaimer ?? AppConfig.complianceDisclaimer)
+                            .font(.caption)
+                            .foregroundStyle(IcePalette.inkTertiary)
+                            .lineSpacing(3)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 18)
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .refreshable {
+                    await store.loadExplore(forceRefresh: true)
+                }
             }
-            .refreshable {
-                await store.loadExplore(forceRefresh: true)
-            }
+            .background(IcePalette.canvas.ignoresSafeArea())
             .navigationTitle("探索")
             .toolbarTitleDisplayMode(.inline)
             .task {
