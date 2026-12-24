@@ -215,6 +215,9 @@ final class IceBriefUITests: XCTestCase {
             optionReportCard.tap()
             let reportDone = app.buttons["daily_report_done_button"]
             if reportDone.waitForExistence(timeout: 6) {
+                // Wait for WKWebView poster content to settle before screenshot
+                let webText = app.webViews.staticTexts.firstMatch
+                _ = webText.waitForExistence(timeout: 8)
                 capture("08c_daily_report_option")
                 reportDone.tap()
             }

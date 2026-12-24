@@ -163,7 +163,7 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                     .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .background {
                         if isSelected {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            let thumb = RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(Color.white)
                                 .shadow(
                                     color: Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.08),
@@ -175,7 +175,11 @@ public struct IceLiquidSegmentedBar<Selection: Hashable>: View {
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .strokeBorder(IceHue.sky.pillBorder.opacity(0.75), lineWidth: 0.75)
                                 )
-                                .matchedGeometryEffect(id: "ice_segment_thumb", in: segNS)
+                            if disableAnim {
+                                thumb
+                            } else {
+                                thumb.matchedGeometryEffect(id: "ice_segment_thumb", in: segNS)
+                            }
                         }
                     }
                 }
