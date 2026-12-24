@@ -347,11 +347,11 @@ public struct PolymarketOpticalCard: View {
                 .scrollIndicators(.hidden)
             }
         }
-        .padding(10)
-        .background(Color.white.opacity(0.76), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(11)
+        .background(IcePalette.subSurface.opacity(0.76), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.92), lineWidth: 0.9)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
         )
     }
 
@@ -434,11 +434,11 @@ public struct PolymarketOpticalCard: View {
                 }
             }
         }
-        .padding(10)
-        .background(Color.white.opacity(0.76), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(11)
+        .background(IcePalette.subSurface.opacity(0.76), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.92), lineWidth: 0.9)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
         )
     }
 
@@ -473,11 +473,11 @@ public struct PolymarketOpticalCard: View {
                     .foregroundStyle(IcePalette.inkTertiary)
             }
         }
-        .padding(10)
-        .background(Color.white.opacity(0.76), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(11)
+        .background(IcePalette.subSurface.opacity(0.76), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.92), lineWidth: 0.9)
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
         )
     }
 }

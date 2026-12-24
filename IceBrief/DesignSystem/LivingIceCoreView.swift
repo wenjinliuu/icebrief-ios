@@ -20,76 +20,61 @@ extension IceThermalBand {
     var loopURL: URL? { Bundle.main.url(forResource: iceAssetName, withExtension: "mp4") }
 }
 
-/// A fixed-camera optical Cycles crystal render with optional interactive spring tilt & optical sheen.
-/// Market depth and divergence stay in the adjacent readings.
+/// Real-time 3D Interactive Optical Crystal Cube (SceneKit PBR + Metal Prismatic Fresnel + CoreMotion Gyroscope).
+/// - When `animated == true`: runs real-time 60fps 3D crystal with 360° inertial finger rotation & live gyroscope reflections.
+/// - When `animated == false` or `-icebrief-static-motion`: renders an ultra-bright offscreen PBR snapshot of the exact same 3D crystal
+///   so Hero, IceLab, 7-band Glossary, Settings, and 2× IceCard exports stay 100% cohesive & crystal-clear with transparent alpha!
 struct LivingIceCoreView: View {
     let band: IceThermalBand
     let size: CGFloat
     var animated = true
     var interactive = false
+    var temperature: Double? = nil
+    var onInteract: (() -> Void)? = nil
 
-    @State private var tiltX: Double = 0
-    @State private var tiltY: Double = 0
-    @State private var sheenPhase: CGFloat = -1.4
-    @State private var clinkTrigger = 0
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    private var effectiveTemperature: Double {
+        temperature ?? band.representativeTemperature
+    }
+
+    private var shouldRunLive3D: Bool {
+        animated && scenePhase == .active && !reduceMotion && !lowPower && !staticIceMotion
+    }
 
     var body: some View {
-        let base = IceMotionContainer(animated: animated) { playing in
-            IceLoopImage(poster: band.posterName, url: playing ? band.loopURL : nil)
+        Group {
+            if shouldRunLive3D {
+                CrystalIceSceneView(
+                    temperature: effectiveTemperature,
+                    animated: true,
+                    interactive: interactive,
+                    onInteract: onInteract
+                )
+            } else {
+                let px = max(192, min(512, Int((size * 2.5).rounded())))
+                Image(uiImage: CrystalIceSnapshotCache.snapshot(temperature: effectiveTemperature, pixelSize: px))
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+            }
         }
         .frame(width: size, height: size)
-
-        if interactive && !reduceMotion && !staticIceMotion {
-            base
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.0),
-                            .init(color: Color.white.opacity(0.45), location: 0.5),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    .frame(width: size * 0.48, height: size * 1.4)
-                    .rotationEffect(.degrees(24))
-                    .offset(x: sheenPhase * size)
-                    .blendMode(.screen)
-                    .clipShape(RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
-                    .allowsHitTesting(false)
-                }
-                .rotation3DEffect(.degrees(tiltX), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-                .rotation3DEffect(.degrees(tiltY), axis: (x: 1, y: 0, z: 0), perspective: 0.45)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 4)
-                        .onChanged { value in
-                            tiltX = Double(min(max(value.translation.width / 4.0, -14), 14))
-                            tiltY = Double(min(max(-value.translation.height / 4.0, -12), 12))
-                        }
-                        .onEnded { _ in
-                            clinkTrigger += 1
-                            withAnimation(.spring(duration: 0.48, bounce: 0.36)) {
-                                tiltX = 0
-                                tiltY = 0
-                            }
-                            sheenPhase = -1.4
-                            withAnimation(.easeInOut(duration: 0.65)) {
-                                sheenPhase = 1.5
-                            }
-                        }
-                )
-                .sensoryFeedback(.impact(flexibility: .rigid, intensity: 0.42), trigger: clinkTrigger)
-        } else {
-            base
+        .onAppear {
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
+        .accessibilityHidden(!interactive)
     }
 }
 
 private let staticIceMotion = ProcessInfo.processInfo.arguments.contains("-icebrief-static-motion")
 
-/// The same visibility, power and accessibility policy applies to all ice art.
+/// Shared visibility, power and accessibility policy for animated indicator clips.
 struct IceMotionContainer<Content: View>: View {
     let animated: Bool
     @ViewBuilder let content: (Bool) -> Content
@@ -118,8 +103,6 @@ struct IceMotionContainer<Content: View>: View {
 }
 
 /// Reliable loader for loose bundled `.jpg`/`.png` artwork outside Asset Catalogs.
-/// SwiftUI's `Image(decorative: "foo.jpg", bundle: .main)` can silently render empty on iOS 26
-/// for loose files with extensions, whereas `UIImage(named:)` + `Bundle.url` always resolves.
 public enum IceBundleImageLoader {
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
@@ -179,7 +162,7 @@ struct IceLoopImage: View {
     }
 }
 
-/// No controls or gesture recognizers: the enclosing market button owns taps.
+/// Used by `IceIndicatorView` for 3D depth/crack/rate loops.
 private struct IceLoopSurface: UIViewRepresentable {
     let url: URL
 

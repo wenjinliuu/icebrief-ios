@@ -360,6 +360,36 @@ final class TechnicalIndicatorsTests: XCTestCase {
         // Scroll fraction boundaries
         XCTAssertEqual(zoomedIn.positioned(scrollFraction: 0.0).rightOffset, zoomedIn.maxRightOffset)
         XCTAssertEqual(zoomedIn.positioned(scrollFraction: 1.0).rightOffset, 0)
+
+        // V10 Future right-side target projection slots & continuous panning across history <-> future boundary
+        let withFuture = ChartViewport.initial(totalCount: 200, interval: .daily, futureSlots: 18)
+        XCTAssertEqual(withFuture.rightOffset, 0)
+        XCTAssertEqual(withFuture.futureSlots, 18)
+        XCTAssertEqual(withFuture.sliceRange, 158..<200, "60 槽位预留 18 根右侧投影区后应显示最新 42 根 K 线")
+
+        // Dragging finger left (barDelta = -12) pulls latest candle further toward center/left (more future slots)
+        let pulledLeft = withFuture.panned(barDelta: -12, allowFutureProjection: true)
+        XCTAssertEqual(pulledLeft.rightOffset, 0)
+        XCTAssertEqual(pulledLeft.futureSlots, 30)
+        XCTAssertEqual(pulledLeft.sliceRange, 170..<200)
+
+        // Dragging finger right (barDelta = +40) smoothly crosses 0 from futureSlots=30 into history rightOffset=10
+        let crossedToHistory = pulledLeft.panned(barDelta: 40, allowFutureProjection: true)
+        XCTAssertEqual(crossedToHistory.futureSlots, 0)
+        XCTAssertEqual(crossedToHistory.rightOffset, 10)
+        XCTAssertEqual(crossedToHistory.sliceRange, 130..<190)
+
+        // Crystal 3D continuous thermal profile invariants across -50° ... +50°
+        let frozen = CrystalThermalProfile.forTemperature(-45)
+        let neutral = CrystalThermalProfile.forTemperature(0)
+        let boiling = CrystalThermalProfile.forTemperature(45)
+        XCTAssertGreaterThan(frozen.frostStrength, 0.8)
+        XCTAssertEqual(frozen.steamStrength, 0)
+        XCTAssertEqual(neutral.frostStrength, 0)
+        XCTAssertEqual(neutral.steamStrength, 0)
+        XCTAssertGreaterThan(boiling.steamStrength, 0.8)
+        XCTAssertGreaterThan(boiling.meltPoolStrength, 0.8)
+        XCTAssertGreaterThan(boiling.bubbleSpeed, frozen.bubbleSpeed)
     }
 
     func testSubChartMultiSelectStackingCanonicalOrderAndCollapse() {

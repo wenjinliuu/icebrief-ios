@@ -101,13 +101,13 @@ struct WatchlistAndSettingsView: View {
     @State private var statusBanner: String?
     @State private var addTickerPulse = 0
 
-    private let segmentOptions: [IceUnderlineTabBar<WatchlistSegment>.Option] =
+    private let segmentOptions: [IceLiquidSegmentedBar<WatchlistSegment>.Option] =
         WatchlistSegment.allCases.map { .init(id: $0, title: $0.title) }
 
     var body: some View {
         NavigationStack(path: $store.watchlistPath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     if let statusBanner {
                         HStack(spacing: 10) {
                             Image(systemName: "info.circle.fill")
@@ -125,31 +125,38 @@ struct WatchlistAndSettingsView: View {
                             .font(.caption.weight(.bold))
                             .foregroundStyle(IcePalette.sky)
                         }
-                        .iceMistCard(hue: .sky, cornerRadius: 14, padding: 12)
+                        .icePaperCard(cornerRadius: 16, padding: 12)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                     }
 
-                    Section {
-                        VStack(alignment: .leading, spacing: 0) {
-                            switch activeSegment {
-                            case .stocks:
-                                watchlistStocksContent
-                            case .segments:
-                                followedSegmentsContent
-                            case .bookmarks:
-                                bookmarksContent
-                            }
+                    VStack(alignment: .leading, spacing: 0) {
+                        switch activeSegment {
+                        case .stocks:
+                            watchlistStocksContent
+                        case .segments:
+                            followedSegmentsContent
+                        case .bookmarks:
+                            bookmarksContent
                         }
-                        .padding(.bottom, 22)
-                    } header: {
-                        IceUnderlineTabBar(selection: $activeSegment, options: segmentOptions)
                     }
+                    .padding(.bottom, 22)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    IceLiquidSegmentedBar(selection: $activeSegment, options: segmentOptions)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .padding(.bottom, 10)
+                    IceHairline()
+                }
+                .background(IcePalette.canvas)
+            }
             .navigationTitle("自选")
+            .toolbarTitleDisplayMode(.inline)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 if activeSegment == .stocks && !store.watchlist.isEmpty {

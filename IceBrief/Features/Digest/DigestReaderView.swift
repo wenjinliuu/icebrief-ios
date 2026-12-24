@@ -478,8 +478,17 @@ struct DigestPosterWebView: UIViewRepresentable {
         let injectJS = """
         (function(){
           var st = document.createElement('style');
-          st.textContent = '#g-bar, .g-bar { display: none !important; } html, body { background: #ffffff !important; -webkit-text-size-adjust: 100%; }';
+          st.textContent = [
+            '#g-bar, .g-bar, .pf-top, .pf-sec, .pf-tab, .bar, .nav, .dock, .float-bar, [data-pf-chrome] { display: none !important; }',
+            'html, body { background: #ffffff !important; margin: 0 !important; padding: 0 !important; -webkit-text-size-adjust: 100%; overflow-x: hidden !important; }',
+            '.wrap { padding: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; }',
+            '.frame { border: 0 !important; border-radius: 0 !important; margin: 0 !important; max-width: 100% !important; width: 100% !important; box-shadow: none !important; background: #ffffff !important; }',
+            '.poster { padding-top: 28px !important; padding-bottom: 96px !important; }',
+            '.icebrief-report-footer { margin: 16px 16px 128px !important; border-radius: 14px !important; border: 1px solid #eceef5 !important; }'
+          ].join('\\n');
           (document.head || document.documentElement).appendChild(st);
+          setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60);
+          setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 320);
         })();
         """
         userContent.addUserScript(WKUserScript(source: injectJS, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
@@ -494,6 +503,9 @@ struct DigestPosterWebView: UIViewRepresentable {
         webView.backgroundColor = .white
         webView.scrollView.backgroundColor = .white
         webView.scrollView.showsHorizontalScrollIndicator = false
+        webView.scrollView.minimumZoomScale = 1.0
+        webView.scrollView.maximumZoomScale = 3.0
+        webView.scrollView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 92, right: 0)
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         controller.webView = webView
         context.coordinator.loadedURL = url

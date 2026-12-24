@@ -10,16 +10,20 @@ enum IceThermalScale {
     }
 }
 
-/// V9 Luminous Optical Crystal Hero Stage:
-/// - Left side carries poster-grade same-hue mist glow, fading smoothly to pure #FFFFFF under the 3D crystal cube
-/// - Supports live historical scrub synesthesia (`scrubbedPoint`) so dragging the curve below morphs the crystal & tint live
-/// - Playable 3D optical crystal cube with tactile spring tilt & glass sheen
+/// V10 Frameless Floating 3D Interactive Optical Crystal Stage:
+/// - Centered 204pt real-time SceneKit PBR + Metal Fresnel diamond crystal cube (360° finger drag rotation + live iPhone gyroscope light!)
+/// - Ethereal temperature-matched atmospheric aura floating behind transparent 3D crystal — ZERO boxy frame or muddy pastel rectangle
+/// - Separated tap target (`ice_index_card`) on the sculptural temperature lockup so dragging the 3D crystal never collides with opening IceLab
 struct MarketIceHero: View {
     let snapshot: IceIndexSnapshot
     let animated: Bool
     var showTitle: Bool = true
     var interactiveCrystal: Bool = true
     var scrubbedPoint: IceHistoryPointDTO? = nil
+    var onOpenDetail: (() -> Void)? = nil
+    var onOpenGlossary: (() -> Void)? = nil
+
+    @State private var hasSpunCrystal = false
     @Environment(\.dynamicTypeSize) private var type
 
     private var activeTemp: Double {
@@ -34,89 +38,77 @@ struct MarketIceHero: View {
         IcePalette.hue(forBand: activeBand)
     }
 
+    private var profile: CrystalThermalProfile {
+        CrystalThermalProfile.forTemperature(activeTemp)
+    }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 7) {
-                    if showTitle {
-                        Text("market.temperature")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(IcePalette.inkSecondary)
-                    } else if let pt = scrubbedPoint {
-                        Text("历史回看 · \(pt.day)")
-                            .font(IceTypography.microMono(10.5))
-                            .foregroundStyle(bandHue.ink)
-                    }
+        let crystalSize: CGFloat = type.isAccessibilitySize ? 164 : 204
+        let auraColor = HeatScale.color(profile.auraHex)
 
-                    Text(IceFormat.temperature(activeTemp, decimals: 1))
-                        .font(IceTypography.heroNum(52))
-                        .foregroundStyle(bandHue.ink)
-                        .tracking(-2.0)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.62)
-                        .contentTransition(.numericText(value: activeTemp))
-
-                    // Optical frosted status pill + 90D percentile chip
-                    HStack(spacing: 6) {
-                        HStack(spacing: 5.5) {
-                            Circle()
-                                .fill(bandHue.iconGradient)
-                                .frame(width: 7, height: 7)
-                            Text(activeBand.rawValue)
-                                .font(.footnote.weight(.bold))
-                                .foregroundStyle(bandHue.ink)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4.5)
-                        .background(Color.white.opacity(0.86), in: Capsule(style: .continuous))
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .strokeBorder(bandHue.pillBorder, lineWidth: 0.75)
+        VStack(spacing: 6) {
+            // 1. Frameless Floating 3D Crystal Stage with Soft Ethereal Chromatic Halo
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: auraColor.opacity(0.22), location: 0.0),
+                                .init(color: auraColor.opacity(0.08), location: 0.48),
+                                .init(color: auraColor.opacity(0.0), location: 1.0),
+                            ],
+                            center: .center,
+                            startRadius: 12,
+                            endRadius: crystalSize * 0.72
                         )
-                        .shadow(color: bandHue.mark.opacity(0.08), radius: 4, x: 0, y: 1.5)
+                    )
+                    .frame(width: crystalSize * 1.44, height: crystalSize * 1.15)
+                    .allowsHitTesting(false)
 
-                        Text("P\(snapshot.percentile90d)")
-                            .font(IceTypography.microMono(11))
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .padding(.horizontal, 8.5)
-                            .padding(.vertical, 4.5)
-                            .background(Color.white.opacity(0.84), in: Capsule(style: .continuous))
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(IcePalette.hairline, lineWidth: 0.7)
-                            )
-                    }
-
-                    // 90D percentile micro-bar
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("90日历史分位 · P\(snapshot.percentile90d)")
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(IcePalette.inkSecondary)
-
-                        IceProgressBar(
-                            progress: Double(snapshot.percentile90d) / 100.0,
-                            hue: bandHue,
-                            height: 5
-                        )
-                        .frame(maxWidth: 132)
-                        .accessibilityHidden(true)
-                    }
-                    .padding(.top, 1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // Optical 3D crystal cube resting cleanly over the pure-white trailing zone
                 LivingIceCoreView(
                     band: activeBand,
-                    size: type.isAccessibilitySize ? 112 : 146,
+                    size: crystalSize,
                     animated: animated,
-                    interactive: interactiveCrystal && animated
+                    interactive: interactiveCrystal && animated,
+                    temperature: activeTemp,
+                    onInteract: {
+                        if !hasSpunCrystal {
+                            withAnimation(IceSpring.crisp) { hasSpunCrystal = true }
+                        }
+                    }
                 )
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: crystalSize - 6)
 
-            // Full-width calibrated -50° ~ +50° linear rail
+            // Subtle interactive 3D discovery pill (auto-fades once user spins the crystal)
+            if interactiveCrystal && !hasSpunCrystal && scrubbedPoint == nil {
+                HStack(spacing: 4.5) {
+                    Image(systemName: "rotate.3d")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text("360° 拖动旋转 · 倾斜感应光效")
+                        .font(.system(size: 10.5, weight: .medium))
+                }
+                .foregroundStyle(IcePalette.inkTertiary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3.5)
+                .background(Color.white.opacity(0.84), in: Capsule(style: .continuous))
+                .overlay(Capsule().strokeBorder(IcePalette.hairline, lineWidth: 0.65))
+                .transition(.opacity)
+            } else if let pt = scrubbedPoint {
+                Text("历史回看 · \(pt.day)")
+                    .font(IceTypography.microMono(11))
+                    .foregroundStyle(bandHue.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3.5)
+                    .background(Color.white, in: Capsule(style: .continuous))
+                    .overlay(Capsule().strokeBorder(bandHue.pillBorder, lineWidth: 0.75))
+            }
+
+            // 2. Sculptural Centered Temperature Lockup + Action Strip
+            temperatureLockup
+
+            // 3. Calibrated Full-Width -50° ... 0° ... +50° Thermal Rail
             VStack(spacing: 3) {
                 IceThermalTrackView(
                     progress: IceThermalScale.progress(activeTemp),
@@ -134,41 +126,107 @@ struct MarketIceHero: View {
                 .font(IceTypography.microMono(10, weight: .semibold))
                 .foregroundStyle(IcePalette.inkTertiary)
             }
+            .padding(.horizontal, 6)
+            .padding(.top, 4)
             .accessibilityHidden(true)
         }
-        .padding(15)
-        .background(
-            shape
-                .fill(
-                    LinearGradient(
-                        stops: [
-                            .init(color: bandHue.bentoStart, location: 0.0),
-                            .init(color: bandHue.bentoMid, location: 0.30),
-                            .init(color: Color.white, location: 0.48),
-                            .init(color: Color.white, location: 1.0),
-                        ],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .shadow(color: bandHue.mark.opacity(0.09), radius: 16, x: 0, y: 6)
-                .shadow(color: IcePalette.cardShadow, radius: 4, x: 0, y: 1.5)
-        )
-        .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [Color.white, bandHue.bentoBorder],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.0
-            )
-        )
+        .padding(.vertical, 4)
         .foregroundStyle(IcePalette.ink)
+    }
+
+    @ViewBuilder
+    private var temperatureLockup: some View {
+        let readingContent = VStack(spacing: 7) {
+            if showTitle {
+                Text("market.temperature")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(IcePalette.inkSecondary)
+            }
+
+            Text(IceFormat.temperature(activeTemp, decimals: 1))
+                .font(IceTypography.heroNum(58))
+                .foregroundStyle(bandHue.ink)
+                .tracking(-2.4)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
+                .contentTransition(.numericText(value: activeTemp))
+
+            HStack(spacing: 7) {
+                HStack(spacing: 5.5) {
+                    Circle()
+                        .fill(bandHue.iconGradient)
+                        .frame(width: 7, height: 7)
+                    Text(activeBand.rawValue)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(IcePalette.ink)
+                }
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(Color.white, in: Capsule(style: .continuous))
+                .overlay(Capsule().strokeBorder(IcePalette.cardBorder, lineWidth: 0.85))
+                .shadow(color: IcePalette.cardShadow, radius: 6, x: 0, y: 2)
+
+                Text("90D P\(snapshot.percentile90d)")
+                    .font(IceTypography.microMono(11))
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .padding(.horizontal, 9.5)
+                    .padding(.vertical, 5)
+                    .background(Color.white, in: Capsule(style: .continuous))
+                    .overlay(Capsule().strokeBorder(IcePalette.cardBorder, lineWidth: 0.85))
+
+                if onOpenDetail != nil {
+                    HStack(spacing: 3) {
+                        Text("全景")
+                            .font(.caption.weight(.bold))
+                        Image(systemName: "arrow.up.right")
+                            .font(.system(size: 9.5, weight: .bold))
+                    }
+                    .foregroundStyle(IcePalette.sky)
+                    .padding(.horizontal, 9.5)
+                    .padding(.vertical, 5)
+                    .background(IceHue.sky.pillFill, in: Capsule(style: .continuous))
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+
+        VStack(spacing: 6) {
+            if let onOpenDetail {
+                Button(action: onOpenDetail) {
+                    readingContent
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("ice_index_card")
+            } else {
+                readingContent
+            }
+
+            if let onOpenGlossary {
+                Button(action: onOpenGlossary) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("指标说明 · 7 档温区图鉴")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(IcePalette.inkSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("冰度指标说明")
+                .accessibilityIdentifier("home_glossary_button")
+            }
+        }
     }
 }
 
-/// 首页与冰度全景共用的加宽多周期冰度走势 + 四维光学遥测积木组件
+/// V10 Compact-First Collapsible Ice Trend + Crisp 4-Telemetry Card:
+/// - On Today (`defaultExpanded = false`): shows a sleek ~54pt header with inline 30D sparkline + "展开走势" toggle so Today stays airy & crisp
+/// - On IceLab (`defaultExpanded = true`): opens directly with full multi-range interactive curve & scrub synesthesia
 struct MarketTrend: View {
     let history: [IceHistoryPointDTO]
     let metrics: CryoMetricsDTO?
@@ -176,14 +234,37 @@ struct MarketTrend: View {
     var cracks: [IceCrackDTO] = []
     var facets: [IceFacetReading] = []
     var animated: Bool = true
+    var defaultExpanded: Bool = true
     var onScrubPoint: ((IceHistoryPointDTO?) -> Void)? = nil
 
+    @State private var isTrendExpanded: Bool
     @State private var selectedRange: IceTrendRange = .thirtyDays
     @State private var selection: Int?
     @State private var expandedMetric: Int?
     @Namespace private var rangeNS
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
+
+    init(
+        history: [IceHistoryPointDTO],
+        metrics: CryoMetricsDTO?,
+        bed: MacroIceBedDTO?,
+        cracks: [IceCrackDTO] = [],
+        facets: [IceFacetReading] = [],
+        animated: Bool = true,
+        defaultExpanded: Bool = true,
+        onScrubPoint: ((IceHistoryPointDTO?) -> Void)? = nil
+    ) {
+        self.history = history
+        self.metrics = metrics
+        self.bed = bed
+        self.cracks = cracks
+        self.facets = facets
+        self.animated = animated
+        self.defaultExpanded = defaultExpanded
+        self.onScrubPoint = onScrubPoint
+        self._isTrendExpanded = State(initialValue: defaultExpanded)
+    }
 
     private var visibleHistory: [IceHistoryPointDTO] {
         IceTrendRange.slice(history, range: selectedRange)
@@ -208,106 +289,123 @@ struct MarketTrend: View {
                 let activeIdx = (selection.flatMap { visibleHistory.indices.contains($0) ? $0 : nil }) ?? (visibleHistory.count - 1)
                 let point = visibleHistory[activeIdx]
 
-                // 标题 + 轻盈浮白周期切换器（7日 / 30日 / 90日 / 1年）
-                HStack(alignment: .center, spacing: 8) {
-                    Text("market.trend")
-                        .font(.subheadline.bold())
-                        .foregroundStyle(IcePalette.ink)
-
-                    Spacer(minLength: 4)
-
-                    HStack(spacing: 2) {
-                        ForEach(IceTrendRange.allCases) { r in
-                            let sel = selectedRange == r
-                            Button {
-                                guard selectedRange != r else { return }
-                                selectedRange = r
-                                selection = nil
-                            } label: {
-                                Text(LocalizedStringKey(r.rawValue))
-                                    .font(.system(size: 12, weight: sel ? .bold : .medium))
-                                    .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
-                                    .padding(.horizontal, 9)
-                                    .frame(minWidth: 26, minHeight: 30)
-                                    .background {
-                                        if sel {
-                                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                                .fill(Color.white)
-                                                .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                                        .strokeBorder(IceHue.sky.pillBorder.opacity(0.8), lineWidth: 0.7)
-                                                )
-                                                .matchedGeometryEffect(id: "ice_trend_range_thumb", in: rangeNS)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(sel ? .isSelected : [])
-                            .accessibilityIdentifier("ice_trend_range_\(r.rawValue)")
-                        }
-                    }
-                    .padding(2.5)
-                    .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(IcePalette.hairline, lineWidth: 0.6)
-                    )
-                    .animation(reduceMotion ? nil : IceSpring.crisp, value: selectedRange)
-                    .sensoryFeedback(.selection, trigger: selectedRange)
-                }
-
-                // 当前读数条 + 优雅单行宏观锚点提示（绝不折成臃肿双行胶囊）
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(point.day)
-                            .font(.caption.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.inkSecondary)
-                        Text(IceFormat.temperature(point.composite, decimals: 1))
-                            .font(.caption.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(IcePalette.thermalColor(for: point.composite))
-                        Text("· \(point.band)")
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkSecondary)
-                            .lineLimit(1)
+                if isTrendExpanded {
+                    // Expanded full interactive multi-range trend header
+                    HStack(alignment: .center, spacing: 8) {
+                        Text("market.trend")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(IcePalette.ink)
 
                         Spacer(minLength: 4)
 
-                        if isScrubbingHistorical {
-                            IcePillBadge("历史回看", color: IcePalette.sky)
+                        rangeSwitcher
+
+                        if !defaultExpanded {
+                            Button {
+                                withAnimation(reduceMotion ? nil : IceSpring.crisp) {
+                                    isTrendExpanded = false
+                                    selection = nil
+                                    onScrubPoint?(nil)
+                                }
+                            } label: {
+                                Image(systemName: "chevron.up")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(IcePalette.inkSecondary)
+                                    .frame(width: 28, height: 28)
+                                    .background(IcePalette.subSurface, in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("ice_trend_expand_toggle")
                         }
                     }
 
-                    if let anchor = point.anchorLabel, !anchor.isEmpty {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(IceHue.wisteria.mark)
-                                .frame(width: 5.5, height: 5.5)
-                            Text(anchor)
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(IcePalette.wisteria)
+                    // Active readout strip
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(point.day)
+                                .font(.caption.weight(.medium))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.inkSecondary)
+                            Text(IceFormat.temperature(point.composite, decimals: 1))
+                                .font(.caption.weight(.bold))
+                                .monospacedDigit()
+                                .foregroundStyle(IcePalette.thermalColor(for: point.composite))
+                            Text("· \(point.band)")
+                                .font(.caption)
+                                .foregroundStyle(IcePalette.inkSecondary)
                                 .lineLimit(1)
+                            Spacer(minLength: 4)
+                            if isScrubbingHistorical {
+                                IcePillBadge("历史回看", color: IcePalette.sky)
+                            }
+                        }
+
+                        if let anchor = point.anchorLabel, !anchor.isEmpty {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(IceHue.wisteria.mark)
+                                    .frame(width: 5.5, height: 5.5)
+                                Text(anchor)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(IcePalette.wisteria)
+                                    .lineLimit(1)
+                            }
                         }
                     }
+
+                    mainTrendChart(at: activeIdx)
+                        .transaction { $0.animation = nil }
+                        .onChange(of: selection) { _, newIdx in
+                            if let i = newIdx, visibleHistory.indices.contains(i), i != visibleHistory.count - 1 {
+                                onScrubPoint?(visibleHistory[i])
+                            } else {
+                                onScrubPoint?(nil)
+                            }
+                        }
+                } else {
+                    // Compact sleek single-row inline sparkline strip (~44pt tall — zero screen bloat!)
+                    Button {
+                        withAnimation(reduceMotion ? nil : IceSpring.unfold) {
+                            isTrendExpanded = true
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("冰度走势 · \(selectedRange.rawValue)")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(IcePalette.ink)
+                                Text(point.anchorLabel ?? "\(point.day) · \(point.band)")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(IcePalette.inkTertiary)
+                                    .lineLimit(1)
+                            }
+
+                            Spacer(minLength: 4)
+
+                            compactMiniSparkline(values: visibleHistory.map(\.composite))
+                                .frame(width: 86, height: 28)
+
+                            HStack(spacing: 3) {
+                                Text("展开")
+                                    .font(.caption2.weight(.bold))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 9, weight: .bold))
+                            }
+                            .foregroundStyle(IcePalette.sky)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(IceHue.sky.pillFill, in: Capsule(style: .continuous))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("ice_trend_expand_toggle")
                 }
 
-                // 同色渐变 0° 冰点对称走势图（V9 加宽加高，直观大气，滑动实时联动上方冰核）
-                mainTrendChart(at: activeIdx)
-                    .transaction { $0.animation = nil }
-                    .onChange(of: selection) { _, newIdx in
-                        if let i = newIdx, visibleHistory.indices.contains(i), i != visibleHistory.count - 1 {
-                            onScrubPoint?(visibleHistory[i])
-                        } else {
-                            onScrubPoint?(nil)
-                        }
-                    }
+                IceHairline()
             }
 
-            IceHairline()
-
-            // 四维紧凑读数卡片（轻雾微格，点击展开同色雾光抽屉）
+            // 4 Crisp Telemetry Cells (Clean neutral pill-tiles on pure white — zero muddy tinted boxes!)
             if metrics != nil || bed != nil {
                 let displayedRate = isScrubbingHistorical ? activePoint?.meltRate1d : metrics?.meltRate1d
                 let displayedDepth = isScrubbingHistorical ? activePoint?.iceDepth : metrics?.iceDepth
@@ -371,10 +469,94 @@ struct MarketTrend: View {
                     .foregroundStyle(IcePalette.inkSecondary)
             }
         }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: IcePalette.cardShadow, radius: 14, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(IcePalette.cardBorder, lineWidth: 0.9)
+        )
         .foregroundStyle(IcePalette.ink)
     }
 
-    // MARK: - Main Zero-Anchored Luminous Same-Hue Ice Trend Chart
+    private var rangeSwitcher: some View {
+        HStack(spacing: 2) {
+            ForEach(IceTrendRange.allCases) { r in
+                let sel = selectedRange == r
+                Button {
+                    guard selectedRange != r else { return }
+                    selectedRange = r
+                    selection = nil
+                } label: {
+                    Text(LocalizedStringKey(r.rawValue))
+                        .font(.system(size: 11.5, weight: sel ? .bold : .medium))
+                        .foregroundStyle(sel ? IcePalette.sky : IcePalette.inkSecondary)
+                        .padding(.horizontal, 8)
+                        .frame(minWidth: 24, minHeight: 28)
+                        .background {
+                            if sel {
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(Color.white)
+                                    .shadow(color: IcePalette.cardShadow, radius: 3, x: 0, y: 1)
+                                    .matchedGeometryEffect(id: "ice_trend_range_thumb", in: rangeNS)
+                            }
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(sel ? .isSelected : [])
+                .accessibilityIdentifier("ice_trend_range_\(r.rawValue)")
+            }
+        }
+        .padding(2.5)
+        .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+        .animation(reduceMotion ? nil : IceSpring.crisp, value: selectedRange)
+        .sensoryFeedback(.selection, trigger: selectedRange)
+    }
+
+    private func compactMiniSparkline(values: [Double]) -> some View {
+        Canvas { ctx, size in
+            guard values.count >= 2 else { return }
+            let lo = min(values.min() ?? -10, 0) - 2
+            let hi = max(values.max() ?? 10, 0) + 2
+            let span = max(hi - lo, 1.0)
+            let zeroY = size.height * (1.0 - (0.0 - lo) / span)
+
+            // 0° subtle dashed baseline
+            var zeroPath = Path()
+            zeroPath.move(to: CGPoint(x: 0, y: zeroY))
+            zeroPath.addLine(to: CGPoint(x: size.width, y: zeroY))
+            ctx.stroke(zeroPath, with: .color(IcePalette.inkTertiary.opacity(0.35)), style: StrokeStyle(lineWidth: 0.7, dash: [2, 2]))
+
+            var line = Path()
+            for (i, v) in values.enumerated() {
+                let x = size.width * CGFloat(i) / CGFloat(values.count - 1)
+                let y = size.height * CGFloat(1.0 - (v - lo) / span)
+                if i == 0 { line.move(to: CGPoint(x: x, y: y)) } else { line.addLine(to: CGPoint(x: x, y: y)) }
+            }
+
+            let lastVal = values.last ?? 0
+            let hue = IcePalette.hue(forTemperature: lastVal)
+            ctx.stroke(
+                line,
+                with: .linearGradient(
+                    Gradient(colors: [IceHue.sky.mark, hue.mark]),
+                    startPoint: .zero,
+                    endPoint: CGPoint(x: size.width, y: 0)
+                ),
+                style: StrokeStyle(lineWidth: 2.0, lineCap: .round, lineJoin: .round)
+            )
+
+            let endY = size.height * CGFloat(1.0 - (lastVal - lo) / span)
+            let dot = CGRect(x: size.width - 5, y: endY - 2.5, width: 5, height: 5)
+            ctx.fill(Path(ellipseIn: dot), with: .color(hue.mark))
+        }
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Main Zero-Anchored Luminous Ice Trend Chart
 
     private func mainTrendChart(at activeIdx: Int) -> some View {
         let values = visibleHistory.map(\.composite)
@@ -398,18 +580,17 @@ struct MarketTrend: View {
             }
         )
 
-        // Same-hue translucent area wash split cleanly at 0°
         let areaGradient: LinearGradient = {
             if dataMax <= 0.0 {
                 return LinearGradient(
-                    colors: [IceHue.sky.soft.opacity(0.05), IceHue.sky.mark.opacity(0.32)],
+                    colors: [IceHue.sky.soft.opacity(0.05), IceHue.sky.mark.opacity(0.28)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
             }
             if dataMin >= 0.0 {
                 return LinearGradient(
-                    colors: [IceHue.coral.mark.opacity(0.32), IceHue.coral.soft.opacity(0.06)],
+                    colors: [IceHue.coral.mark.opacity(0.28), IceHue.coral.soft.opacity(0.05)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -417,17 +598,16 @@ struct MarketTrend: View {
             let z = min(max(dataMax / max(dataMax - dataMin, 0.01), 0.01), 0.99)
             return LinearGradient(
                 stops: [
-                    .init(color: IceHue.coral.mark.opacity(0.30), location: 0.0),
-                    .init(color: IceHue.coral.soft.opacity(0.06), location: z),
-                    .init(color: IceHue.sky.soft.opacity(0.06), location: z),
-                    .init(color: IceHue.sky.mark.opacity(0.32), location: 1.0),
+                    .init(color: IceHue.coral.mark.opacity(0.28), location: 0.0),
+                    .init(color: IceHue.coral.soft.opacity(0.05), location: z),
+                    .init(color: IceHue.sky.soft.opacity(0.05), location: z),
+                    .init(color: IceHue.sky.mark.opacity(0.28), location: 1.0),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
         }()
 
-        // Same-hue luminous curve stroke split cleanly at 0°
         let lineGradient: LinearGradient = {
             if dataMax <= 0.0 {
                 return LinearGradient(
@@ -483,7 +663,7 @@ struct MarketTrend: View {
                     y: .value("冰度", point.composite)
                 )
                 .foregroundStyle(lineGradient)
-                .lineStyle(StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
+                .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                 .interpolationMethod(.monotone)
 
                 if let anchor = point.anchorLabel, !anchor.isEmpty {
@@ -492,8 +672,8 @@ struct MarketTrend: View {
                         .symbol {
                             Circle()
                                 .fill(IceHue.wisteria.mark)
-                                .frame(width: 7, height: 7)
-                                .overlay { Circle().stroke(Color.white, lineWidth: 1.5) }
+                                .frame(width: 6.5, height: 6.5)
+                                .overlay { Circle().stroke(Color.white, lineWidth: 1.4) }
                         }
                 }
             }
@@ -510,11 +690,11 @@ struct MarketTrend: View {
                     ZStack {
                         Circle()
                             .fill(activeHue.mark.opacity(0.20))
-                            .frame(width: 19, height: 19)
+                            .frame(width: 18, height: 18)
                         Circle()
                             .fill(activeHue.mark)
-                            .frame(width: 10, height: 10)
-                            .overlay { Circle().stroke(Color.white, lineWidth: 2.2) }
+                            .frame(width: 9.5, height: 9.5)
+                            .overlay { Circle().stroke(Color.white, lineWidth: 2.0) }
                     }
                 }
         }
@@ -551,11 +731,11 @@ struct MarketTrend: View {
             }
         }
         .chartXSelection(value: doubleSelection)
-        .frame(height: 184)
+        .frame(height: 158)
         .sensoryFeedback(.selection, trigger: selection)
     }
 
-    // MARK: - 4 Compact Interactive Telemetry Mini-Cards
+    // MARK: - 4 Crisp Neutral Telemetry Cells (Zero muddy pastel fills!)
 
     private func statCell(
         _ index: Int,
@@ -567,49 +747,43 @@ struct MarketTrend: View {
         id: String
     ) -> some View {
         let isExpanded = expandedMetric == index
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         return Button {
             withAnimation(reduceMotion ? nil : IceSpring.crisp) {
                 expandedMetric = isExpanded ? nil : index
             }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3.5) {
                 HStack(spacing: 2.5) {
                     Text(label)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(isExpanded ? hue.ink : IcePalette.inkSecondary)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(isExpanded ? IcePalette.ink : IcePalette.inkSecondary)
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 8.5, weight: .bold))
-                        .foregroundStyle(isExpanded ? hue.ink : IcePalette.inkTertiary.opacity(0.8))
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(isExpanded ? IcePalette.ink : IcePalette.inkTertiary.opacity(0.7))
                 }
                 Text(value ?? "—")
-                    .font(IceTypography.metricNum(19))
+                    .font(IceTypography.metricNum(18))
                     .monospacedDigit()
                     .tracking(-0.5)
                     .foregroundStyle(tint)
                 Text(status ?? "—")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(IcePalette.inkSecondary)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(IcePalette.inkTertiary)
             }
             .lineLimit(type.isAccessibilitySize ? 2 : 1)
             .minimumScaleFactor(0.74)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .padding(.vertical, 9)
             .padding(.horizontal, 4)
-            .background {
-                if isExpanded {
-                    shape.fill(hue.bentoGradient)
-                } else {
-                    shape.fill(hue.mistGradient)
-                }
-            }
+            .background(isExpanded ? Color.white : IcePalette.subSurface, in: shape)
             .overlay(
                 shape.strokeBorder(
-                    isExpanded ? hue.bentoBorder : hue.cardBorder.opacity(0.65),
-                    lineWidth: isExpanded ? 1.15 : 0.7
+                    isExpanded ? hue.mark.opacity(0.55) : Color.clear,
+                    lineWidth: isExpanded ? 1.25 : 0
                 )
             )
-            .shadow(color: isExpanded ? hue.mark.opacity(0.10) : .clear, radius: 6, x: 0, y: 2)
+            .shadow(color: isExpanded ? IcePalette.cardShadow : .clear, radius: 6, x: 0, y: 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -618,20 +792,10 @@ struct MarketTrend: View {
         .accessibilityIdentifier(id)
     }
 
-    // MARK: - Inline Space-Saving Expandable Metric Drawer
-
-    private func drawerHue(for index: Int) -> IceHue {
-        switch index {
-        case 0: return rateHue(for: metrics?.meltRate1d)
-        case 1: return depthHue(for: metrics?.iceDepth)
-        case 2: return crackHue(for: metrics?.crackIndex)
-        default: return bed.map { IcePalette.hue(forTemperature: $0.temperature) } ?? .indigo
-        }
-    }
+    // MARK: - Expandable Metric Drawer
 
     @ViewBuilder
     private func expandedMetricDrawer(for index: Int) -> some View {
-        let hue = drawerHue(for: index)
         VStack(alignment: .leading, spacing: 11) {
             switch index {
             case 0:
@@ -645,7 +809,12 @@ struct MarketTrend: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .iceMistCard(hue: hue, cornerRadius: 16, padding: 13)
+        .padding(13)
+        .background(IcePalette.subSurface.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(IcePalette.hairline, lineWidth: 0.75)
+        )
         .accessibilityIdentifier("ice_metric_drawer_\(index)")
     }
 

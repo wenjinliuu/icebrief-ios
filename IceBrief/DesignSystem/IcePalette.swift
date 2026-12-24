@@ -215,21 +215,21 @@ public enum IcePalette {
     static let indigoMark = IceHue.indigo.mark
     public static let radarLine = IceHue.sky.mark
 
-    // Neutral Pure-White Editorial Surface Hierarchy (V8 Frameless Pure White × V7 Luminous Mist-Chroma)
-    public static let canvas = Color.white                      // Open pure-white editorial canvas (zero card walls)
-    public static let canvasWhite = Color.white                 // Crisp pure-white surface
+    // V10 Architectural Gallery Porcelain Canvas + Crisp Pure-White Sculptural Cards (ZERO muddy pastel boxes)
+    public static let canvas = HeatScale.color(0xf4f6fa)        // Airy cool-porcelain gallery ground elevating pure-white cards
+    public static let canvasWhite = Color.white                 // Crisp pure-white elevated card surface
     public static let frostTop = iceMist
     public static let frostBottom = canvasWhite
-    public static let subSurface = HeatScale.color(0xf5f8fc)    // Quiet cool-mist inner pill / track on white
-    public static let sectionBand = HeatScale.color(0xf4f7fc)   // Whisper structural separator band between major zones
+    public static let subSurface = HeatScale.color(0xf2f4f9)    // Quiet cool-mist inner pill / track
+    public static let sectionBand = HeatScale.color(0xf4f6fa)   // Seamless gallery spacing between zones
     public static let editorialWhite = canvasWhite
-    public static let ink = HeatScale.color(0x161b2e)           // Deep refined slate-ink (not harsh black)
-    public static let inkSecondary = HeatScale.color(0x4a546e)
-    public static let inkTertiary = HeatScale.color(0x626d87)
-    public static let hairline = HeatScale.color(0xebf0f7)      // Gossamer editorial row divider
-    public static let cardBorder = HeatScale.color(0xe3ebf6)    // Subtle crisp border for focal/grid tiles
-    public static let heroBorder = HeatScale.color(0xd4e8fa)
-    public static let cardShadow = Color(.sRGB, red: 16 / 255, green: 42 / 255, blue: 88 / 255, opacity: 0.036)
+    public static let ink = HeatScale.color(0x141729)           // High-contrast editorial ink
+    public static let inkSecondary = HeatScale.color(0x474e68)
+    public static let inkTertiary = HeatScale.color(0x636b84)
+    public static let hairline = HeatScale.color(0xe9edf5)      // Razor-crisp architectural hairline
+    public static let cardBorder = HeatScale.color(0xe6ebf4)    // Clean pure-white card perimeter
+    public static let heroBorder = HeatScale.color(0xdbe8f8)
+    public static let cardShadow = Color(.sRGB, red: 15 / 255, green: 23 / 255, blue: 48 / 255, opacity: 0.045)
 
     // MARK: - Hue Mapping Helpers
 
@@ -376,7 +376,7 @@ public struct IcePaperCardModifier: ViewModifier {
     }
 }
 
-/// Signature same-hue diagonal mist wash card (inspired by our editorial posters).
+/// V10 Crisp Architectural Pure-White Card (replaces muddy pastel tint washes with poster-grade #FFFFFF clarity).
 public struct IceMistCardModifier: ViewModifier {
     let hue: IceHue
     let cornerRadius: CGFloat
@@ -392,19 +392,22 @@ public struct IceMistCardModifier: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .padding(padding)
-            .background(shape.fill(hue.mistGradient))
-            .overlay(shape.strokeBorder(hue.cardBorder, lineWidth: 0.9))
+            .background(
+                shape
+                    .fill(Color.white)
+                    .shadow(color: IcePalette.cardShadow, radius: 12, x: 0, y: 4)
+            )
+            .overlay(shape.strokeBorder(IcePalette.cardBorder, lineWidth: 0.9))
     }
 }
 
-/// V9 Optical Crystal Bento Tile: poster-grade same-hue mist wash + top-edge specular white highlight
-/// + delicate tinted ambient elevation (one hue owns one modular block).
+/// V10 Sculptural Pure-White Gallery Card (zero muddy pastel fills; high-contrast #FFFFFF slab on #F4F6FA gallery ground).
 public struct IceBentoTileModifier: ViewModifier {
     let hue: IceHue
     let cornerRadius: CGFloat
     let padding: CGFloat
 
-    public init(hue: IceHue = .sky, cornerRadius: CGFloat = 22, padding: CGFloat = 14) {
+    public init(hue: IceHue = .sky, cornerRadius: CGFloat = 22, padding: CGFloat = 15) {
         self.hue = hue
         self.cornerRadius = cornerRadius
         self.padding = padding
@@ -416,19 +419,11 @@ public struct IceBentoTileModifier: ViewModifier {
             .padding(padding)
             .background(
                 shape
-                    .fill(hue.bentoGradient)
-                    .shadow(color: hue.mark.opacity(0.085), radius: 14, x: 0, y: 5)
-                    .shadow(color: IcePalette.cardShadow, radius: 4, x: 0, y: 1.5)
+                    .fill(Color.white)
+                    .shadow(color: IcePalette.cardShadow, radius: 14, x: 0, y: 4)
             )
             .overlay(
-                shape.strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.95), hue.bentoBorder],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.0
-                )
+                shape.strokeBorder(IcePalette.cardBorder, lineWidth: 0.9)
             )
     }
 }

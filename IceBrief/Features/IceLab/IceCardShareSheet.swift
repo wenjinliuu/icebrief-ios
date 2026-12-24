@@ -2,10 +2,9 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// Gen-Z Collectible Optical Acrylic "今日冰签" Shareable Card Sheet
-/// Renders an ultra-clean translucent crystal keepsake card with live 3D optical ice core,
-/// composite temperature, thermal spectrum rail, top ice-crack insight, and AI 8-layer thermal barcode,
-/// exportable at 2× Retina PNG via `ImageRenderer`.
+/// Gen-Z Collectible Optical Crystal "今日冰签" Shareable Card Sheet
+/// Renders an ultra-clean pure-white acrylic keepsake card featuring our high-key diamond 3D crystal snapshot,
+/// composite temperature, thermal rail, structural insight, and thermal spectrum barcode, exportable at 2× PNG.
 struct IceCardShareSheet: View {
     let snapshot: IceIndexSnapshot
     let cryoMetrics: CryoMetricsDTO?
@@ -18,10 +17,6 @@ struct IceCardShareSheet: View {
     @State private var shareFileURL: URL?
     @State private var showShareSheet = false
     @State private var isExporting = false
-
-    private var bandHue: IceHue {
-        IcePalette.hue(forBand: snapshot.band)
-    }
 
     private var insightLine: String {
         if let topCrack = cracks.first {
@@ -50,17 +45,7 @@ struct IceCardShareSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                // Soft pastel optical wash behind floating acrylic card
-                LinearGradient(
-                    stops: [
-                        .init(color: bandHue.mistStart, location: 0.0),
-                        .init(color: bandHue.mistMid, location: 0.48),
-                        .init(color: Color.white, location: 1.0),
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
+                IcePalette.canvas.ignoresSafeArea()
 
                 ScrollView {
                     VStack(spacing: 18) {
@@ -75,7 +60,6 @@ struct IceCardShareSheet: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 12)
 
-                        // Native iOS 26 Liquid Glass Export Actions
                         HStack(spacing: 10) {
                             Button {
                                 saveToPhotos()
@@ -89,7 +73,7 @@ struct IceCardShareSheet: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(IcePalette.primaryPillGradient, in: Capsule(style: .continuous))
-                                .shadow(color: IceHue.sky.mark.opacity(0.28), radius: 10, x: 0, y: 4)
+                                .shadow(color: IceHue.sky.mark.opacity(0.24), radius: 10, x: 0, y: 4)
                             }
                             .iceCrystallinePress()
                             .disabled(isExporting)
@@ -149,15 +133,7 @@ struct IceCardShareSheet: View {
     @MainActor
     private func renderExportImage() -> UIImage? {
         let exportView = ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: bandHue.mistStart, location: 0.0),
-                    .init(color: bandHue.mistMid, location: 0.55),
-                    .init(color: Color.white, location: 1.0),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            IcePalette.canvas
             IceAcrylicCardCanvas(
                 snapshot: snapshot,
                 cryoMetrics: cryoMetrics,
@@ -255,10 +231,13 @@ struct IceAcrylicCardCanvas: View {
         IcePalette.hue(forBand: snapshot.band)
     }
 
+    private var auraColor: Color {
+        HeatScale.color(CrystalThermalProfile.forTemperature(snapshot.compositeTemperature).auraHex)
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
         VStack(spacing: 14) {
-            // Top editorial masthead
             HStack {
                 HStack(spacing: 6) {
                     Circle()
@@ -274,11 +253,27 @@ struct IceAcrylicCardCanvas: View {
                     .foregroundStyle(IcePalette.inkSecondary)
             }
 
-            // Centerpiece 3D Optical Crystal Cube
-            LivingIceCoreView(band: snapshot.band, size: 176, animated: false)
-                .padding(.vertical, -4)
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [auraColor.opacity(0.22), auraColor.opacity(0.0)],
+                            center: .center,
+                            startRadius: 10,
+                            endRadius: 96
+                        )
+                    )
+                    .frame(width: 196, height: 170)
 
-            // Oversized sharp geometric composite temperature
+                LivingIceCoreView(
+                    band: snapshot.band,
+                    size: 184,
+                    animated: false,
+                    temperature: snapshot.compositeTemperature
+                )
+            }
+            .padding(.vertical, -8)
+
             VStack(spacing: 7) {
                 Text(IceFormat.temperature(snapshot.compositeTemperature, decimals: 1))
                     .font(.system(size: 56, weight: .heavy))
@@ -307,7 +302,6 @@ struct IceAcrylicCardCanvas: View {
                 }
             }
 
-            // Precision thermal spectrum rail
             VStack(spacing: 3) {
                 IceThermalTrackView(
                     progress: IceThermalScale.progress(snapshot.compositeTemperature),
@@ -324,18 +318,16 @@ struct IceAcrylicCardCanvas: View {
                 .foregroundStyle(IcePalette.inkTertiary)
             }
 
-            // Telemetry trio
             if let m = cryoMetrics {
                 HStack(spacing: 0) {
                     miniStat("单日温变", IceFormat.deltaTemperature(m.meltRate1d))
                     miniStat("冰层厚度", "\(m.iceDepth)")
                     miniStat("大盘冰裂", String(format: "%.1f°", m.crackIndex))
                 }
-                .padding(.vertical, 8)
-                .background(IcePalette.subSurface.opacity(0.82), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .padding(.vertical, 9)
+                .background(IcePalette.subSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
 
-            // One-line structural insight
             Text(insightLine)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(IcePalette.inkSecondary)
@@ -344,7 +336,6 @@ struct IceAcrylicCardCanvas: View {
                 .lineLimit(2)
                 .padding(.horizontal, 4)
 
-            // AI 8-Layer Thermal Color Signature Barcode
             if !signatureTemps.isEmpty {
                 VStack(spacing: 5) {
                     HStack(spacing: 4) {
@@ -352,10 +343,6 @@ struct IceAcrylicCardCanvas: View {
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(HeatScale.gradient(temp))
                                 .frame(height: 14)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.7), lineWidth: 0.7)
-                                )
                         }
                     }
                     HStack {
@@ -373,22 +360,14 @@ struct IceAcrylicCardCanvas: View {
                 .foregroundStyle(IcePalette.inkTertiary.opacity(0.85))
                 .multilineTextAlignment(.center)
         }
-        .padding(20)
+        .padding(22)
         .background(
             shape
                 .fill(Color.white)
-                .shadow(color: bandHue.mark.opacity(0.14), radius: 22, x: 0, y: 10)
-                .shadow(color: IcePalette.cardShadow, radius: 6, x: 0, y: 2)
+                .shadow(color: IcePalette.cardShadow, radius: 18, x: 0, y: 8)
         )
         .overlay(
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [Color.white, bandHue.cardBorder.opacity(0.85)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 1.3
-            )
+            shape.strokeBorder(IcePalette.cardBorder, lineWidth: 1.0)
         )
     }
 

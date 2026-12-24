@@ -2,7 +2,9 @@ import Photos
 import SwiftUI
 import UIKit
 
-/// 完整盘前 / 期权 / 研报日报原生阅读器（iOS 26 Liquid Glass 控制层）
+/// V10 盘前 / 期权 / 研报三合一无缝全宽日报阅读器：
+/// - 单层苹果原生顶部导航栏（居中分段切换 `盘前 | 期权 | 研报` + 左上期次菜单 + 右上完成），彻底消除双层割裂感
+/// - 全宽去边框 `DigestPosterWebView` 支持原生双指放大与 2× 2160px 高清长图直出
 struct DailyReportReaderView: View {
     let initialRoute: DailyReportRoute
     @Bindable var store: AppStore
@@ -22,10 +24,6 @@ struct DailyReportReaderView: View {
         self.store = store
         self._selectedKind = State(initialValue: route.kind)
         self._selectedDate = State(initialValue: route.date)
-    }
-
-    private var kindOptions: [IceLiquidSegmentedBar<DailyReportKind>.Option] {
-        DailyReportKind.allCases.map { .init(id: $0, title: $0.shortTitle) }
     }
 
     private var currentChannel: DailyReportChannelDTO? {
@@ -48,16 +46,49 @@ struct DailyReportReaderView: View {
         AppConfig.dailyReportHTMLURL(kind: selectedKind.rawValue, date: effectiveDate)
     }
 
+    private func compactTabTitle(_ kind: DailyReportKind) -> String {
+        switch kind {
+        case .premarket: return "盘前"
+        case .option: return "期权"
+        case .research: return "研报"
+        }
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                // 顶部 Liquid Glass 频道切换 + 历史期次菜单
-                HStack(spacing: 10) {
-                    IceLiquidSegmentedBar(
-                        selection: $selectedKind,
-                        options: kindOptions
+            ZStack(alignment: .top) {
+                if let url = reportURL {
+                    DigestPosterWebView(
+                        url: url,
+                        controller: webController,
+                        onLoadingChange: { loading in webLoading = loading },
+                        onExternalLink: { ext in activeSafariURL = IdentifiableURL(ext) }
                     )
+                    .background(Color.white)
+                    .ignoresSafeArea(edges: .bottom)
+                } else {
+                    IceEmptyStateView(
+                        icon: .fileText,
+                        title: "暂无该期日报",
+                        description: "请切换其他日期或频道查看最新原版精排报告。",
+                        hue: IcePalette.hue(forReport: selectedKind)
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
+                }
 
+                // Sleek 2.5pt top linear progress bar instead of clunky spinner blocking report masthead
+                if webLoading {
+                    ProgressView()
+                        .progressViewStyle(.linear)
+                        .tint(IcePalette.hue(forReport: selectedKind).mark)
+                        .scaleEffect(x: 1, y: 0.7, anchor: .top)
+                }
+            }
+            .background(Color.white)
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
                     if !availableDates.isEmpty {
                         Menu {
                             ForEach(availableDates, id: \.self) { day in
@@ -73,7 +104,7 @@ struct DailyReportReaderView: View {
                                 }
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: 3.5) {
                                 Image(systemName: "calendar")
                                     .font(.caption.weight(.semibold))
                                 Text(effectiveDate.map { String($0.suffix(5)) } ?? "最新")
@@ -81,55 +112,22 @@ struct DailyReportReaderView: View {
                                     .monospacedDigit()
                             }
                             .foregroundStyle(IcePalette.sky)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 42)
-                            .glassEffect(.regular.interactive(), in: .capsule)
+                        }
+                        .accessibilityIdentifier("daily_report_date_menu")
+                    }
+                }
+
+                ToolbarItem(placement: .principal) {
+                    Picker("日报频道", selection: $selectedKind) {
+                        ForEach(DailyReportKind.allCases) { kind in
+                            Text(compactTabTitle(kind)).tag(kind)
                         }
                     }
+                    .pickerStyle(.segmented)
+                    .frame(width: 196)
+                    .accessibilityIdentifier("daily_report_kind_picker")
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(IcePalette.canvasWhite)
 
-                IceHairline()
-
-                ZStack(alignment: .top) {
-                    if let url = reportURL {
-                        DigestPosterWebView(
-                            url: url,
-                            controller: webController,
-                            onLoadingChange: { loading in webLoading = loading },
-                            onExternalLink: { ext in activeSafariURL = IdentifiableURL(ext) }
-                        )
-                        .background(Color.white)
-                    } else {
-                        IceEmptyStateView(
-                            icon: .fileText,
-                            title: "暂无该期日报",
-                            description: "请切换其他日期或频道查看最新原版精排报告。",
-                            hue: IcePalette.hue(forReport: selectedKind)
-                        )
-                        .frame(maxHeight: .infinity)
-                    }
-
-                    if webLoading {
-                        ProgressView("加载完整\(selectedKind.shortTitle)…")
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .glassEffect(.regular, in: .capsule)
-                            .padding(.top, 18)
-                    }
-                }
-            }
-            .navigationTitle(selectedKind.title)
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    if let mood = currentChannel?.mood, !mood.isEmpty {
-                        IcePillBadge(mood, color: IcePalette.accentColor(selectedKind.rawValue))
-                    }
-                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") { dismiss() }
                         .accessibilityIdentifier("daily_report_done_button")
@@ -146,7 +144,7 @@ struct DailyReportReaderView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 9)
                         .background(IcePalette.ink.opacity(0.92), in: Capsule(style: .continuous))
-                        .padding(.top, 64)
+                        .padding(.top, 12)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
@@ -169,7 +167,8 @@ struct DailyReportReaderView: View {
     }
 
     private var bottomLiquidActionDock: some View {
-        GlassEffectContainer(spacing: 10) {
+        let hue = IcePalette.hue(forReport: selectedKind)
+        return GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 Button {
                     Task { await exportAndSavePoster() }
@@ -188,8 +187,8 @@ struct DailyReportReaderView: View {
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .frame(minHeight: 48)
-                    .glassEffect(.regular.tint(IcePalette.skyMark).interactive(), in: .capsule)
+                    .frame(minHeight: 46)
+                    .glassEffect(.regular.tint(hue.mark).interactive(), in: .capsule)
                 }
                 .buttonStyle(.plain)
                 .disabled(isExporting || webLoading)
@@ -200,7 +199,7 @@ struct DailyReportReaderView: View {
                     Image(systemName: "square.and.arrow.up")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(IcePalette.ink)
-                        .frame(width: 48, height: 48)
+                        .frame(width: 46, height: 46)
                         .glassEffect(.regular.interactive(), in: .circle)
                 }
                 .buttonStyle(.plain)
@@ -209,7 +208,7 @@ struct DailyReportReaderView: View {
             }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
     }
 
     private func exportAndSavePoster() async {

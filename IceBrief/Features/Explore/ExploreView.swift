@@ -12,7 +12,7 @@ struct ExploreView: View {
     }
     private var assetGridCols: [GridItem] { segmentGridCols }
 
-    private let perspectiveOptions: [IceUnderlineTabBar<Int>.Option] = [
+    private let perspectiveOptions: [IceLiquidSegmentedBar<Int>.Option] = [
         .init(id: 0, title: "AI 产业链"),
         .init(id: 1, title: "宏观脉冲"),
         .init(id: 2, title: "行业板块"),
@@ -21,51 +21,57 @@ struct ExploreView: View {
     var body: some View {
         NavigationStack(path: $store.explorePath) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        if store.exploreState.isLoading && store.explore == nil {
-                            ProgressView("正在同步 8 层产业链与宏观脉冲…")
-                                .font(.footnote)
-                                .foregroundStyle(IcePalette.inkSecondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 56)
-                        } else if let err = store.exploreState.errorMessage, store.explore == nil {
-                            exploreErrorView(err)
-                        } else if let data = store.explore {
-                            VStack(alignment: .leading, spacing: 0) {
-                                if store.activeExploreTab == 0 {
-                                    aiChainContent(data)
-                                } else if store.activeExploreTab == 1 {
-                                    macroPulseContent(data.macroPulse)
-                                } else {
-                                    sectorsContent(data.sectors)
-                                }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if store.exploreState.isLoading && store.explore == nil {
+                        ProgressView("正在同步 8 层产业链与宏观脉冲…")
+                            .font(.footnote)
+                            .foregroundStyle(IcePalette.inkSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 56)
+                    } else if let err = store.exploreState.errorMessage, store.explore == nil {
+                        exploreErrorView(err)
+                    } else if let data = store.explore {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if store.activeExploreTab == 0 {
+                                aiChainContent(data)
+                            } else if store.activeExploreTab == 1 {
+                                macroPulseContent(data.macroPulse)
+                            } else {
+                                sectorsContent(data.sectors)
                             }
                         }
-
-                        Text(store.explore?.disclaimer ?? AppConfig.complianceDisclaimer)
-                            .font(.caption)
-                            .foregroundStyle(IcePalette.inkTertiary)
-                            .lineSpacing(3)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 18)
-                    } header: {
-                        IceUnderlineTabBar(
-                            selection: $store.activeExploreTab,
-                            options: perspectiveOptions
-                        )
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("explore_perspective_picker")
                     }
+
+                    Text(store.explore?.disclaimer ?? AppConfig.complianceDisclaimer)
+                        .font(.caption)
+                        .foregroundStyle(IcePalette.inkTertiary)
+                        .lineSpacing(3)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 18)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    IceLiquidSegmentedBar(
+                        selection: $store.activeExploreTab,
+                        options: perspectiveOptions
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 10)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("explore_perspective_picker")
+                    IceHairline()
+                }
+                .background(IcePalette.canvas)
+            }
             .refreshable {
                 await store.loadExplore(forceRefresh: true)
             }
             .navigationTitle("探索")
-            .toolbarTitleDisplayMode(.large)
+            .toolbarTitleDisplayMode(.inline)
             .task {
                 if store.explore == nil {
                     await store.loadExplore()
@@ -149,12 +155,12 @@ struct ExploreView: View {
 
             ChainHeatMap(layers: data.layers, selection: $store.activeExploreLayer)
         }
+        .icePaperCard(cornerRadius: 22, padding: 15)
         .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("ai_chain_thermal_band")
-
-        IceSectionBand()
 
         let visibleSegs = ExploreFilterEngine.visibleSegments(
             in: data.layers,
@@ -489,8 +495,7 @@ private struct ExploreSectorRowView: View {
                         .foregroundStyle(hue.ink)
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4.5)
-                        .background(Color.white.opacity(0.90), in: Capsule(style: .continuous))
-                        .overlay(Capsule().strokeBorder(hue.pillBorder, lineWidth: 0.7))
+                        .background(hue.pillFill, in: Capsule(style: .continuous))
                 }
 
                 IceProgressBar(
@@ -511,11 +516,7 @@ private struct ExploreSectorRowView: View {
                                 }
                                 .padding(.horizontal, 9)
                                 .padding(.vertical, 5)
-                                .background(Color.white.opacity(0.88), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .strokeBorder(hue.cardBorder.opacity(0.7), lineWidth: 0.65)
-                                )
+                                .iceSubTile(cornerRadius: 9)
                             }
                         }
                     }

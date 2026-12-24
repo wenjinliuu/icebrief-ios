@@ -16,25 +16,30 @@ struct OfficialMacroDashboardSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 14) {
             if let liq = macro.liquidity, liq.netLiquidityT != nil {
                 liquiditySection(liq)
+                    .icePaperCard(cornerRadius: 22, padding: 16)
+                    .padding(.horizontal, 16)
             }
 
             if let yc = macro.yieldCurve {
-                if macro.liquidity?.netLiquidityT != nil { IceSectionBand() }
                 yieldCurveSection(yc)
+                    .icePaperCard(cornerRadius: 22, padding: 16)
+                    .padding(.horizontal, 16)
             }
 
             if let fn = macro.fundamentals,
                fn.cpiYoy != nil || fn.corePceYoy != nil || fn.unemploymentRate != nil {
-                IceSectionBand()
                 inflationAndJobsSection(fn)
+                    .icePaperCard(cornerRadius: 22, padding: 16)
+                    .padding(.horizontal, 16)
             }
 
             if let cal = macro.calendar, !cal.isEmpty {
-                IceSectionBand()
                 macroCalendarSection(cal)
+                    .icePaperCard(cornerRadius: 22, padding: 16)
+                    .padding(.horizontal, 16)
             }
 
             Text(macro.attribution)
@@ -42,8 +47,9 @@ struct OfficialMacroDashboardSection: View {
                 .foregroundStyle(IcePalette.inkTertiary)
                 .lineSpacing(3)
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.vertical, 4)
         }
+        .padding(.top, 14)
         .accessibilityIdentifier("explore_official_macro_dashboard")
     }
 
@@ -149,8 +155,6 @@ struct OfficialMacroDashboardSection: View {
                 subCol("隔夜逆回购", liq.onRrpB.map { String(format: "$%.1fB", $0) } ?? "—", color: IcePalette.indigo)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
     }
 
     // MARK: - 2. Official Yield Curve & Funding Rates
@@ -294,8 +298,6 @@ struct OfficialMacroDashboardSection: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
     }
 
     private func fullYieldCurveChart(
@@ -431,8 +433,6 @@ struct OfficialMacroDashboardSection: View {
                 macroPillar("失业率", item: fn.unemploymentRate, hue: .sky)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
     }
 
     // MARK: - 4. Official US Macro Calendar Countdown
@@ -440,8 +440,6 @@ struct OfficialMacroDashboardSection: View {
     private func macroCalendarSection(_ events: [OfficialMacroCalendarEventDTO]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             IceSectionHeader("美国官方宏观日程", accent: .aqua, trailingTitle: "Fed · BLS · BEA")
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
                 .padding(.bottom, 8)
 
             ForEach(Array(events.prefix(6).enumerated()), id: \.element.id) { idx, ev in
@@ -481,15 +479,13 @@ struct OfficialMacroDashboardSection: View {
                             .foregroundStyle(IcePalette.inkSecondary)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
+                .padding(.vertical, 10)
 
                 if idx < min(events.count, 6) - 1 {
-                    IceHairline(insetLeading: 16)
+                    IceHairline()
                 }
             }
         }
-        .padding(.bottom, 8)
     }
 
     private func macroPillar(_ title: String, item: OfficialMacroValueDTO?, hue: IceHue) -> some View {

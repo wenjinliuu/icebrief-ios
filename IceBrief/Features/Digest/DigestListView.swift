@@ -95,7 +95,7 @@ struct DigestListView: View {
                         .padding(.bottom, 24)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .refreshable {
                 await load(forceRefresh: true)

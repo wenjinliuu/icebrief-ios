@@ -112,7 +112,11 @@ final class IceBriefUITests: XCTestCase {
             _ = iceCard.waitForExistence(timeout: 5)
         }
 
-        // 1. 首页多周期切换（90日）+ 展开「大盘冰裂」四维抽屉（走势曲线 + 背离明细 + 3D 图）
+        // 1. 首页展开紧凑冰度走势条 -> 切换 90日 + 展开「大盘冰裂」四维抽屉
+        let expandTrendBtn = app.buttons["ice_trend_expand_toggle"]
+        if expandTrendBtn.waitForExistence(timeout: 4) {
+            expandTrendBtn.tap()
+        }
         let range90 = app.buttons["ice_trend_range_90日"]
         if range90.waitForExistence(timeout: 4) {
             range90.tap()
@@ -131,8 +135,11 @@ final class IceBriefUITests: XCTestCase {
             let depthDrawer = app.descendants(matching: .any)["ice_metric_drawer_1"]
             XCTAssertTrue(depthDrawer.waitForExistence(timeout: 4), "点击冰层厚度应展开详情抽屉")
             capture("03_today_depth_drawer")
-            // 收起抽屉还原紧凑空间
+            // 收起抽屉与走势还原紧凑空间
             statDepth.tap()
+        }
+        if expandTrendBtn.exists {
+            expandTrendBtn.tap()
         }
 
         // 3. 点击黄金跨资产进入全屏 K 线详情页，校验 日K/周K/月K/年K 顶部直选 + 多副图自由叠加（选2展2）
@@ -200,12 +207,23 @@ final class IceBriefUITests: XCTestCase {
             _ = iceCard.waitForExistence(timeout: 6)
         }
 
-        // 4. 首页分段下滚截「重点催化 + 日报封面」和「自选雷达 + 盘前焦点」
+        // 4. 首页分段下滚截「重点催化叠卡 + 结构速览 + 日报封面」、「海报级期权雷达」以及「期权完整日报阅读页」
         app.swipeUp()
         capture("08_today_catalysts_reports")
+        let optionReportCard = app.buttons["daily_report_card_option"]
+        if optionReportCard.waitForExistence(timeout: 3) {
+            optionReportCard.tap()
+            let reportDone = app.buttons["daily_report_done_button"]
+            if reportDone.waitForExistence(timeout: 6) {
+                capture("08c_daily_report_option")
+                reportDone.tap()
+            }
+        }
         app.swipeUp()
         capture("08b_today_watchlist_radar")
-        for _ in 0..<2 {
+        app.swipeUp()
+        capture("08d_today_option_radar")
+        for _ in 0..<4 {
             app.swipeDown()
         }
         _ = iceCard.waitForExistence(timeout: 5)

@@ -72,6 +72,7 @@ struct IceLabView: View {
                             cracks: cracks,
                             facets: snapshot.facets,
                             animated: !showGlossary && !showIceCardShare,
+                            defaultExpanded: true,
                             onScrubPoint: { pt in
                                 scrubbedHistoryPoint = pt
                             }
@@ -145,7 +146,7 @@ struct IceLabView: View {
                         .padding(.bottom, 24)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .scrollIndicators(.hidden)
             .navigationTitle("冰度全景")
             .toolbarTitleDisplayMode(.inline)
@@ -678,8 +679,9 @@ struct IceGlossarySheet: View {
                             HStack(spacing: 12) {
                                 LivingIceCoreView(
                                     band: band,
-                                    size: expanded ? 104 : 68,
-                                    animated: expanded
+                                    size: expanded ? 132 : 68,
+                                    animated: expanded,
+                                    interactive: expanded
                                 )
 
                                 VStack(alignment: .leading, spacing: 3.5) {
@@ -696,7 +698,7 @@ struct IceGlossarySheet: View {
                                         .foregroundStyle(IcePalette.inkSecondary)
                                         .fixedSize(horizontal: false, vertical: true)
                                     if expanded {
-                                        Text("动态预览播放中 · 再次轻点收起")
+                                        Text("360° 可旋转实时 3D 预览 · 再次轻点收起")
                                             .font(.system(size: 10.5, weight: .semibold))
                                             .foregroundStyle(IcePalette.sky)
                                     }
@@ -709,13 +711,7 @@ struct IceGlossarySheet: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
-                            .background {
-                                if expanded {
-                                    hue.mistGradient
-                                } else {
-                                    Color.white
-                                }
-                            }
+                            .background(expanded ? IcePalette.subSurface.opacity(0.65) : Color.white)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -804,7 +800,7 @@ struct IceGlossarySheet: View {
                     .padding(.bottom, 24)
                 }
             }
-            .background(Color.white.ignoresSafeArea())
+            .background(IcePalette.canvas.ignoresSafeArea())
             .navigationTitle("冰度指标说明")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {

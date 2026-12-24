@@ -1,5 +1,6 @@
 import Charts
 import SwiftUI
+import UIKit
 
 public enum ProChartStyle: String, CaseIterable, Identifiable, Sendable {
     case candle = "K线"
@@ -31,15 +32,14 @@ struct ProFinancialChartView: View {
     @State private var mainOverlay: MainOverlayIndicator = .ma
     @State private var activeSubIndicators: [SubChartIndicator] = [.volume]
     @State private var showTargetMarkers: Bool = true
+    @State private var fitTargetsInYAxis: Bool = true
     @State private var activeCluster: AnalystTargetCluster?
     @State private var activeBankIndexInPopover: Int = 0
     @State private var didInitSubIndicators = false
 
-    // Gesture states for smooth pinch-to-zoom, horizontal pan, and timeline scrub
+    // Gesture states for smooth pinch-to-zoom, direct horizontal pan, and crosshair scrub
     @State private var pinchAnchorViewport: ChartViewport?
     @State private var panAnchorViewport: ChartViewport?
-    @State private var isHorizontalPanning = false
-    @State private var isLongPressScrubbing = false
     @State private var plotWidth: CGFloat = 320
     @State private var zoomHapticToken = 0
 
@@ -69,6 +69,20 @@ struct ProFinancialChartView: View {
         return visibleBars.count - 1
     }
 
+    private var targetSummary: (low: Double, median: Double, high: Double)? {
+        let sorted = analystTargets.map(\.tp).filter { $0.isFinite && $0 > 0 }.sorted()
+        guard let lo = sorted.first, let hi = sorted.last else { return nil }
+        let midIdx = sorted.count / 2
+        let med = sorted.count % 2 == 1 ? sorted[midIdx] : (sorted[midIdx - 1] + sorted[midIdx]) / 2.0
+        return (lo, med, hi)
+    }
+
+    private var defaultFutureSlotsForCurrentData: Int {
+        let total = history.bars.count
+        let vis = min(total, max(min(total, selectedInterval.minVisibleBars), selectedInterval.defaultVisibleBars))
+        return ChartViewport.defaultFutureSlots(for: vis, hasAnalystTargets: !analystTargets.isEmpty)
+    }
+
     private var priceDomain: ClosedRange<Double> {
         var lowVal = visibleBars.map(\.low).min() ?? 0
         var highVal = visibleBars.map(\.high).max() ?? 100
@@ -84,6 +98,26 @@ struct ProFinancialChartView: View {
             let emaVals = (indicators.ema12 + indicators.ema26).compactMap { $0 }
             if let eLow = emaVals.min() { lowVal = min(lowVal, eLow) }
             if let eHigh = emaVals.max() { highVal = max(highVal, eHigh) }
+        }
+
+        // When showing the right-side target projection cone, smoothly accommodate institutional targets
+        // if they stay within a healthy readability envelope (never squashing candles flat).
+        if showTargetMarkers, fitTargetsInYAxis, viewport.rightOffset == 0, viewport.futureSlots >= 3,
+           let tp = targetSummary {
+            let candleSpan = max(highVal - lowVal, max(highVal, 1) * 0.12)
+            let mergedLow = min(lowVal, tp.low)
+            let mergedHigh = max(highVal, tp.high)
+            if (mergedHigh - mergedLow) <= candleSpan * 2.6 {
+                lowVal = mergedLow
+                highVal = mergedHigh
+            } else {
+                let medLow = min(lowVal, tp.median)
+                let medHigh = max(highVal, tp.median)
+                if (medHigh - medLow) <= candleSpan * 2.4 {
+                    lowVal = medLow
+                    highVal = medHigh
+                }
+            }
         }
 
         let safeLow = min(lowVal, highVal)
@@ -102,18 +136,28 @@ struct ProFinancialChartView: View {
         visibleBars.enumerated().min(by: { $0.element.low < $1.element.low })?.offset
     }
 
-    /// Adaptive X-domain keeps sparse charts (e.g. 2–6 yearly bars) balanced instead of overly wide.
+    /// Total X-axis slots = rendered candles + open right-side future projection slots (`viewport.futureSlots`).
+    private func totalXSlots(for barCount: Int) -> Int {
+        let withFuture = barCount + (viewport.rightOffset == 0 ? viewport.futureSlots : 0)
+        return max(withFuture, selectedInterval == .yearly ? 5 : 6)
+    }
+
+    /// Adaptive X-domain keeps candles aligned with sub-charts while reserving right-side future space when `futureSlots > 0`.
     private func xDomain(for count: Int) -> ClosedRange<Double> {
-        let minSlots = max(count, selectedInterval == .yearly ? 5 : 6)
-        let trailingPad = Double(minSlots - count) * 0.5
-        let leadingPad = Double(minSlots - count) * 0.5
+        let slots = totalXSlots(for: count)
+        if viewport.rightOffset == 0 && viewport.futureSlots > 0 {
+            return -0.65...(Double(max(slots, 1)) - 0.35)
+        }
+        let trailingPad = Double(max(0, slots - count)) * 0.5
+        let leadingPad = Double(max(0, slots - count)) * 0.5
         return (-0.65 - leadingPad)...(Double(max(count, 1)) - 0.35 + trailingPad)
     }
 
     private func candleHalfWidth(for count: Int) -> Double {
-        if count <= 6 { return 0.26 }
-        if count <= 25 { return 0.34 }
-        if count <= 110 { return 0.38 }
+        let slots = totalXSlots(for: count)
+        if slots <= 6 { return 0.26 }
+        if slots <= 25 { return 0.34 }
+        if slots <= 110 { return 0.38 }
         return 0.33
     }
 
@@ -186,6 +230,19 @@ struct ProFinancialChartView: View {
         .onChange(of: selectedInterval) {
             rebuildSeries(resetViewport: true)
         }
+        .onChange(of: analystTargets.count) { _, newCount in
+            if newCount > 0, viewport.rightOffset == 0, !history.bars.isEmpty {
+                let defFuture = defaultFutureSlotsForCurrentData
+                if viewport.futureSlots < defFuture {
+                    viewport = ChartViewport(
+                        totalCount: viewport.totalCount,
+                        visibleCount: viewport.visibleCount,
+                        rightOffset: 0,
+                        futureSlots: defFuture
+                    )
+                }
+            }
+        }
         .onChange(of: viewport) {
             notifyRangeStats()
         }
@@ -203,7 +260,9 @@ struct ProFinancialChartView: View {
         let aggregated = OHLCAggregator.aggregate(dailyBars, interval: selectedInterval)
         history = ChartHistory(aggregated)
         if resetViewport || viewport.totalCount != aggregated.count {
-            viewport = ChartViewport.initial(totalCount: aggregated.count, interval: selectedInterval)
+            let vis = min(aggregated.count, max(min(aggregated.count, selectedInterval.minVisibleBars), selectedInterval.defaultVisibleBars))
+            let defFuture = ChartViewport.defaultFutureSlots(for: vis, hasAnalystTargets: !analystTargets.isEmpty)
+            viewport = ChartViewport.initial(totalCount: aggregated.count, interval: selectedInterval, futureSlots: defFuture)
         }
         selectedVisibleIndex = nil
         selectedBar = nil
@@ -362,14 +421,36 @@ struct ProFinancialChartView: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("chart_target_toggle")
                     }
+                    if !analystTargets.isEmpty && showTargetMarkers {
+                        Button {
+                            withAnimation(IceSpring.crisp) {
+                                fitTargetsInYAxis.toggle()
+                            }
+                        } label: {
+                            Text(fitTargetsInYAxis ? "含目标视野" : "仅K线视野")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(fitTargetsInYAxis ? IcePalette.sky : IcePalette.inkSecondary)
+                                .padding(.horizontal, 8.5)
+                                .frame(minHeight: 27)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(fitTargetsInYAxis ? IceHue.sky.pillFill : IcePalette.subSurface)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
             .scrollIndicators(.hidden)
 
-            if viewport.isModified(from: selectedInterval) {
+            if viewport.isModified(from: selectedInterval, defaultFutureSlots: defaultFutureSlotsForCurrentData) {
                 Button {
                     withAnimation(IceSpring.crisp) {
-                        viewport = ChartViewport.initial(totalCount: history.bars.count, interval: selectedInterval)
+                        viewport = ChartViewport.initial(
+                            totalCount: history.bars.count,
+                            interval: selectedInterval,
+                            futureSlots: defaultFutureSlotsForCurrentData
+                        )
                         selectedVisibleIndex = nil
                     }
                     zoomHapticToken += 1
@@ -391,8 +472,8 @@ struct ProFinancialChartView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("chart_zoom_reset")
-            } else if viewport.canZoom {
-                Text("双指缩放")
+            } else if viewport.canPanHorizontally {
+                Text("拖移 · 缩放")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(IcePalette.inkTertiary)
                     .fixedSize()
@@ -596,6 +677,85 @@ struct ProFinancialChartView: View {
                     }
             }
 
+            // 右侧投行目标价 12M 预测光锥与虚线射影（位于最新 K 线右侧空白投影区）
+            if showTargetMarkers,
+               viewport.rightOffset == 0,
+               viewport.futureSlots >= 3,
+               let tp = targetSummary,
+               let latestClose = latestPrice ?? bars.last?.close,
+               !bars.isEmpty {
+                let startX = Double(bars.count - 1)
+                let endX = Double(totalXSlots(for: bars.count) - 1)
+                let clampedLow = min(max(tp.low, domain.lowerBound), domain.upperBound)
+                let clampedHigh = min(max(tp.high, domain.lowerBound), domain.upperBound)
+                let clampedMed = min(max(tp.median, domain.lowerBound), domain.upperBound)
+                let clampedClose = min(max(latestClose, domain.lowerBound), domain.upperBound)
+
+                // Soft translucent institutional target fan from latest close out to [low...high]
+                AreaMark(
+                    x: .value("投影", startX),
+                    yStart: .value("下沿", clampedClose),
+                    yEnd: .value("上沿", clampedClose)
+                )
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [IceHue.indigo.mark.opacity(0.06), IceHue.indigo.mark.opacity(0.18)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                AreaMark(
+                    x: .value("投影", endX),
+                    yStart: .value("下沿", clampedLow),
+                    yEnd: .value("上沿", clampedHigh)
+                )
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [IceHue.indigo.mark.opacity(0.06), IceHue.indigo.mark.opacity(0.18)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+
+                // Dotted median projection ray (latest close -> median target)
+                LineMark(
+                    x: .value("投影", startX),
+                    y: .value("中位射影", clampedClose),
+                    series: .value("线", "TP-MED")
+                )
+                .foregroundStyle(IceHue.indigo.mark.opacity(0.85))
+                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                LineMark(
+                    x: .value("投影", endX),
+                    y: .value("中位射影", clampedMed),
+                    series: .value("线", "TP-MED")
+                )
+                .foregroundStyle(IceHue.indigo.mark.opacity(0.85))
+                .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+
+                // Subtle ceiling & floor projection dashes
+                if tp.high > tp.low + 0.01 {
+                    LineMark(x: .value("投影", startX), y: .value("高射影", clampedClose), series: .value("线", "TP-HI"))
+                        .foregroundStyle(IceHue.jade.mark.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
+                    LineMark(x: .value("投影", endX), y: .value("高射影", clampedHigh), series: .value("线", "TP-HI"))
+                        .foregroundStyle(IceHue.jade.mark.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
+
+                    LineMark(x: .value("投影", startX), y: .value("低射影", clampedClose), series: .value("线", "TP-LO"))
+                        .foregroundStyle(IcePalette.inkTertiary.opacity(0.42))
+                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
+                    LineMark(x: .value("投影", endX), y: .value("低射影", clampedLow), series: .value("线", "TP-LO"))
+                        .foregroundStyle(IcePalette.inkTertiary.opacity(0.42))
+                        .lineStyle(StrokeStyle(lineWidth: 1.0, dash: [3, 3]))
+                }
+
+                // Vertical subtle divider marking "今日" boundary between candles and right target zone
+                RuleMark(x: .value("今日界", startX + 0.5))
+                    .foregroundStyle(IceHue.indigo.mark.opacity(0.22))
+                    .lineStyle(StrokeStyle(lineWidth: 0.8, dash: [3, 3]))
+            }
+
             // 当前价虚线 + 右侧实时价签（仅在视野包含最新价时显现）
             if viewport.rightOffset == 0, let latestPrice, domain.contains(latestPrice) {
                 let isUp = (bars.last?.isGain ?? true)
@@ -687,103 +847,105 @@ struct ProFinancialChartView: View {
                     if let plotAnchor = proxy.plotFrame {
                         let plotRect = geo[plotAnchor]
 
-                        // 交互手势承接层（位于投行目标锚点之下，避免抢占点击）
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onAppear {
-                                if plotRect.width > 40 { plotWidth = plotRect.width }
-                            }
-                            .onChange(of: plotRect.width) { _, w in
-                                if w > 40 { plotWidth = w }
-                            }
-                            // 1. 双击复原默认缩放与视野
-                            .onTapGesture(count: 2) {
+                        // 原生 UIKit 120Hz 手势层（严格锁定横向拖拽不抢外层 ScrollView，支持直拖平移至未来留白区、双指缩放、长按查价、双击复原）
+                        KLineGestureOverlay(
+                            onPanBegan: {
+                                panAnchorViewport = viewport
+                                selectedVisibleIndex = nil
+                            },
+                            onPanChanged: { dx in
+                                guard let base = panAnchorViewport else { return }
+                                let slots = max(totalXSlots(for: bars.count), 1)
+                                let pxPerSlot = max(4.0, plotRect.width / CGFloat(slots))
+                                let barDelta = Int((dx / pxPerSlot).rounded())
+                                let next = base.panned(barDelta: barDelta, allowFutureProjection: true)
+                                if next != viewport {
+                                    viewport = next
+                                }
+                            },
+                            onPanEnded: {
+                                panAnchorViewport = nil
+                            },
+                            onPinchBegan: {
+                                pinchAnchorViewport = viewport
+                                selectedVisibleIndex = nil
+                            },
+                            onPinchChanged: { scale in
+                                guard viewport.canZoom, let base = pinchAnchorViewport else { return }
+                                let next = base.zoomed(scale: Double(scale), interval: selectedInterval)
+                                if next != viewport {
+                                    viewport = next
+                                }
+                            },
+                            onPinchEnded: {
+                                pinchAnchorViewport = nil
+                                zoomHapticToken += 1
+                            },
+                            onTapAtX: { locX in
+                                guard !bars.isEmpty else { return }
+                                guard let xVal: Double = proxy.value(atX: locX) else { return }
+                                let idx = min(max(0, Int(xVal.rounded())), bars.count - 1)
+                                selectedVisibleIndex = (selectedVisibleIndex == idx) ? nil : idx
+                            },
+                            onDoubleTap: {
                                 withAnimation(IceSpring.crisp) {
-                                    viewport = ChartViewport.initial(totalCount: history.bars.count, interval: selectedInterval)
+                                    viewport = ChartViewport.initial(
+                                        totalCount: history.bars.count,
+                                        interval: selectedInterval,
+                                        futureSlots: defaultFutureSlotsForCurrentData
+                                    )
                                     selectedVisibleIndex = nil
                                 }
                                 zoomHapticToken += 1
+                            },
+                            onLongPressAtX: { locX in
+                                guard !bars.isEmpty else { return }
+                                if let xVal: Double = proxy.value(atX: locX) {
+                                    selectedVisibleIndex = min(max(0, Int(xVal.rounded())), bars.count - 1)
+                                }
                             }
-                            // 2. 单击落点/取消十字准星
-                            .simultaneousGesture(
-                                SpatialTapGesture()
-                                    .onEnded { value in
-                                        guard !bars.isEmpty else { return }
-                                        let relX = value.location.x - plotRect.minX
-                                        guard let xVal: Double = proxy.value(atX: relX) else { return }
-                                        let idx = min(max(0, Int(xVal.rounded())), bars.count - 1)
-                                        selectedVisibleIndex = (selectedVisibleIndex == idx) ? nil : idx
-                                    }
-                            )
-                            // 3. 长按后拖动平滑查价十字准星
-                            .simultaneousGesture(
-                                LongPressGesture(minimumDuration: 0.22)
-                                    .sequenced(before: DragGesture(minimumDistance: 0))
-                                    .onChanged { step in
-                                        switch step {
-                                        case .first(true):
-                                            isLongPressScrubbing = true
-                                        case .second(true, let drag):
-                                            isLongPressScrubbing = true
-                                            guard let drag, !bars.isEmpty else { return }
-                                            let relX = drag.location.x - plotRect.minX
-                                            if let xVal: Double = proxy.value(atX: relX) {
-                                                selectedVisibleIndex = min(max(0, Int(xVal.rounded())), bars.count - 1)
-                                            }
-                                        default:
-                                            break
-                                        }
-                                    }
-                                    .onEnded { _ in
-                                        isLongPressScrubbing = false
-                                    }
-                            )
-                            // 4. 双指捏合放大缩小（实时动态重算可见根数与 Y 轴域）
-                            .simultaneousGesture(
-                                MagnifyGesture()
-                                    .onChanged { value in
-                                        guard viewport.canZoom else { return }
-                                        if pinchAnchorViewport == nil {
-                                            pinchAnchorViewport = viewport
-                                            selectedVisibleIndex = nil
-                                        }
-                                        guard let base = pinchAnchorViewport else { return }
-                                        let next = base.zoomed(scale: Double(value.magnification), interval: selectedInterval)
-                                        if next != viewport {
-                                            viewport = next
-                                        }
-                                    }
-                                    .onEnded { _ in
-                                        pinchAnchorViewport = nil
-                                        zoomHapticToken += 1
-                                    }
-                            )
-                            // 5. 横向单指拖拽平移历史（严格判定 |dx| > |dy|*1.35，绝不抢占页面纵向滚动）
-                            .simultaneousGesture(
-                                DragGesture(minimumDistance: 10)
-                                    .onChanged { value in
-                                        guard !isLongPressScrubbing, pinchAnchorViewport == nil, viewport.canPan else { return }
-                                        let dx = value.translation.width
-                                        let dy = value.translation.height
-                                        if !isHorizontalPanning {
-                                            guard abs(dx) > abs(dy) * 1.35, abs(dx) > 10 else { return }
-                                            isHorizontalPanning = true
-                                            panAnchorViewport = viewport
-                                            selectedVisibleIndex = nil
-                                        }
-                                        guard let base = panAnchorViewport else { return }
-                                        let pxPerBar = max(4.0, plotRect.width / CGFloat(max(base.visibleCount, 1)))
-                                        let barDelta = Int((dx / pxPerBar).rounded())
-                                        let next = base.panned(barDelta: barDelta)
-                                        if next != viewport {
-                                            viewport = next
-                                        }
-                                    }
-                                    .onEnded { _ in
-                                        isHorizontalPanning = false
-                                        panAnchorViewport = nil
-                                    }
-                            )
+                        )
+                        .frame(width: plotRect.width, height: plotRect.height)
+                        .position(x: plotRect.midX, y: plotRect.midY)
+                        .onAppear {
+                            if plotRect.width > 40 { plotWidth = plotRect.width }
+                        }
+                        .onChange(of: plotRect.width) { _, w in
+                            if w > 40 { plotWidth = w }
+                        }
+
+                        // 右侧投影区中位目标价光徽（当处于右侧投影留白区且存在目标价时显示）
+                        if showTargetMarkers,
+                           viewport.rightOffset == 0,
+                           viewport.futureSlots >= 5,
+                           let tp = targetSummary,
+                           let latestClose = latestPrice ?? bars.last?.close,
+                           let deltaPct = TargetPriceGeometry.impliedDeltaPct(target: tp.median, current: latestClose),
+                           let medY = proxy.position(forY: min(max(tp.median, domain.lowerBound), domain.upperBound)),
+                           let firstCluster = clusters.first(where: { $0.placement == .inChart }) ?? clusters.first {
+                            let badgeY = min(max(plotRect.minY + 18, plotRect.minY + medY), plotRect.maxY - 18)
+                            let futureStartX = proxy.position(forX: Double(max(0, bars.count - 1))) ?? (plotRect.width * 0.72)
+                            let badgeX = plotRect.minX + min(plotRect.width - 54, max(futureStartX + 48, (futureStartX + plotRect.width) * 0.5))
+                            Button {
+                                activeBankIndexInPopover = 0
+                                activeCluster = firstCluster
+                            } label: {
+                                VStack(spacing: 1) {
+                                    Text("中位 \(formatPrice(tp.median))")
+                                        .font(.system(size: 9.5, weight: .bold))
+                                        .monospacedDigit()
+                                    Text(IceFormat.signedPercent(deltaPct, digits: 1))
+                                        .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 7.5)
+                                .padding(.vertical, 4)
+                                .background(IceHue.indigo.solidPillGradient, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .shadow(color: IceHue.indigo.mark.opacity(0.28), radius: 5, x: 0, y: 2)
+                            }
+                            .buttonStyle(.plain)
+                            .position(x: badgeX, y: badgeY)
+                        }
 
                         // 右侧投行目标价锚点（置于交互层之上，保证点击必弹详情）
                         if !clusters.isEmpty {
@@ -1569,6 +1731,129 @@ struct StockHotNewsTickerBar: View {
                 }
             }
             .accessibilityIdentifier("stock_hot_news_ticker")
+        }
+    }
+}
+
+// MARK: - Native UIKit 120Hz K-Line Gesture Overlay (Zero Conflict with Vertical ScrollView)
+
+private struct KLineGestureOverlay: UIViewRepresentable {
+    let onPanBegan: () -> Void
+    let onPanChanged: (CGFloat) -> Void
+    let onPanEnded: () -> Void
+    let onPinchBegan: () -> Void
+    let onPinchChanged: (CGFloat) -> Void
+    let onPinchEnded: () -> Void
+    let onTapAtX: (CGFloat) -> Void
+    let onDoubleTap: () -> Void
+    let onLongPressAtX: (CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = true
+
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePinch(_:)))
+        pinch.delegate = context.coordinator
+        view.addGestureRecognizer(pinch)
+
+        let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
+        longPress.minimumPressDuration = 0.22
+        longPress.delegate = context.coordinator
+        view.addGestureRecognizer(longPress)
+
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        view.addGestureRecognizer(doubleTap)
+
+        let singleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleSingleTap(_:)))
+        singleTap.numberOfTapsRequired = 1
+        singleTap.require(toFail: doubleTap)
+        view.addGestureRecognizer(singleTap)
+
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: KLineGestureOverlay
+
+        init(parent: KLineGestureOverlay) {
+            self.parent = parent
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if let pan = gestureRecognizer as? UIPanGestureRecognizer, let view = pan.view {
+                let vel = pan.velocity(in: view)
+                // Claim horizontal pan exclusively; yield vertical swipes seamlessly to outer ScrollView
+                return abs(vel.x) > abs(vel.y) * 1.05
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
+        }
+
+        @objc func handlePan(_ gr: UIPanGestureRecognizer) {
+            guard let view = gr.view else { return }
+            switch gr.state {
+            case .began:
+                parent.onPanBegan()
+            case .changed:
+                parent.onPanChanged(gr.translation(in: view).x)
+            case .ended, .cancelled, .failed:
+                parent.onPanEnded()
+            default:
+                break
+            }
+        }
+
+        @objc func handlePinch(_ gr: UIPinchGestureRecognizer) {
+            switch gr.state {
+            case .began:
+                parent.onPinchBegan()
+            case .changed:
+                parent.onPinchChanged(gr.scale)
+            case .ended, .cancelled, .failed:
+                parent.onPinchEnded()
+            default:
+                break
+            }
+        }
+
+        @objc func handleLongPress(_ gr: UILongPressGestureRecognizer) {
+            guard let view = gr.view else { return }
+            switch gr.state {
+            case .began, .changed:
+                parent.onLongPressAtX(gr.location(in: view).x)
+            default:
+                break
+            }
+        }
+
+        @objc func handleSingleTap(_ gr: UITapGestureRecognizer) {
+            guard let view = gr.view else { return }
+            parent.onTapAtX(gr.location(in: view).x)
+        }
+
+        @objc func handleDoubleTap(_ gr: UITapGestureRecognizer) {
+            parent.onDoubleTap()
         }
     }
 }

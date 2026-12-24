@@ -178,34 +178,64 @@ public enum OHLCAggregator {
     }
 }
 
-/// Interactive K-line viewport state supporting two-finger pinch-to-zoom and horizontal panning across history.
+/// Interactive K-line viewport state supporting two-finger pinch-to-zoom, direct horizontal panning across history,
+/// and right-side future projection space (`futureSlots`) so the latest candle can rest in the center/left with
+/// room on the right for institutional target price projections.
 public struct ChartViewport: Equatable, Sendable {
     public let totalCount: Int
     public let visibleCount: Int
-    /// Number of bars hidden to the right of the viewport (`0` = anchored to the latest bar).
+    /// Number of bars hidden to the right of the viewport (`0` = anchored to latest bar).
     public let rightOffset: Int
+    /// Number of open future slots to the right of the latest bar when `rightOffset == 0`.
+    public let futureSlots: Int
 
-    public init(totalCount: Int, visibleCount: Int, rightOffset: Int = 0) {
+    public init(totalCount: Int, visibleCount: Int, rightOffset: Int = 0, futureSlots: Int = 0) {
         let safeTotal = max(0, totalCount)
         self.totalCount = safeTotal
         if safeTotal == 0 {
             self.visibleCount = 0
             self.rightOffset = 0
+            self.futureSlots = 0
         } else {
             let clampedVisible = min(max(1, visibleCount), safeTotal)
             self.visibleCount = clampedVisible
-            self.rightOffset = min(max(0, rightOffset), max(0, safeTotal - clampedVisible))
+            let maxOff = max(0, safeTotal - clampedVisible)
+            let clampedRight = min(max(0, rightOffset), maxOff)
+            self.rightOffset = clampedRight
+            if clampedRight > 0 {
+                self.futureSlots = 0
+            } else {
+                let maxFuture = ChartViewport.maxFutureSlots(for: clampedVisible)
+                self.futureSlots = min(max(0, futureSlots), maxFuture)
+            }
         }
     }
 
-    public static func initial(totalCount: Int, interval: KLineInterval) -> ChartViewport {
-        guard totalCount > 0 else { return ChartViewport(totalCount: 0, visibleCount: 0, rightOffset: 0) }
+    public static func maxFutureSlots(for visibleCount: Int) -> Int {
+        guard visibleCount > 2 else { return 0 }
+        // Up to ~62% right-side future whitespace so latest candle can slide cleanly to left/center
+        return max(3, min(visibleCount - 2, Int((Double(visibleCount) * 0.62).rounded())))
+    }
+
+    public static func defaultFutureSlots(for visibleCount: Int, hasAnalystTargets: Bool) -> Int {
+        guard visibleCount >= 6 else { return hasAnalystTargets ? 2 : 1 }
+        let ratio = hasAnalystTargets ? 0.30 : 0.16
+        return min(maxFutureSlots(for: visibleCount), max(2, Int((Double(visibleCount) * ratio).rounded())))
+    }
+
+    public static func initial(totalCount: Int, interval: KLineInterval, futureSlots: Int = 0) -> ChartViewport {
+        guard totalCount > 0 else { return ChartViewport(totalCount: 0, visibleCount: 0, rightOffset: 0, futureSlots: 0) }
         let vis = min(totalCount, max(min(totalCount, interval.minVisibleBars), interval.defaultVisibleBars))
-        return ChartViewport(totalCount: totalCount, visibleCount: vis, rightOffset: 0)
+        return ChartViewport(totalCount: totalCount, visibleCount: vis, rightOffset: 0, futureSlots: futureSlots)
     }
 
     public var sliceRange: Range<Int> {
         guard totalCount > 0, visibleCount > 0 else { return 0..<0 }
+        if rightOffset == 0 && futureSlots > 0 {
+            let barsToShow = max(2, min(totalCount, visibleCount - futureSlots))
+            let start = max(0, totalCount - barsToShow)
+            return start..<totalCount
+        }
         let end = max(visibleCount, totalCount - rightOffset)
         let clampedEnd = min(totalCount, end)
         let start = max(0, clampedEnd - visibleCount)
@@ -218,6 +248,11 @@ public struct ChartViewport: Equatable, Sendable {
 
     public var canPan: Bool {
         totalCount > visibleCount
+    }
+
+    /// True whenever user can drag horizontally (either into history or sliding latest candle left into future zone).
+    public var canPanHorizontally: Bool {
+        totalCount > 2
     }
 
     public var canZoom: Bool {
@@ -235,9 +270,9 @@ public struct ChartViewport: Equatable, Sendable {
         return 1.0 - (Double(rightOffset) / Double(maxRightOffset))
     }
 
-    public func isModified(from interval: KLineInterval) -> Bool {
-        let def = ChartViewport.initial(totalCount: totalCount, interval: interval)
-        return visibleCount != def.visibleCount || rightOffset != 0
+    public func isModified(from interval: KLineInterval, defaultFutureSlots: Int = 0) -> Bool {
+        let def = ChartViewport.initial(totalCount: totalCount, interval: interval, futureSlots: defaultFutureSlots)
+        return visibleCount != def.visibleCount || rightOffset != def.rightOffset || futureSlots != def.futureSlots
     }
 
     /// Pinch magnification: `scale > 1` zooms IN (fewer, wider candles); `scale < 1` zooms OUT (more candles).
@@ -248,26 +283,39 @@ public struct ChartViewport: Equatable, Sendable {
         let targetVisible = Int((Double(visibleCount) / scale).rounded())
         let clampedVisible = min(max(minVis, targetVisible), maxVis)
 
-        // Anchor right edge when viewing live latest candles; otherwise keep the center bar stable.
         if rightOffset == 0 {
-            return ChartViewport(totalCount: totalCount, visibleCount: clampedVisible, rightOffset: 0)
+            let scaledFuture: Int = {
+                guard futureSlots > 0, visibleCount > 0 else { return 0 }
+                let ratio = Double(futureSlots) / Double(visibleCount)
+                return Int((Double(clampedVisible) * ratio).rounded())
+            }()
+            return ChartViewport(totalCount: totalCount, visibleCount: clampedVisible, rightOffset: 0, futureSlots: scaledFuture)
         }
         let oldCenterFromRight = Double(rightOffset) + Double(visibleCount) * 0.5
         let newOffset = Int((oldCenterFromRight - Double(clampedVisible) * 0.5).rounded())
-        return ChartViewport(totalCount: totalCount, visibleCount: clampedVisible, rightOffset: newOffset)
+        return ChartViewport(totalCount: totalCount, visibleCount: clampedVisible, rightOffset: newOffset, futureSlots: 0)
     }
 
-    /// Positive `barDelta` pans backward into older history (finger drags right); negative pans forward to latest.
-    public func panned(barDelta: Int) -> ChartViewport {
-        guard canPan else { return self }
-        return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: rightOffset + barDelta)
+    /// Continuous horizontal pan across history AND future projection space:
+    /// - Positive `barDelta` (finger drags RIGHT): shrinks `futureSlots` then pans backward into older history.
+    /// - Negative `barDelta` (finger drags LEFT): advances to latest bar then slides latest candle toward center/left.
+    public func panned(barDelta: Int, allowFutureProjection: Bool = false) -> ChartViewport {
+        guard allowFutureProjection ? canPanHorizontally : canPan else { return self }
+        let effective = rightOffset - futureSlots
+        let minEffective = allowFutureProjection ? -ChartViewport.maxFutureSlots(for: visibleCount) : 0
+        let maxEffective = maxRightOffset
+        let next = min(max(minEffective, effective + barDelta), maxEffective)
+        if next >= 0 {
+            return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: next, futureSlots: 0)
+        }
+        return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: 0, futureSlots: -next)
     }
 
     public func positioned(scrollFraction: Double) -> ChartViewport {
         guard maxRightOffset > 0, scrollFraction.isFinite else { return self }
         let clamped = min(max(scrollFraction, 0.0), 1.0)
         let offset = Int((Double(maxRightOffset) * (1.0 - clamped)).rounded())
-        return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: offset)
+        return ChartViewport(totalCount: totalCount, visibleCount: visibleCount, rightOffset: offset, futureSlots: 0)
     }
 }
 
